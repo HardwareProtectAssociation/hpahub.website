@@ -11,8 +11,8 @@
 | 项目信息 | `projects` | `project_versions`、`project_stages` | 当前信息用于查询；版本快照用于追溯修改者和修改内容 |
 | 项目参与和权限 | `project_members` | `project_join_requests`、`project_permission_grants`、`project_member_departure_requests` | 成员关系、申请、权限、退出/请离流程分开保存 |
 | 重复项目 | `projects` | `project_completion_requests` | 项目可持续进行；每次通过的完成申请分别保存用户、次数和审核者 |
-| 硬件报告 | `hardware` | `hw_types`、`hw_fields`、`hw_tables` | 分类定义可填写参数；报告的动态参数和测试行保存在 `data` JSON 中 |
-| 硬件文章 | `hardware_articles`、`hardware_reviews` | `hardware`、`hardware_review_likes` | 专栏文章和成员评测分别关联产品；图片与正文保存关联 |
+| 硬件目录 | `hardware` | `hw_types`、`users` | 只存硬件基本信息；旧 `data` JSON 保留但不再由新录入流程使用 |
+| 评测文章 | `hardware_articles`；旧成员评测 `hardware_reviews` | 最多 20 个 `hardware` 关联、`hardware_review_likes` | 文章独立于硬件目录，可公开或仅内部成员可见 |
 | 互动 | `project_follows`、`user_skill_likes`、`member_relations` | 用户、项目、技能 | 每次互动有具体用户关系记录；人数从关系记录统计 |
 | 消息与成长 | `messages`、`career_xp_ledger` | 项目、用户、职业、任务 | 消息与经验账本保留独立的事件记录 |
 

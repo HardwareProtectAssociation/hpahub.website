@@ -9,7 +9,6 @@ import (
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tools/filesystem"
 )
 
 type hardwareField struct {
@@ -72,34 +71,18 @@ func hardwareJSON(e *core.RequestEvent, target any) error {
 	}
 	return nil
 }
-func hardwareTypeData(e *core.RequestEvent, public bool) (map[string]any, error) {
-	types, err := e.App.FindRecordsByFilter("hw_types", "", "sort_order,label", 0, 0)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]map[string]any, 0, len(types))
-	for _, typ := range types {
-		fields, err := e.App.FindRecordsByFilter("hw_fields", "type = {:id}", "sort_order,id", 0, 0, dbx.Params{"id": typ.Id})
-		if err != nil {
-			return nil, err
-		}
-		tables, err := e.App.FindRecordsByFilter("hw_tables", "type = {:id}", "sort_order,id", 0, 0, dbx.Params{"id": typ.Id})
-		if err != nil {
-			return nil, err
-		}
-		fs := make([]hardwareField, 0, len(fields))
-		for _, r := range fields {
-			var opts []string
-			_ = r.UnmarshalJSONField("options", &opts)
-			fs = append(fs, hardwareField{r.Id, r.GetString("type"), r.GetString("group"), r.GetString("key"), r.GetString("label"), r.GetString("data_type"), r.GetString("unit"), r.GetBool("required"), opts, r.GetString("help_text"), r.GetFloat("sort_order")})
-		}
-		ts := make([]hardwareTable, 0, len(tables))
-		for _, r := range tables {
-			var cols []map[string]any
-			_ = r.UnmarshalJSONField("columns", &cols)
-			ts = append(ts, hardwareTable{r.Id, r.GetString("type"), r.GetString("key"), r.GetString("title"), cols, r.GetFloat("sort_order")})
-		}
-		out = append(out, map[string]any{"id": typ.Id, "key": typ.GetString("key"), "label": typ.GetString("label"), "fields": fs, "tables": ts})
+
+var hardwareCategories = []struct{ key, label string }{
+	{"cpu", "CPU"}, {"gpu", "GPU"}, {"motherboard", "主板"}, {"memory", "内存"},
+	{"power_supply", "电源"}, {"ssd", "SSD"}, {"hdd", "HDD"}, {"cooling", "散热器"},
+	{"case", "机箱"}, {"monitor", "显示器"}, {"keyboard", "键盘"}, {"mouse", "鼠标"},
+	{"case_fan", "机箱风扇"}, {"network_card", "网卡"}, {"expansion_card", "扩展卡"}, {"other", "其他"},
+}
+
+func hardwareTypeData(_ *core.RequestEvent, _ bool) (map[string]any, error) {
+	out := make([]map[string]any, 0, len(hardwareCategories))
+	for _, category := range hardwareCategories {
+		out = append(out, map[string]any{"key": category.key, "label": category.label})
 	}
 	return map[string]any{"items": out}, nil
 }
@@ -219,8 +202,12 @@ func bindHardwareDatabaseRoutes(e *core.ServeEvent) {
 			filter += " && kind = {:kind}"
 			params["kind"] = kind
 		}
-		page, _ := strconv.Atoi(e.Request.URL.Query().Get("page"))
-		if page < 1 {
+		if query := strings.TrimSpace(e.Request.URL.Query().Get("q")); query != "" {
+			filter += " && (name ~ {:query} || brand ~ {:query} || subtitle ~ {:query} || custom_kind ~ {:query})"
+			params["query"] = query
+		}
+		page, parseErr := strconv.Atoi(e.Request.URL.Query().Get("page"))
+		if parseErr != nil || page < 1 || page > 100000 {
 			page = 1
 		}
 		const limit = 30
@@ -280,99 +267,52 @@ func bindHardwareDatabaseRoutes(e *core.ServeEvent) {
 	e.Router.GET("/api/hardware/items/{id}/articles", func(e *core.RequestEvent) error {
 		noCache(e)
 		id := e.Request.PathValue("id")
-		rows, err := e.App.FindRecordsByFilter("hardware_articles", "hardware_id = {:id} && published = true", "-updated", 100, 0, dbx.Params{"id": id})
+		hw, err := e.App.FindRecordById("hardware", id)
+		if err != nil || (!hw.GetBool("is_public") && !hardwareCanManage(e, hw)) {
+			return e.NotFoundError("Not found.", nil)
+		}
+		offset, err := reviewArticleOffset(e)
+		if err != nil {
+			return err
+		}
+		page, err := reviewArticlePage(e, offset, id)
 		if err != nil {
 			return e.InternalServerError("Unable to load articles.", err)
 		}
-		out := make([]map[string]any, 0, len(rows))
-		for _, r := range rows {
-			out = append(out, hardwareArticleData(r))
-		}
-		return e.JSON(200, map[string]any{"items": out})
+		return e.JSON(200, page)
 	})
 	e.Router.GET("/api/hardware/articles/{id}", func(e *core.RequestEvent) error {
 		noCache(e)
 		r, err := e.App.FindRecordById("hardware_articles", e.Request.PathValue("id"))
-		if err != nil || !r.GetBool("published") {
+		if err != nil || !articleVisibleToViewer(e, r) {
 			return e.NotFoundError("Not found.", nil)
 		}
-		return e.JSON(200, hardwareArticleData(r))
+		hardware, err := hardwareForArticles(e.App, []*core.Record{r})
+		if err != nil {
+			return e.InternalServerError("Unable to load article hardware.", err)
+		}
+		return e.JSON(200, reviewArticleData(r, hardware))
 	})
 	e.Router.GET("/api/hardware/articles/{id}/images/{file}", func(e *core.RequestEvent) error {
 		noCache(e)
 		r, err := e.App.FindRecordById("hardware_articles", e.Request.PathValue("id"))
-		if err != nil || !r.GetBool("published") {
+		if err != nil || !articleVisibleToViewer(e, r) {
 			return e.NotFoundError("Not found.", nil)
 		}
 		return serveContentFile(e, r, "images", e.Request.PathValue("file"))
 	})
 	e.Router.POST("/api/hardware/articles", func(e *core.RequestEvent) error {
 		noCache(e)
-		owner, err := hardwareMember(e)
-		if err != nil {
-			return err
-		}
-		if err := e.Request.ParseMultipartForm(32 << 20); err != nil {
-			return e.BadRequestError("Invalid article.", err)
-		}
-		defer e.Request.MultipartForm.RemoveAll()
-		var id, title, summary, body string
-		published := true
-		id = e.Request.FormValue("hardwareId")
-		title = strings.TrimSpace(e.Request.FormValue("title"))
-		summary = e.Request.FormValue("summary")
-		body = e.Request.FormValue("body")
-		if title == "" || len([]rune(title)) > 160 || len(body) > 1<<20 {
-			return e.BadRequestError("Invalid article.", nil)
-		}
-		hw, err := e.App.FindRecordById("hardware", id)
-		if err != nil || (!hw.GetBool("is_public") && !hardwareCanManage(e, hw)) {
-			return e.NotFoundError("Not found.", nil)
-		}
-		c, _ := e.App.FindCollectionByNameOrId("hardware_articles")
-		r := core.NewRecord(c)
-		r.Set("hardware_id", hw.Id)
-		r.Set("author_user_id", owner.Id)
-		r.Set("title", title)
-		r.Set("summary", summary)
-		var blocks any
-		if json.Unmarshal([]byte(body), &blocks) != nil {
-			return e.BadRequestError("Invalid article body.", nil)
-		}
-		r.Set("body", blocks)
-		r.Set("published", published)
-		uploads := e.Request.MultipartForm.File["images"]
-		if len(uploads) > 20 {
-			return e.BadRequestError("Too many images.", nil)
-		}
-		for _, header := range uploads {
-			f, err := filesystem.NewFileFromMultipart(header)
-			if err != nil {
-				return e.BadRequestError("Invalid image.", err)
-			}
-			r.Set("images+", f)
-		}
-		if err := e.App.Save(r); err != nil {
-			return e.BadRequestError("Unable to save article.", err)
-		}
-		if published {
-			hw.Set("is_public", true)
-			if err := e.App.Save(hw); err != nil {
-				return e.InternalServerError("Unable to publish hardware.", err)
-			}
-		}
-		return e.JSON(201, hardwareArticleData(r))
+		return e.BadRequestError("Publish articles from the publish page.", nil)
 	})
 }
 func hardwareRecordData(r *core.Record) map[string]any {
-	var data map[string]any
-	_ = r.UnmarshalJSONField("data", &data)
-	return map[string]any{"id": r.Id, "kind": r.GetString("kind"), "name": r.GetString("name"), "brand": r.GetString("brand"), "subtitle": r.GetString("subtitle"), "data": data, "cover": r.GetString("cover"), "isPublic": r.GetBool("is_public"), "updated": r.GetString("updated"), "submittedBy": r.GetString("submitted_by")}
+	return map[string]any{"id": r.Id, "kind": r.GetString("kind"), "customKind": r.GetString("custom_kind"), "name": r.GetString("name"), "brand": r.GetString("brand"), "subtitle": r.GetString("subtitle"), "remark": r.GetString("remark"), "cover": r.GetString("cover"), "isPublic": r.GetBool("is_public"), "updated": r.GetString("updated"), "submittedBy": r.GetString("submitted_by")}
 }
 func hardwareArticleData(r *core.Record) map[string]any {
 	var body any
 	_ = r.UnmarshalJSONField("body", &body)
-	return map[string]any{"id": r.Id, "hardwareId": r.GetString("hardware_id"), "title": r.GetString("title"), "summary": r.GetString("summary"), "body": body, "images": r.GetStringSlice("images"), "published": r.GetBool("published"), "updated": r.GetString("updated")}
+	return map[string]any{"id": r.Id, "hardwareId": r.GetString("hardware_id"), "hardwareIds": articleHardwareIDs(r), "title": r.GetString("title"), "summary": r.GetString("summary"), "body": body, "images": r.GetStringSlice("images"), "visibility": r.GetString("visibility"), "published": r.GetBool("published"), "updated": r.GetString("updated")}
 }
 func saveHardwareRecord(e *core.RequestEvent, r *core.Record, owner *core.Record, in map[string]any) error {
 	if r == nil {
@@ -383,30 +323,38 @@ func saveHardwareRecord(e *core.RequestEvent, r *core.Record, owner *core.Record
 		r = core.NewRecord(c)
 		r.Set("submitted_by", owner.Id)
 	}
-	for _, key := range []string{"kind", "name", "brand", "subtitle"} {
+	for _, key := range []string{"kind", "name", "brand", "subtitle", "customKind", "remark"} {
 		if val, ok := in[key]; ok {
-			r.Set(key, val)
+			field := map[string]string{"customKind": "custom_kind"}[key]
+			if field == "" {
+				field = key
+			}
+			value, ok := val.(string)
+			if !ok {
+				return e.BadRequestError("Invalid hardware information.", nil)
+			}
+			r.Set(field, strings.TrimSpace(value))
 		}
 	}
-	if v, ok := in["data"]; ok {
-		raw, err := json.Marshal(v)
-		if err != nil || len(raw) > 8<<20 {
-			return e.BadRequestError("Invalid test report.", err)
-		}
-		var data map[string]any
-		if json.Unmarshal(raw, &data) != nil {
-			return e.BadRequestError("Invalid test report.", nil)
-		}
-		if err := validateHardwareData(e.App, r.GetString("kind"), data); err != nil {
-			return e.BadRequestError("Invalid test report.", err)
-		}
-		r.Set("data", data)
-	}
-	if v, ok := in["isPublic"]; ok {
-		r.Set("is_public", v)
-	}
-	if strings.TrimSpace(r.GetString("kind")) == "" || strings.TrimSpace(r.GetString("name")) == "" {
+	if strings.TrimSpace(r.GetString("kind")) == "" || strings.TrimSpace(r.GetString("name")) == "" || len([]rune(r.GetString("name"))) > 160 || len([]rune(r.GetString("brand"))) > 120 || len([]rune(r.GetString("subtitle"))) > 200 || len([]rune(r.GetString("remark"))) > 2000 {
 		return e.BadRequestError("Hardware category and name are required.", nil)
+	}
+	validCategory := false
+	for _, category := range hardwareCategories {
+		validCategory = validCategory || category.key == r.GetString("kind")
+	}
+	if !validCategory {
+		return e.BadRequestError("Unknown hardware category.", nil)
+	}
+	if r.GetString("kind") == "other" {
+		if strings.TrimSpace(r.GetString("custom_kind")) == "" || len([]rune(r.GetString("custom_kind"))) > 80 {
+			return e.BadRequestError("Enter a custom hardware category.", nil)
+		}
+	} else {
+		r.Set("custom_kind", "")
+	}
+	if r.IsNew() {
+		r.Set("is_public", true)
 	}
 	if err := e.App.Save(r); err != nil {
 		return e.BadRequestError("Unable to save hardware.", err)

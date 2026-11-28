@@ -2,6 +2,7 @@
   import { onMount, onDestroy, tick } from 'svelte';
   import { locale, languages, t } from './i18n.js';
   import Hardware from './Hardware.svelte';
+  import ReviewArticles from './ReviewArticles.svelte';
   import PersonalCenter from './PersonalCenter.svelte';
   import SkillEditor from './SkillEditor.svelte';
   import AdminDirectory from './AdminDirectory.svelte';
@@ -343,8 +344,8 @@
       <a class="text-button" href="/showcase" aria-current={pathname === '/showcase' || pathname.startsWith('/showcase/') ? 'page' : undefined}>{$t('项目大厅')}</a>
       <a class="text-button" href="/community" aria-current={pathname === '/community' || pathname.startsWith('/community/') ? 'page' : undefined}>{$t('成员列表')}</a>
       <a class="text-button" href="/hardware" aria-current={pathname === '/hardware' ? 'page' : undefined}>{$t('硬件数据库')}</a>
+      <a class="text-button" href="/articles" aria-current={pathname === '/articles' || pathname.startsWith('/articles/') ? 'page' : undefined}>{$t('评测文章')}</a>
       {#if token && !checking}
-        {#if ['member', 'admin', 'octopus'].includes(role)}<a class="text-button" href="/messages" aria-current={pathname === '/messages' ? 'page' : undefined}>{$t('站内消息')}{#if unreadMessages > 0}<span class="nav-badge">{unreadMessages}</span>{/if}</a>{/if}
         {#if isAdmin}
           <a class="text-button" href="/manage/showcase" aria-current={pathname === '/manage/showcase' ? 'page' : undefined}>{$t('项目大厅管理')}</a>
           {#if pathname === '/'}<button class="text-button" aria-current={page === 'console' ? 'page' : undefined} on:click={openConsole}>{$t('管理控制台')}</button>
@@ -362,6 +363,7 @@
               <div id="account-menu" class="account-popover">
                 <a href="/me">{$t('个人中心')}</a>
                 {#if ['member', 'admin', 'octopus'].includes(role)}<a href="/my-projects">{$t('我的项目')}</a>{/if}
+                {#if ['member', 'admin', 'octopus'].includes(role)}<a href="/publish">{$t('发表')}</a><a href="/messages">{$t('站内消息')}{#if unreadMessages > 0}<span class="nav-badge">{unreadMessages}</span>{/if}</a>{/if}
                 <button type="button" on:click={logout}>{$t('退出登录')}</button>
               </div>
             {/if}
@@ -381,6 +383,8 @@
     <main class="dashboard"><p role="status">{$t('正在验证登录状态…')}</p></main>
   {:else if pathname === '/hardware'}
     <Hardware {token} admin={isAdmin} />
+  {:else if pathname === '/articles' || pathname.startsWith('/articles/') || pathname === '/publish'}
+    <ReviewArticles {pathname} {token} />
   {:else if pathname === '/me/skills'}
     {#if token}
       <SkillEditor {token} />
