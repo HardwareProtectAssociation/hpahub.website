@@ -11,14 +11,42 @@ test('language selection persists, updates document and translates parameters', 
   assert.equal(get(locale), 'ja');
   assert.equal(document.documentElement.lang, 'ja');
   assert.equal(get(t)('登录'), 'ログイン');
+  assert.equal(get(t)('评测文章'), 'レビュー記事');
+  assert.equal(get(t)('仅内部成员可见'), '内部メンバーのみ閲覧可能');
   assert.equal(get(t)('Invalid credentials.'), '認証情報が正しくありません。');
   locale.set('en');
   assert.equal(storage.get('language'), 'en');
   assert.equal(document.documentElement.lang, 'en');
   assert.equal(get(t)('请求失败（{status}）', { status: 503 }), 'Request failed (503)');
+  assert.equal(get(t)('评测文章'), 'Review articles');
+  assert.equal(get(t)('其他'), 'Other');
   locale.set('zh-TW');
   assert.equal(get(t)('登录'), '登入');
+  assert.equal(get(t)('发表'), '發表');
   locale.set('zh-CN');
   assert.equal(get(t)('登录'), '登录');
   assert.equal(get(t)('Invalid credentials.'), '凭据无效。');
+});
+
+test('hardware and review article interface copy has translations for every supported locale', () => {
+  const keys = [
+    '评测文章', '发表', '硬件数据库', '硬件基本信息及其关联的评测文章。', '添加硬件', '编辑硬件', '返回',
+    '分类', '自定义分类', '例如：采集卡', '名称', '品牌', '型号 / 副标题', '备注（可选）', '保存硬件',
+    '备注', '相关评测文章', '暂无关联评测文章。', '暂无硬件记录。', '查看硬件信息', '硬件分类',
+    '发表评测文章', '撰写文章并关联硬件数据库中的产品。', '请先登录后发表文章。', '发布评测、体验和硬件相关内容。',
+    '文章标题', '摘要', '正文（支持 Markdown）', '文章图片', '关联硬件（可多选）', '关联硬件',
+    '暂无可关联硬件。', '仅内部成员可见', '正在发布…', '发布评测文章', '返回评测文章', '公开', '内部',
+    '文章不存在或不可见。', '成员发布的硬件评测与体验。', '暂无评测文章。',
+  ];
+  for (const language of ['zh-CN', 'zh-TW', 'ja', 'en']) {
+    locale.set(language);
+    for (const key of keys) {
+      const translated = get(t)(key);
+      assert.ok(translated, `${language}: ${key} should have a translation`);
+      if (language === 'ja' || language === 'en') assert.notEqual(translated, key, `${language}: ${key} fell back to source text`);
+    }
+  }
+  locale.set('zh-TW');
+  assert.equal(get(t)('评测文章'), '評測文章');
+  assert.equal(get(t)('仅内部成员可见'), '僅內部成員可見');
 });

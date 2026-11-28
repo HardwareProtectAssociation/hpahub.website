@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { t } from './i18n.js';
   import { difficultyRank } from './tiers.js';
+  import InfiniteScroll from './InfiniteScroll.svelte';
 
   export let token;
 
@@ -75,6 +76,7 @@
   }
 
   async function loadMore(kind) {
+    if (moreBusy) return;
     moreBusy = true;
     error = '';
     try {
@@ -239,7 +241,7 @@
     {:else}
       <p>{$t('暂无成员。')}</p>
     {/if}
-    {#if membersMore}<button type="button" class="secondary" on:click={() => loadMore('members')} disabled={loading || moreBusy}>{$t('加载更多')}</button>{/if}
+    {#if membersMore}<InfiniteScroll hasMore={membersMore} loading={moreBusy} error={error} on:load={() => loadMore('members')} />{/if}
   </section>
 
   <section class="admin-block">
@@ -256,7 +258,7 @@
         {/each}
       </div>
     {:else}<p>{$t('暂无待审核的成员变更申请。')}</p>{/if}
-    {#if departuresMore}<button type="button" class="secondary" on:click={() => loadMore('departure-requests')} disabled={loading || moreBusy}>{$t('加载更多')}</button>{/if}
+    {#if departuresMore}<InfiniteScroll hasMore={departuresMore} loading={moreBusy} error={error} on:load={() => loadMore('departure-requests')} />{/if}
   </section>
 
   <section class="admin-block">
@@ -286,7 +288,7 @@
     {:else}
       <p>{$t('暂无待审批申请。')}</p>
     {/if}
-    {#if applicationsMore}<button type="button" class="secondary" on:click={() => loadMore('applications')} disabled={loading || moreBusy}>{$t('加载更多')}</button>{/if}
+    {#if applicationsMore}<InfiniteScroll hasMore={applicationsMore} loading={moreBusy} error={error} on:load={() => loadMore('applications')} />{/if}
   </section>
 
   <section class="admin-block">
@@ -303,7 +305,7 @@
         {/each}
       </div>
     {:else}<p>{$t('暂无入会申请。')}</p>{/if}
-    {#if membershipMore}<button type="button" class="secondary" on:click={() => loadMore('membership-applications')} disabled={loading || moreBusy}>{$t('加载更多')}</button>{/if}
+    {#if membershipMore}<InfiniteScroll hasMore={membershipMore} loading={moreBusy} error={error} on:load={() => loadMore('membership-applications')} />{/if}
   </section>
 
   <section class="admin-block">

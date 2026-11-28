@@ -1,11 +1,13 @@
 <script>
   import { onMount } from 'svelte';
+  import { get } from 'svelte/store';
   import { locale, t } from './i18n.js';
   import { difficultyRank, levelRank } from './tiers.js';
   import RedactedText from './RedactedText.svelte';
   import Select from './Select.svelte';
   import MarkdownContent from './MarkdownContent.svelte';
   import CardCanvas from './CardCanvas.svelte';
+  import InfiniteScroll from './InfiniteScroll.svelte';
   export let pathname;
   export let token = '';
   let data = null;
@@ -52,10 +54,14 @@
   let projectHasMore = false;
   let projectPageLoading = false;
   let projectPageError = '';
+  let memberOffset = 0;
+  let memberHasMore = false;
+  let memberLoading = false;
   const parts = pathname.split('/').filter(Boolean);
   const section = parts[0];
   const id = parts[1];
   const pageAction = parts[2];
+  const translate = (key, params = {}) => get(t)(key, params);
   $: projectInfo = projectVersionSnapshot || data || {};
   $: projectVersionOptions = projectVersions.map((version) => ({
     value: String(version.version),
@@ -71,6 +77,11 @@
       return;
     }
     if (!['community', 'showcase'].includes(section)) { loading = false; return; }
+    if (section === 'community' && !id) {
+      data = { items: [] };
+      await loadMoreMembers();
+      return;
+    }
     if (section === 'showcase' && !id) {
       data = { items: [] };
       await loadMoreProjects();
@@ -117,7 +128,7 @@
         cache: 'no-store',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
-      if (!response.ok) throw new Error(`加载失败（${response.status}）`);
+      if (!response.ok) throw new Error(translate('加载失败（{status}）', { status: response.status }));
       const page = await response.json();
       data = { ...data, items: [...(data?.items || []), ...page.items] };
       projectOffset = page.nextOffset;
@@ -128,6 +139,19 @@
       projectPageLoading = false;
       loading = false;
     }
+  }
+
+  async function loadMoreMembers() {
+    if (memberLoading || (memberOffset > 0 && !memberHasMore)) return;
+    memberLoading = true;
+    try {
+      const response = await fetch(`/api/hpahub/members?offset=${memberOffset}`, { cache: 'no-store', headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (!response.ok) throw new Error(translate('加载失败（{status}）', { status: response.status }));
+      const page = await response.json();
+      data = { ...data, items: [...(data?.items || []), ...page.items] };
+      memberOffset = page.nextOffset;
+      memberHasMore = page.hasMore;
+    } catch (e) { error = e.message; } finally { memberLoading = false; loading = false; }
   }
 
   async function loadPublicProjectVersions() {
@@ -653,6 +677,7 @@
           {/each}
         </div>
       {:else}<p>{$t('暂无成员。')}</p>{/if}
+      {#if memberHasMore}<InfiniteScroll hasMore={memberHasMore} loading={memberLoading} error={error} on:load={loadMoreMembers} />{/if}
     {/if}
   {:else if section === 'showcase'}
     {#if id && pageAction === 'apply'}
@@ -911,11 +936,7 @@
         </div>
       {:else}<p>{$t(items.length ? '没有符合筛选条件的项目。' : '暂无公开项目。')}</p>{/if}
       {#if projectPageError}<p role="alert">{projectPageError}</p>{/if}
-      {#if projectHasMore || projectPageLoading || projectPageError}
-        <button class="secondary load-more" type="button" on:click={loadMoreProjects} disabled={projectPageLoading}>
-          {$t(projectPageLoading ? '加载中…' : '加载更多项目')}
-        </button>
-      {/if}
+      {#if projectHasMore}<InfiniteScroll hasMore={projectHasMore} loading={projectPageLoading} error={projectPageError} on:load={loadMoreProjects} />{/if}
     {/if}
   {:else}<h1>{$t('页面不存在')}</h1><a href="/">{$t('返回首页')}</a>{/if}
 </main>

@@ -390,105 +390,180 @@ type publicMemberCardDetails struct {
 	Ratings     []memberCardRating `json:"ratings"`
 }
 
-func publicMemberCard(e *core.RequestEvent, member *core.Record) (publicMemberCardDetails, error) {
-	result := publicMemberCardDetails{Ratings: []memberCardRating{}}
-	if !profileSectionHidden(member, "identities") {
-		identities, err := e.App.FindRecordsByFilter("user_identities", "user_id = {:user} && featured = true", "created,id", 0, 0, dbx.Params{"user": member.Id})
-		if err != nil {
-			return result, err
+func memberIDFilter(field, prefix string, members []*core.Record) (string, dbx.Params) {
+	params := dbx.Params{}
+	parts := make([]string, 0, len(members))
+	for i, member := range members {
+		key := prefix + strconv.Itoa(i)
+		parts = append(parts, field+" = {:"+key+"}")
+		params[key] = member.Id
+	}
+	return "(" + strings.Join(parts, " || ") + ")", params
+}
+
+// publicMemberCards batches the directory's compact summaries for one page.
+// Keep this bounded to the page instead of running several queries per member.
+func publicMemberCards(e *core.RequestEvent, members []*core.Record) (map[string]publicMemberCardDetails, error) {
+	result := make(map[string]publicMemberCardDetails, len(members))
+	if len(members) == 0 {
+		return result, nil
+	}
+	for _, member := range members {
+		result[member.Id] = publicMemberCardDetails{Ratings: []memberCardRating{}}
+	}
+	userFilter, userParams := memberIDFilter("user_id", "member", members)
+	identityRows, err := e.App.FindRecordsByFilter("user_identities", "featured = true && "+userFilter, "user_id,created,id", 0, 0, userParams)
+	if err != nil {
+		return nil, err
+	}
+	identityIDs := map[string]bool{}
+	for _, row := range identityRows {
+		identityIDs[row.GetString("identity_id")] = true
+	}
+	roleRows := []*core.Record{}
+	if len(identityIDs) > 0 {
+		filters := make([]string, 0, len(identityIDs))
+		params := dbx.Params{}
+		for id := range identityIDs {
+			key := "identity" + strconv.Itoa(len(filters))
+			filters = append(filters, "id = {:"+key+"}")
+			params[key] = id
 		}
-		for _, identity := range identities {
-			if profileSectionHidden(member, "identity:"+identity.GetString("identity_id")) {
-				continue
-			}
-			role, err := e.App.FindRecordById("collaboration_identities", identity.GetString("identity_id"))
-			if err == nil && role.GetBool("enabled") {
-				result.Profession = role.GetString("name")
-				if result.Profession != "" {
+		roleRows, err = e.App.FindRecordsByFilter("collaboration_identities", "("+strings.Join(filters, " || ")+")", "", 0, 0, params)
+		if err != nil {
+			return nil, err
+		}
+	}
+	roles := map[string]*core.Record{}
+	for _, row := range roleRows {
+		roles[row.Id] = row
+	}
+	for _, row := range identityRows {
+		member := result[row.GetString("user_id")]
+		if member.Profession != "" || profileSectionHiddenForViewer(e.App, findMember(members, row.GetString("user_id")), "identities", e.Auth) || profileSectionHidden(findMember(members, row.GetString("user_id")), "identity:"+row.GetString("identity_id")) {
+			continue
+		}
+		if role := roles[row.GetString("identity_id")]; role != nil && role.GetBool("enabled") {
+			member.Profession = role.GetString("name")
+			result[row.GetString("user_id")] = member
+		}
+	}
+
+	titlesByMember, err := listTitlesForMembers(e.App, members)
+	if err != nil {
+		return nil, err
+	}
+	for _, member := range members {
+		card := result[member.Id]
+		if !profileSectionHidden(member, "career") {
+			for _, title := range titlesByMember[member.Id] {
+				if title.ID == member.GetString("profile_title") {
+					card.Title = title.Name
+					if !title.IsOfficial {
+						card.TitleIssuer = title.IssuedByName
+					}
 					break
 				}
 			}
 		}
+		result[member.Id] = card
 	}
-	if !profileSectionHidden(member, "career") {
-		titles, err := listMemberTitles(e.App, member.Id)
-		if err != nil {
-			return result, err
-		}
-		for _, title := range titles {
-			if title.ID == member.GetString("profile_title") {
-				result.Title = title.Name
-				if !title.IsOfficial {
-					result.TitleIssuer = title.IssuedByName
-				}
-				break
-			}
-		}
+
+	skillRows, err := e.App.FindRecordsByFilter("user_skills", userFilter, "user_id,-featured,created,id", 0, 0, userParams)
+	if err != nil {
+		return nil, err
 	}
-	if !profileSectionHidden(member, "skills") {
-		rows, err := e.App.FindRecordsByFilter("user_skills", "user_id = {:user}", "-featured,created,id", 0, 0, dbx.Params{"user": member.Id})
+	skillIDs := map[string]bool{}
+	for _, row := range skillRows {
+		skillIDs[row.GetString("skill_id")] = true
+	}
+	skills := map[string]*core.Record{}
+	if len(skillIDs) > 0 {
+		filters := make([]string, 0, len(skillIDs))
+		params := dbx.Params{}
+		for id := range skillIDs {
+			key := "skill" + strconv.Itoa(len(filters))
+			filters = append(filters, "id = {:"+key+"}")
+			params[key] = id
+		}
+		rows, err := e.App.FindRecordsByFilter("skills", "("+strings.Join(filters, " || ")+")", "", 0, 0, params)
 		if err != nil {
-			return result, err
+			return nil, err
 		}
 		for _, row := range rows {
-			if profileSectionHidden(member, "skill:"+row.Id) {
-				continue
-			}
-			skill, err := e.App.FindRecordById("skills", row.GetString("skill_id"))
-			if err == nil {
-				result.Skill = skill.GetString("name")
-				if result.Skill != "" {
-					break
-				}
-			}
+			skills[row.Id] = row
 		}
 	}
-	counts, err := publicMemberCompletedRatingCounts(e, member)
-	if err != nil {
-		return result, err
-	}
-	for _, grade := range []string{"S", "A", "B", "C", "D"} {
-		if counts[grade] > 0 {
-			result.Ratings = append(result.Ratings, memberCardRating{Grade: grade, Count: counts[grade]})
+	for _, row := range skillRows {
+		memberID := row.GetString("user_id")
+		member := findMember(members, memberID)
+		card := result[memberID]
+		if card.Skill != "" || profileSectionHidden(member, "skills") || profileSectionHidden(member, "skill:"+row.Id) {
+			continue
 		}
+		if skill := skills[row.GetString("skill_id")]; skill != nil {
+			card.Skill = skill.GetString("name")
+			result[memberID] = card
+		}
+	}
+
+	params := dbx.Params{}
+	owners, ownerParams := memberIDFilter("p.owner_user_id", "ratingOwner", members)
+	params = ownerParams
+	users, memberParams := memberIDFilter("pm.user_id", "ratingMember", members)
+	for key, value := range memberParams {
+		params[key] = value
+	}
+	query := `SELECT user_id, project_id, difficulty FROM (
+		SELECT p.owner_user_id AS user_id, p.id AS project_id, p.difficulty AS difficulty
+		FROM projects p WHERE ` + owners + ` AND p.review_status = 'approved' AND p.deleted_at = '' AND p.execution_status = 'completed'
+		UNION
+		SELECT pm.user_id AS user_id, p.id AS project_id, p.difficulty AS difficulty
+		FROM project_members pm JOIN projects p ON p.id = pm.project_id
+		WHERE ` + users + ` AND pm.status = 'active' AND p.review_status = 'approved' AND p.deleted_at = '' AND p.execution_status = 'completed'
+	)`
+	var ratings []struct {
+		UserID     string `db:"user_id"`
+		ProjectID  string `db:"project_id"`
+		Difficulty string `db:"difficulty"`
+	}
+	if err := e.App.DB().NewQuery(query).Bind(params).All(&ratings); err != nil {
+		return nil, err
+	}
+	counts := map[string]map[string]int{}
+	for _, row := range ratings {
+		member := findMember(members, row.UserID)
+		if profileSectionHidden(member, "projects") || profileSectionHiddenForViewer(e.App, member, "project:"+row.ProjectID, e.Auth) {
+			continue
+		}
+		grade := strings.ToUpper(row.Difficulty)
+		if grade != "S" && grade != "A" && grade != "B" && grade != "C" && grade != "D" {
+			continue
+		}
+		if counts[row.UserID] == nil {
+			counts[row.UserID] = map[string]int{}
+		}
+		counts[row.UserID][grade]++
+	}
+	for _, member := range members {
+		card := result[member.Id]
+		for _, grade := range []string{"S", "A", "B", "C", "D"} {
+			if counts[member.Id][grade] > 0 {
+				card.Ratings = append(card.Ratings, memberCardRating{Grade: grade, Count: counts[member.Id][grade]})
+			}
+		}
+		result[member.Id] = card
 	}
 	return result, nil
 }
 
-func publicMemberCompletedRatingCounts(e *core.RequestEvent, member *core.Record) (map[string]int, error) {
-	counts := map[string]int{}
-	projects := map[string]*core.Record{}
-	owned, err := e.App.FindRecordsByFilter("projects", `owner_user_id = {:user} && review_status = "approved" && deleted_at = "" && execution_status = "completed"`, "", 0, 0, dbx.Params{"user": member.Id})
-	if err != nil {
-		return nil, err
-	}
-	for _, project := range owned {
-		projects[project.Id] = project
-	}
-	memberships, err := e.App.FindRecordsByFilter("project_members", `user_id = {:user} && status = "active"`, "", 0, 0, dbx.Params{"user": member.Id})
-	if err != nil {
-		return nil, err
-	}
-	for _, membership := range memberships {
-		projectID := membership.GetString("project_id")
-		if _, exists := projects[projectID]; exists {
-			continue
-		}
-		project, err := e.App.FindRecordById("projects", projectID)
-		if err == nil && project.GetString("review_status") == "approved" && project.GetString("deleted_at") == "" && project.GetString("execution_status") == "completed" {
-			projects[project.Id] = project
+func findMember(members []*core.Record, id string) *core.Record {
+	for _, member := range members {
+		if member.Id == id {
+			return member
 		}
 	}
-	for _, project := range projects {
-		if profileSectionHidden(member, "projects") || profileSectionHiddenForViewer(e.App, member, "project:"+project.Id, e.Auth) {
-			continue
-		}
-		grade := strings.ToUpper(project.GetString("difficulty"))
-		if grade == "S" || grade == "A" || grade == "B" || grade == "C" || grade == "D" {
-			counts[grade]++
-		}
-	}
-	return counts, nil
+	return nil
 }
 
 func publicMemberSkills(e *core.RequestEvent, member *core.Record) ([]map[string]any, error) {
@@ -857,24 +932,43 @@ func bindPublicRoutes(s *core.ServeEvent) {
 	})
 	s.Router.GET("/api/hpahub/members", func(e *core.RequestEvent) error {
 		noCache(e)
-		users, err := records(e, "users", `role = "member" || role = "admin"`, nil)
+		offset := 0
+		if raw := e.Request.URL.Query().Get("offset"); raw != "" {
+			parsed, err := strconv.Atoi(raw)
+			if err != nil || parsed < 0 || parsed%20 != 0 {
+				return e.BadRequestError("Invalid member offset.", nil)
+			}
+			offset = parsed
+		}
+		const pageSize = 20
+		users, err := e.App.FindRecordsByFilter("users", `role = "member" || role = "admin"`, "-created,-id", pageSize+1, offset)
 		if err != nil {
 			return e.InternalServerError("Unable to load members.", err)
 		}
-		items := []any{}
+		hasMore := len(users) > pageSize
+		if hasMore {
+			users = users[:pageSize]
+		}
+		publicMembers := make([]*core.Record, 0, len(users))
+		for _, user := range users {
+			if user.GetBool("profilePublic") {
+				publicMembers = append(publicMembers, user)
+			}
+		}
+		cards, err := publicMemberCards(e, publicMembers)
+		if err != nil {
+			return e.InternalServerError("Unable to load member cards.", err)
+		}
+		items := make([]any, 0, len(users))
 		for _, r := range users {
 			if !r.GetBool("profilePublic") {
 				items = append(items, map[string]any{"name": "匿名成员"})
 			} else {
 				p := profileData(r, true)
-				card, err := publicMemberCard(e, r)
-				if err != nil {
-					return e.InternalServerError("Unable to load member card.", err)
-				}
-				items = append(items, map[string]any{"id": r.Id, "name": r.GetString("name"), "avatarUrl": p["avatarUrl"], "smallCard": card})
+				items = append(items, map[string]any{"id": r.Id, "name": r.GetString("name"), "avatarUrl": p["avatarUrl"], "smallCard": cards[r.Id]})
 			}
 		}
-		return e.JSON(200, map[string]any{"items": items})
+		return e.JSON(200, map[string]any{"items": items, "hasMore": hasMore, "nextOffset": offset + pageSize})
 	})
 	s.Router.GET("/api/hpahub/members/{id}", func(e *core.RequestEvent) error {
 		noCache(e)
