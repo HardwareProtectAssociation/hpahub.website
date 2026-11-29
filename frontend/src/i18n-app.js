@@ -327,6 +327,7 @@ export default {
   '困难': ['困難', '難しい', 'Hard'],
   '极难': ['極難', '非常に難しい', 'Very hard'],
   '项目级别': ['專案級別', 'プロジェクトレベル', 'Project level'],
+  '级别：{level}': ['級別：{level}', 'レベル：{level}', 'Level: {level}'],
   '项目难度': ['專案難度', 'プロジェクト難易度', 'Project difficulty'],
   '由管理员判定，等级从 D（最低）到 S（最高）。': ['由管理員判定，等級從 D（最低）到 S（最高）。', '管理者が D（最低）から S（最高）で判定します。', 'Assigned by an administrator, from D (lowest) to S (highest).'],
   '难度已保存。': ['難度已儲存。', '難易度を保存しました。', 'Difficulty saved.'],
