@@ -1410,8 +1410,10 @@
   .timeline-branch-forecast button { position: absolute; top: 50%; left: calc(100% + 8px); z-index: 4; width: max-content; padding: 5px 7px; border: 1px dashed var(--branch-color); border-radius: 6px; background: var(--surface-elevated); color: var(--accent-deep); font-size: 10px; cursor: pointer; transform: translateY(-50%); }
   .timeline-branch.right .timeline-branch-forecast button { right: calc(100% + 8px); left: auto; }
   .timeline-branch-forecast button:disabled { cursor: not-allowed; opacity: .5; }
-  .timeline-branch-connector { position: absolute; right: 0; left: 0; height: 1px; background: linear-gradient(to right, transparent 0, transparent var(--lane), var(--branch-color) var(--lane), var(--branch-color) 50%, transparent 50%); }
-  .timeline-branch.right .timeline-branch-connector { background: linear-gradient(to right, transparent 50%, var(--branch-color) 50%, var(--branch-color) var(--lane), transparent var(--lane)); }
+  .timeline-branch-connector { position: absolute; right: 0; left: 0; height: 1px; background: none; }
+  .timeline-branch-connector.start::before, .timeline-branch-connector.end::before { position: absolute; top: 0; border-top: 1px dashed var(--branch-color); content: ''; }
+  .timeline-branch.left .timeline-branch-connector.start::before, .timeline-branch.left .timeline-branch-connector.end::before { right: 50%; left: var(--lane); }
+  .timeline-branch.right .timeline-branch-connector.start::before, .timeline-branch.right .timeline-branch-connector.end::before { right: calc(100% - var(--lane)); left: 50%; }
   .timeline-branch-connector.start { top: var(--start-y); }
   .timeline-branch-connector.end { top: var(--end-y); }
   .timeline-branch-connector.forecast-end { top: var(--forecast-end-y); height: 0; border-top: 1px dashed var(--branch-color); background: none; }
@@ -1431,10 +1433,10 @@
   .timeline-end-label small { color: var(--ink-muted); font-size: 9px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .timeline-end-label .timeline-avatar { margin-bottom: 2px; }
   .timeline-event-node { position: absolute; top: var(--point-y); right: 0; left: 0; height: 0; }
-  .timeline-event-guide { position: absolute; top: 0; left: 50%; width: calc(var(--lane) - 50%); border-top: 1px dotted var(--border-strong); }
+  .timeline-event-guide { position: absolute; top: 0; left: 50%; width: calc(var(--lane) - 50%); border-top: 1px dashed var(--branch-color); }
   .timeline-branch.left .timeline-event-guide { left: var(--lane); width: calc(50% - var(--lane)); }
   .timeline-event-card { position: absolute; top: 0; width: 240px; min-height: 48px; padding: 7px 30px 7px 9px; border: 1px solid color-mix(in srgb, var(--branch-color) 40%, transparent); border-radius: 8px; background: var(--surface-elevated); box-shadow: var(--shadow-xs); transform: translateY(-50%); }
-  .timeline-event-node.planned .timeline-event-guide { border-top-style: dashed; border-color: var(--branch-color); }
+  .timeline-event-node.planned .timeline-event-guide { border-top-style: dashed; }
   .timeline-event-node.planned > i { border-style: dashed; background: var(--surface-elevated); }
   .timeline-event-card.planned { border-style: dashed; background: color-mix(in srgb, var(--surface-elevated) 88%, var(--branch-color)); }
   .timeline-event-card.planned.completion { border-color: var(--branch-color); background: color-mix(in srgb, var(--surface-elevated) 78%, var(--branch-color)); }
@@ -1443,7 +1445,7 @@
   .timeline-event-node.state-smooth, .timeline-event-card.state-smooth { --event-state-color: #438d72; }
   .timeline-event-node.state-blocked, .timeline-event-card.state-blocked,
   .timeline-event-node.state-help, .timeline-event-card.state-help { --event-state-color: #c53f4b; }
-  .timeline-event-guide { border-color: var(--event-state-color, var(--branch-color)); }
+  .timeline-event-guide { border-color: var(--branch-color); }
   .timeline-event-node > i { background: var(--event-state-color, var(--branch-color)); box-shadow: 0 0 0 1px var(--event-state-color, var(--branch-color)); }
   .timeline-event-card.state-completed, .timeline-event-card.state-smooth,
   .timeline-event-card.state-blocked, .timeline-event-card.state-help { border-color: color-mix(in srgb, var(--event-state-color) 56%, transparent); }
