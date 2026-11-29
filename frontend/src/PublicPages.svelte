@@ -56,21 +56,21 @@
   let timelineSequence = 5;
   let demoTimelineBranches = [
     { id: 1, side: 'left', lane: 35, name: '林岚', initials: '岚', color: 'mint', title: '设计主控板', kind: 'independent', status: 'completed', startedAt: '2026-01-03T09:15:00+08:00', endedAt: '2026-01-14T18:00:00+08:00', events: [
-      { at: '2026-01-03T09:15:00+08:00', title: '拆分电路设计任务', comment: '先完成供电与接口方案。' },
-      { at: '2026-01-08T16:40:00+08:00', title: '提交原理图初稿', comment: '接口定义已同步给固件组。' },
-      { at: '2026-01-14T11:30:00+08:00', title: '完成设计评审', comment: '评审通过，进入打样。' },
+      { at: '2026-01-03T09:15:00+08:00', title: '拆分电路设计任务', comment: '先完成供电与接口方案。', status: 'completed' },
+      { at: '2026-01-08T16:40:00+08:00', title: '提交原理图初稿', comment: '接口定义已同步给固件组。', status: 'completed' },
+      { at: '2026-01-14T11:30:00+08:00', title: '完成设计评审', comment: '评审通过，进入打样。', status: 'completed' },
     ] },
     { id: 2, side: 'right', lane: 65, name: '周禾', initials: '禾', color: 'peach', title: '机身结构打样', kind: 'independent', status: 'completed', startedAt: '2026-01-06T14:20:00+08:00', endedAt: '2026-01-23T17:45:00+08:00', events: [
-      { at: '2026-01-06T14:20:00+08:00', title: '建立三维结构模型', comment: '预留主板安装和走线空间。' },
-      { at: '2026-01-13T10:30:00+08:00', title: '打印第一版外壳', comment: '准备检查卡扣和装配间隙。' },
-      { at: '2026-01-20T16:10:00+08:00', title: '完成装配测试', comment: '调整卡扣后，结构方案定稿。' },
+      { at: '2026-01-06T14:20:00+08:00', title: '建立三维结构模型', comment: '预留主板安装和走线空间。', status: 'completed' },
+      { at: '2026-01-13T10:30:00+08:00', title: '打印第一版外壳', comment: '准备检查卡扣和装配间隙。', status: 'completed' },
+      { at: '2026-01-20T16:10:00+08:00', title: '完成装配测试', comment: '调整卡扣后，结构方案定稿。', status: 'completed' },
     ] },
     { id: 3, side: 'left', lane: 28, name: '陈屿', initials: '屿', color: 'lilac', title: '固件基础功能', kind: 'independent', status: 'active', startedAt: '2026-01-12T08:50:00+08:00', endedAt: '', collapsed: true, events: [
-      { at: '2026-01-12T08:50:00+08:00', title: '搭建固件工程框架', comment: '基础构建流程已跑通。' },
-      { at: '2026-01-19T20:15:00+08:00', title: '调通传感器驱动', comment: '采样数据已稳定输出。' },
-      { at: '2026-01-27T09:40:00+08:00', title: '开始软硬件联调', comment: '等待主板样件到位。' },
-      { at: '2026-01-29T14:00:00+08:00', title: '完成固件联调', comment: '预计与主板完成接口联调。', planned: true },
-      { at: '2026-01-30T14:00:00+08:00', title: '提交候选版本', comment: '预计提交项目验收版本。', planned: true, completion: true },
+      { at: '2026-01-12T08:50:00+08:00', title: '搭建固件工程框架', comment: '基础构建流程已跑通。', status: 'completed' },
+      { at: '2026-01-19T20:15:00+08:00', title: '调通传感器驱动', comment: '传感器采样偶发丢包，正在定位。', status: 'blocked' },
+      { at: '2026-01-27T09:40:00+08:00', title: '开始软硬件联调', comment: '需要结构组协助确认主板样件到位时间。', status: 'help' },
+      { at: '2026-01-29T14:00:00+08:00', title: '完成固件联调', comment: '预计与主板完成接口联调。', planned: true, status: 'smooth' },
+      { at: '2026-01-30T14:00:00+08:00', title: '提交候选版本', comment: '预计提交项目验收版本。', planned: true, completion: true, status: 'smooth' },
     ] },
     { id: 5, side: 'right', lane: 72, name: '林岚', initials: '岚', color: 'mint', title: '后续整机联调', kind: 'continuous', status: 'waiting', dependsOn: 3, startedAt: '', endedAt: '', events: [] },
   ];
@@ -132,6 +132,12 @@
     demoTimelineBranches = demoTimelineBranches.map((branch) => branch.id !== branchId ? branch : {
       ...branch,
       events: branch.events.map((event) => event.planned ? { ...event, completion: event.at === eventAt && !event.completion } : event),
+    });
+  }
+  function setDemoTimelineEventStatus(branchId, eventAt, status) {
+    demoTimelineBranches = demoTimelineBranches.map((branch) => branch.id !== branchId ? branch : {
+      ...branch,
+      events: branch.events.map((event) => event.at === eventAt ? { ...event, status } : event),
     });
   }
   function endDemoBranch(branchId) {
@@ -1013,9 +1019,9 @@
                     {#if timelineForecastCompletion(branch)}<div class="timeline-end-label tail forecast-tail"><strong>{$t('预计完成')}</strong><small>{timelineDate(timelineForecastEnd(branch))}</small></div>{/if}
                     <div class="timeline-branch-controls"><button type="button" aria-label={$t(branch.collapsed ? '展开事件' : '收起事件')} aria-expanded={!branch.collapsed} on:click={() => toggleDemoBranch(branch.id)}>{$t(branch.collapsed ? '展开' : '收起')}</button></div>
                     {#each branch.events as event, eventIndex (eventIndex)}
-                      <div class={`timeline-event-node ${event.planned ? 'planned' : ''} ${event.completion ? 'completion' : ''}`} style={`--point-y:${timelinePosition(event.at)}`}>
+                      <div class={`timeline-event-node state-${event.status || 'smooth'} ${event.planned ? 'planned' : ''} ${event.completion ? 'completion' : ''}`} style={`--point-y:${timelinePosition(event.at)}`}>
                         <div class="timeline-event-guide"></div><i class="axis-node"></i><i class="lane-node"></i>
-                        <article class={`timeline-event-card ${event.planned ? 'planned' : ''} ${event.completion ? 'completion' : ''}`}><time>{timelineDate(event.at)}</time>{#if event.planned}<span class="timeline-event-status">{$t(event.completion ? '预计完成事件' : '预计事件')}</span><button type="button" class="timeline-set-completion" on:click={() => setDemoForecastCompletion(branch.id, event.at)}>{$t(event.completion ? '取消预计完成' : '设为预计完成')}</button>{/if}<strong>{$t(event.title)}</strong><p>{$t(event.comment)}</p><span class={`timeline-avatar timeline-avatar-small ${branch.color}`} title={branch.name} aria-label={branch.name}>{branch.initials}</span></article>
+                        <article class={`timeline-event-card state-${event.status || 'smooth'} ${event.planned ? 'planned' : ''} ${event.completion ? 'completion' : ''}`}><time>{timelineDate(event.at)}</time><div class="timeline-event-status-picker"><Select value={event.status || 'smooth'} ariaLabel={$t('事件状态')} options={[{ value: 'completed', label: $t('完成') }, { value: 'smooth', label: $t('顺利') }, { value: 'blocked', label: $t('遇阻') }, { value: 'help', label: $t('求助') }]} on:value={(change) => setDemoTimelineEventStatus(branch.id, event.at, change.detail)} /></div>{#if event.planned}<span class="timeline-event-status">{$t(event.completion ? '预计完成事件' : '预计事件')}</span><button type="button" class="timeline-set-completion" on:click={() => setDemoForecastCompletion(branch.id, event.at)}>{$t(event.completion ? '取消预计完成' : '设为预计完成')}</button>{/if}<strong>{$t(event.title)}</strong><p>{$t(event.comment)}</p><span class={`timeline-avatar timeline-avatar-small ${branch.color}`} title={branch.name} aria-label={branch.name}>{branch.initials}</span></article>
                       </div>
                     {/each}
                     {#each demoTimelineBranches.filter((child) => child.dependsOn === branch.id && child.status === 'waiting') as waitingBranch (waitingBranch.id)}
@@ -1433,9 +1439,29 @@
   .timeline-event-card.planned { border-style: dashed; background: color-mix(in srgb, var(--surface-elevated) 88%, var(--branch-color)); }
   .timeline-event-card.planned.completion { border-color: var(--branch-color); background: color-mix(in srgb, var(--surface-elevated) 78%, var(--branch-color)); }
   .timeline-event-node.completion > i { width: 12px; height: 12px; border-width: 3px; }
+  .timeline-event-node.state-completed, .timeline-event-card.state-completed { --event-state-color: #788698; }
+  .timeline-event-node.state-smooth, .timeline-event-card.state-smooth { --event-state-color: #438d72; }
+  .timeline-event-node.state-blocked, .timeline-event-card.state-blocked,
+  .timeline-event-node.state-help, .timeline-event-card.state-help { --event-state-color: #c53f4b; }
+  .timeline-event-guide { border-color: var(--event-state-color, var(--branch-color)); }
+  .timeline-event-node > i { background: var(--event-state-color, var(--branch-color)); box-shadow: 0 0 0 1px var(--event-state-color, var(--branch-color)); }
+  .timeline-event-card.state-completed, .timeline-event-card.state-smooth,
+  .timeline-event-card.state-blocked, .timeline-event-card.state-help { border-color: color-mix(in srgb, var(--event-state-color) 56%, transparent); }
+  .timeline-event-card.state-completed time, .timeline-event-card.state-smooth time,
+  .timeline-event-card.state-blocked time, .timeline-event-card.state-help time { color: var(--event-state-color); }
+  .timeline-event-node.state-smooth > i, .timeline-event-card.state-smooth:not(.planned) { animation: timeline-soft-breathe 4s ease-in-out infinite; }
+  .timeline-event-node.state-help > i, .timeline-event-card.state-help:not(.planned) { animation: timeline-help-flash 1.15s ease-in-out infinite; }
+  @keyframes timeline-soft-breathe { 0%, 100% { opacity: .72; box-shadow: 0 0 0 1px var(--event-state-color), 0 0 0 0 color-mix(in srgb, var(--event-state-color) 0%, transparent); } 50% { opacity: 1; box-shadow: 0 0 0 1px var(--event-state-color), 0 0 0 4px color-mix(in srgb, var(--event-state-color) 17%, transparent); } }
+  @keyframes timeline-help-flash { 0%, 100% { border-color: color-mix(in srgb, var(--event-state-color) 48%, transparent); opacity: .68; } 50% { border-color: var(--event-state-color); opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, var(--event-state-color) 20%, transparent); } }
+  .timeline-event-node.state-help > i { animation-name: timeline-help-dot; }
+  @keyframes timeline-help-dot { 0%, 100% { opacity: .55; box-shadow: 0 0 0 1px var(--event-state-color); } 50% { opacity: 1; box-shadow: 0 0 0 1px var(--event-state-color), 0 0 0 5px color-mix(in srgb, var(--event-state-color) 24%, transparent); } }
+  @media (prefers-reduced-motion: reduce) { .timeline-event-node.state-smooth > i, .timeline-event-card.state-smooth, .timeline-event-node.state-help > i, .timeline-event-card.state-help { animation: none; } }
   .timeline-branch.left .timeline-event-card { right: calc(100% - var(--lane) + 12px); }
   .timeline-branch.right .timeline-event-card { left: calc(var(--lane) + 12px); }
   .timeline-event-card time { display: block; margin-bottom: 2px; color: var(--branch-color); font-size: 9px; font-variant-numeric: tabular-nums; }
+  .timeline-event-status-picker { margin: 0 0 4px; }
+  :global(.timeline-event-status-picker .select > button) { min-height: 26px; padding: 3px 6px; font-size: 9px; }
+  :global(.timeline-event-status-picker .select > button svg) { width: 13px; height: 13px; }
   .timeline-event-status { display: inline-block; margin: 0 0 3px; padding: 1px 4px; border: 1px dashed color-mix(in srgb, var(--branch-color) 55%, transparent); border-radius: 4px; color: var(--branch-color); font-size: 8px; }
   .timeline-set-completion { display: block; margin: 0 0 4px; padding: 2px 5px; border: 1px dashed var(--branch-color); border-radius: 4px; background: var(--surface-elevated); color: var(--accent-deep); font-size: 8px; cursor: pointer; }
   .timeline-event-card strong { display: block; font-size: 10px; }
@@ -1472,6 +1498,7 @@
   .timeline-branch.collapsed .timeline-event-card { width: 112px; min-height: 0; padding: 4px 25px 4px 4px; border-color: transparent; background: transparent; box-shadow: none; }
   .timeline-branch.collapsed .timeline-event-card strong, .timeline-branch.collapsed .timeline-event-card p { display: none; }
   .timeline-branch.collapsed .timeline-event-status { display: none; }
+  .timeline-branch.collapsed .timeline-event-status-picker { display: none; }
   .timeline-branch.collapsed .timeline-set-completion { display: none; }
   .timeline-branch.collapsed .timeline-event-card time { margin: 0; font-size: 9px; font-weight: 700; white-space: nowrap; }
   .timeline-branch-actions { position: absolute; top: calc(var(--start-y) + 16px); z-index: 3; display: flex; max-width: 42%; flex-wrap: wrap; gap: 5px; }
