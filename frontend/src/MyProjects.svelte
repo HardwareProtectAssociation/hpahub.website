@@ -21,6 +21,7 @@
   let editForm = null;
   let versions = [];
   let manageBusy = false;
+  let satisfiedNeedBusy = '';
   let manageError = '';
   let manageNotice = '';
   let canEditProject = true;
@@ -104,6 +105,8 @@
         repeatLimit: detail.repeatLimit || 1,
         statusReason: detail.statusReason || '',
         projectNeeds: detail.projectNeeds || [],
+        savedProjectNeeds: detail.projectNeeds || [],
+        satisfiedProjectNeeds: detail.satisfiedProjectNeeds || [],
         providerOffers: detail.providerOffers || [],
         projectNeedDetails: detail.projectNeedDetails || {},
         providerOfferDetails: detail.providerOfferDetails || {},
@@ -170,6 +173,24 @@
     }
   }
 
+  async function toggleSatisfiedNeed(need, satisfied) {
+    if (!manageProject || satisfiedNeedBusy) return;
+    satisfiedNeedBusy = need;
+    manageError = '';
+    try {
+      const result = await request(`/api/hpahub/projects/${encodeURIComponent(manageProject.id)}/needs/${encodeURIComponent(need)}/satisfied`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ satisfied }),
+      });
+      editForm = { ...editForm, satisfiedProjectNeeds: result.satisfiedProjectNeeds || [] };
+    } catch (err) {
+      manageError = err.message || String(err);
+    } finally {
+      satisfiedNeedBusy = '';
+    }
+  }
+
   async function saveManage() {
     if (!manageProject || !editForm) return;
     manageBusy = true;
@@ -199,6 +220,11 @@
         coverPreview = '';
       }
       removeCover = false;
+      editForm = {
+        ...editForm,
+        savedProjectNeeds: [...editForm.projectNeeds],
+        satisfiedProjectNeeds: editForm.satisfiedProjectNeeds.filter((need) => editForm.projectNeeds.includes(need)),
+      };
       manageNotice = coverError ? '' : $t('项目已保存为版本 {version}。', { version: result.version });
       manageError = coverError;
       canEditProject = false;
@@ -324,7 +350,7 @@
         </div>
         <fieldset class="manage-options"><legend>{$t('重复项目')}</legend><label><input type="checkbox" bind:checked={editForm.repeatable} on:change={() => { if (editForm.repeatable && editForm.executionStatus === 'completed') editForm.executionStatus = 'ongoing'; }} />{$t('允许每位参与者重复完成任务')}</label>{#if editForm.repeatable}<label>{$t('每位参与者最多完成次数')}<input type="number" min="1" max="9999" step="1" bind:value={editForm.repeatLimit} required /></label><p class="muted">{$t('每次完成都需提交申请，经项目管理者通过后计入个人完成项目。项目本身保持进行中。')}</p>{/if}</fieldset>
         {#if ['paused', 'terminated'].includes(editForm.executionStatus)}<label>{$t('暂停或中止原因')}<textarea bind:value={editForm.statusReason} maxlength="2000" rows="3" required></textarea></label>{/if}
-        <fieldset class="manage-options"><legend>{$t('项目需要')}</legend>{#each needOptions as [value, label]}<div class="manage-option"><label><input type="checkbox" bind:group={editForm.projectNeeds} value={value} />{$t(label)}</label>{#if editForm.projectNeeds.includes(value)}<label class="detail-input">{$t(label)} · {$t('具体补充（可选）')}<textarea rows="2" maxlength="500" bind:value={editForm.projectNeedDetails[value]}></textarea></label>{/if}</div>{/each}</fieldset>
+        <fieldset class="manage-options"><legend>{$t('项目需要')}</legend>{#each needOptions as [value, label]}<div class="manage-option"><label><input type="checkbox" bind:group={editForm.projectNeeds} value={value} />{$t(label)}</label>{#if editForm.projectNeeds.includes(value)}{#if editForm.savedProjectNeeds.includes(value)}<label class="satisfied-need-option"><input type="checkbox" checked={editForm.satisfiedProjectNeeds.includes(value)} disabled={satisfiedNeedBusy === value} on:change={(event) => toggleSatisfiedNeed(value, event.currentTarget.checked)} />{$t('已满足')}</label>{/if}<label class="detail-input">{$t(label)} · {$t('具体补充（可选）')}<textarea rows="2" maxlength="500" bind:value={editForm.projectNeedDetails[value]}></textarea></label>{/if}</div>{/each}</fieldset>
         <fieldset class="manage-options"><legend>{$t('发起人可提供')}</legend>{#each offerOptions as [value, label]}<div class="manage-option"><label><input type="checkbox" bind:group={editForm.providerOffers} value={value} />{$t(label)}</label>{#if editForm.providerOffers.includes(value)}<label class="detail-input">{#if value === 'title'}{$t('头衔名称')}<input bind:value={editForm.providerOfferDetails[value]} maxlength="10" required placeholder="最多10个字" />{:else}{$t(label)} · {$t('具体补充（可选）')}<textarea rows="2" maxlength="500" bind:value={editForm.providerOfferDetails[value]}></textarea>{/if}</label>{/if}</div>{/each}</fieldset>
         <div class="manage-actions"><button class="primary" type="submit" disabled={manageBusy || !canEditProject}>{manageBusy ? $t('正在保存…') : $t('保存修改')}</button><button type="button" class="secondary" on:click={closeManage}>{$t('取消')}</button></div>
       </form>
@@ -408,6 +434,7 @@
   .manage-options label { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--border-default); border-radius: 999px; font-size: 12px; cursor: pointer; }
   .manage-option:has(.detail-input) { flex: 1 1 100%; }
   .manage-options .detail-input { display: grid; margin-top: 8px; padding: 0; border: 0; border-radius: 0; cursor: text; }
+  .manage-options .satisfied-need-option { color: var(--accent-deep); }
   .manage-options label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-deep); }
   .manage-actions { display: flex; gap: 10px; }
   .manage-actions .secondary { width: auto; min-height: 44px; padding: 0 18px; justify-content: center; }

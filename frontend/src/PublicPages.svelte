@@ -314,9 +314,6 @@
         data = { ...data, departureRequest: result };
         if (result.status === 'approved') { window.location.reload(); return; }
       }
-      if (path.startsWith('needs/') && result) {
-        data = { ...data, satisfiedProjectNeeds: result.satisfiedProjectNeeds };
-      }
       if (path.endsWith('/roles') && result) {
         const memberId = decodeURIComponent(path.split('/')[1]);
         management = { ...management, members: management.members.map((member) => member.id === memberId ? { ...member, ...result } : member) };
@@ -890,11 +887,6 @@
               <div class="management-row member-role-row"><span>{member.name}</span><label><input type="checkbox" checked={member.coreMember} disabled={managementBusy} on:change={(event) => updateManagement('members/' + encodeURIComponent(member.id) + '/roles', { coreMember: event.currentTarget.checked, sponsorMember: member.sponsorMember })} />{$t('核心成员')}</label><label><input type="checkbox" checked={member.sponsorMember} disabled={managementBusy} on:change={(event) => updateManagement('members/' + encodeURIComponent(member.id) + '/roles', { coreMember: member.coreMember, sponsorMember: event.currentTarget.checked })} />{$t('赞助商')}</label></div>
             {/each}
           {/if}
-          {#if management.projectNeeds?.length}<h3>{$t('项目需要')}</h3>
-            {#each management.projectNeeds as need}
-              <label class="management-row project-need-row"><span>{$t(({ funding: '资金支持', technical: '技术支持', equipment: '设备支持', venue: '场地支持', manpower: '人手支持', promotion: '宣传支持', emotional: '情绪支持' })[need] || need)}</span><span class="management-need-check"><input type="checkbox" checked={management.satisfiedProjectNeeds?.includes(need)} disabled={managementBusy} on:change={(event) => updateManagement('needs/' + encodeURIComponent(need) + '/satisfied', { satisfied: event.currentTarget.checked })} />{$t('已满足')}</span></label>
-            {/each}
-          {/if}
           {#if management.requests.length}<h3>{$t('加入申请')}</h3>
             {#each management.requests as request}
               <div class="management-row"><span>{request.name} · {$t(request.source === 'improvement' ? '申请改进' : '申请加入')} {request.profession} {request.ability} {request.time} {request.message}</span><button type="button" disabled={managementBusy} on:click={() => updateManagement('applications/' + encodeURIComponent(request.id), { status: 'accepted' })}>{$t('通过')}</button><button type="button" disabled={managementBusy} on:click={() => updateManagement('applications/' + encodeURIComponent(request.id), { status: 'rejected' })}>{$t('拒绝')}</button></div>
@@ -1325,8 +1317,6 @@
   .project-stages p { margin: 4px 0; color: var(--ink-muted); font-size: 13px; }
   .project-stage-state { color: var(--ink-subtle); font-size: 12px; }
   .management-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; }
-  .project-need-row { justify-content: space-between; }
-  .management-need-check { display: inline-flex; align-items: center; gap: 8px; }
   .member-role-row { justify-content: space-between; }
   .member-role-row label { display: inline-flex; align-items: center; gap: 6px; }
   .relationship-roles { display: flex; flex-wrap: wrap; gap: 6px; color: var(--ink-muted); font-size: 11px; }
