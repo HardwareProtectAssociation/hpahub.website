@@ -7,7 +7,6 @@
   import SkillEditor from './SkillEditor.svelte';
   import AdminDirectory from './AdminDirectory.svelte';
   import MyProjects from './MyProjects.svelte';
-  import CreateProject from './CreateProject.svelte';
   import Messages from './Messages.svelte';
   import PublicPages from './PublicPages.svelte';
   import Editors from './Editors.svelte';
@@ -363,7 +362,7 @@
               <div id="account-menu" class="account-popover">
                 <a href="/me">{$t('个人中心')}</a>
                 {#if ['member', 'admin', 'octopus'].includes(role)}<a href="/my-projects">{$t('我的项目')}</a>{/if}
-                {#if ['member', 'admin', 'octopus'].includes(role)}<a href="/publish">{$t('发表')}</a><a href="/messages">{$t('站内消息')}{#if unreadMessages > 0}<span class="nav-badge">{unreadMessages}</span>{/if}</a>{/if}
+                {#if ['member', 'admin', 'octopus'].includes(role)}<a href="/publish">{$t('发布信息')}</a><a href="/messages">{$t('站内消息')}{#if unreadMessages > 0}<span class="nav-badge">{unreadMessages}</span>{/if}</a>{/if}
                 <button type="button" on:click={logout}>{$t('退出登录')}</button>
               </div>
             {/if}
@@ -396,12 +395,6 @@
       <Messages {token} />
     {:else}
       <main class="dashboard"><h1>{$t('站内消息')}</h1><p>{$t('请先登录后查看消息。')}</p><a href="/sign-in">{$t('登录')}</a></main>
-    {/if}
-  {:else if pathname === '/my-projects/new'}
-    {#if token}
-      <CreateProject {token} />
-    {:else}
-      <main class="dashboard"><h1>{$t('发起项目')}</h1><p>{$t('请先登录后查看我的项目。')}</p><a href="/sign-in">{$t('登录')}</a></main>
     {/if}
   {:else if pathname === '/my-projects'}
     {#if token}

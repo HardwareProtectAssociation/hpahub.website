@@ -13,16 +13,18 @@ test('language selection persists, updates document and translates parameters', 
   assert.equal(get(t)('登录'), 'ログイン');
   assert.equal(get(t)('评测文章'), 'レビュー記事');
   assert.equal(get(t)('仅内部成员可见'), '内部メンバーのみ閲覧可能');
+  assert.equal(get(t)('发布信息'), '情報を投稿');
   assert.equal(get(t)('Invalid credentials.'), '認証情報が正しくありません。');
   locale.set('en');
   assert.equal(storage.get('language'), 'en');
   assert.equal(document.documentElement.lang, 'en');
   assert.equal(get(t)('请求失败（{status}）', { status: 503 }), 'Request failed (503)');
+  assert.equal(get(t)('发布信息'), 'Publish content');
   assert.equal(get(t)('评测文章'), 'Review articles');
   assert.equal(get(t)('其他'), 'Other');
   locale.set('zh-TW');
   assert.equal(get(t)('登录'), '登入');
-  assert.equal(get(t)('发表'), '發表');
+  assert.equal(get(t)('发布信息'), '發布資訊');
   locale.set('zh-CN');
   assert.equal(get(t)('登录'), '登录');
   assert.equal(get(t)('Invalid credentials.'), '凭据无效。');
@@ -30,7 +32,7 @@ test('language selection persists, updates document and translates parameters', 
 
 test('hardware and review article interface copy has translations for every supported locale', () => {
   const keys = [
-    '评测文章', '发表', '硬件数据库', '硬件基本信息及其关联的评测文章。', '添加硬件', '编辑硬件', '返回',
+    '评测文章', '发布信息', '选择要发布的信息类型。', '发布类型', '评测', '项目', '请先登录后发布内容。', '硬件数据库', '硬件基本信息及其关联的评测文章。', '添加硬件', '编辑硬件', '返回',
     '分类', '自定义分类', '例如：采集卡', '名称', '品牌', '型号 / 副标题', '备注（可选）', '保存硬件',
     '备注', '相关评测文章', '暂无关联评测文章。', '暂无硬件记录。', '查看硬件信息', '硬件分类',
     '发表评测文章', '撰写文章并关联硬件数据库中的产品。', '请先登录后发表文章。', '发布评测、体验和硬件相关内容。',

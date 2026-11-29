@@ -3,6 +3,7 @@
   import { t } from './i18n.js';
   import Select from './Select.svelte';
   export let token;
+  export let embedded = false;
   let title = '', summary = '', sponsor = '', difficulty = '', dangerLevel = '', taskDifficulty = '', nature = '';
   let collaboration = 'collaborative', joinMode = 'open', sponsorship = false;
   let startDate = '', duration = '', scheduleNote = '', error = '', creating = false;
@@ -63,8 +64,8 @@
   onDestroy(() => { if (coverPreview) URL.revokeObjectURL(coverPreview); });
 </script>
 
-<main class="dashboard create-project">
-  <div class="page-heading"><div><h1>{$t('发起项目')}<span class="heading-dot">.</span></h1></div></div>
+<svelte:element this={embedded ? 'section' : 'main'} class="dashboard create-project" class:embedded>
+  {#if !embedded}<div class="page-heading"><div><h1>{$t('发起项目')}<span class="heading-dot">.</span></h1></div></div>{/if}
   <form on:submit|preventDefault={createProject}>
     <fieldset class="needs"><legend>{$t('项目需要')}</legend>
       {#each needOptions as [value, label]}
@@ -106,9 +107,9 @@
     </fieldset>
     {#if confidentialityRequested}<label>{$t('保密协议')}<textarea bind:value={confidentialityTerms} maxlength="10000" rows="6" required></textarea></label>{/if}
     {#if error}<p class="message error" role="alert">{$t(error)}</p>{/if}
-    <div class="actions"><button class="primary" type="submit" disabled={creating}>{$t(creating ? '正在创建…' : '创建项目')}</button>{#if createdId}<a class="secondary" href={'/showcase/' + encodeURIComponent(createdId)}>{$t('前往项目')}</a>{/if}<a class="secondary" href="/my-projects">{$t('取消')}</a></div>
+    <div class="actions"><button class="primary" type="submit" disabled={creating}>{$t(creating ? '正在创建…' : '创建项目')}</button>{#if createdId}<a class="secondary" href={'/showcase/' + encodeURIComponent(createdId)}>{$t('前往项目')}</a>{/if}{#if !embedded}<a class="secondary" href="/my-projects">{$t('取消')}</a>{/if}</div>
   </form>
-</main>
+</svelte:element>
 
 <style>
   .create-project { width: min(880px, 88%); }

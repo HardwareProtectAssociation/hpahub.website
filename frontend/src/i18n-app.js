@@ -1,6 +1,10 @@
 export default {
   '评测文章': ['評測文章', 'レビュー記事', 'Review articles'],
-  '发表': ['發表', '投稿', 'Publish'],
+  '发布信息': ['發布資訊', '情報を投稿', 'Publish content'],
+  '选择要发布的信息类型。': ['選擇要發布的資訊類型。', '投稿するコンテンツの種類を選択してください。', 'Choose what type of content to publish.'],
+  '发布类型': ['發布類型', '投稿タイプ', 'Content type'],
+  '评测': ['評測', 'レビュー', 'Review'],
+  '请先登录后发布内容。': ['請先登入後發布內容。', 'ログインしてから投稿してください。', 'Sign in to publish content.'],
   '项目信息每天只能修改一次': ['項目資訊每天只能修改一次', 'プロジェクト情報は1日1回のみ変更できます', 'Project information can be changed once every 24 hours'],
   '下次可修改：{time}': ['下次可修改：{time}', '次回の変更可能時刻：{time}', 'Next edit available: {time}'],
   '个人资料每7天只能修改一次': ['個人資料每 7 天只能修改一次', 'プロフィールは7日ごとに1回のみ変更できます', 'Profile information can be changed once every 7 days'],

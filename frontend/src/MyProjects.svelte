@@ -251,10 +251,7 @@
 <main class="dashboard my-projects">
   <div class="page-heading">
     <div><h1>{$t('我的项目')}<span class="heading-dot">.</span></h1><p>{$t('查看我发起、参与和关注的项目。')}</p></div>
-    <div class="heading-actions">
-      <a class="primary create-link" href="/my-projects/new">{$t('发起项目')}</a>
-      <a class="secondary" href="/showcase">{$t('项目大厅')}</a>
-    </div>
+    <div class="heading-actions"><a class="secondary" href="/showcase">{$t('项目大厅')}</a></div>
   </div>
   {#if loading}
     <p role="status">{$t('正在加载…')}</p>
@@ -386,8 +383,6 @@
   .owner-avatar { width: 22px; height: 22px; margin-right: 6px; border-radius: 50%; object-fit: cover; vertical-align: middle; background: var(--surface-tint); border: 1px solid var(--border-subtle); }
   .empty { padding: 30px 0; color: var(--ink-subtle); }
   .heading-actions { display: flex; gap: 10px; align-items: center; }
-  .heading-actions .primary { min-height: 44px; padding: 0 18px; }
-  .create-link { display: inline-flex; align-items: center; text-decoration: none; }
   .version { color: var(--ink-subtle); font-family: var(--font-mono); font-size: 11.5px; }
   .card-actions { display: flex; gap: 8px; margin-top: 12px; }
   .manage-button { padding: 5px 12px; border: 1px solid var(--border-default); border-radius: 999px; background: transparent; color: var(--ink-secondary); font-size: 12px; cursor: pointer; transition: border-color var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
