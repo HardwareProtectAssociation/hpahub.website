@@ -16,25 +16,12 @@ import (
 	"github.com/pocketbase/pocketbase/tools/filesystem"
 )
 
-const projectEditInterval = 24 * time.Hour
-
-var errProjectEditCooldown = errors.New("project information can only be changed once every 24 hours")
-
 func validProjectRiskLevel(value string) bool {
 	return value == "" || value == "low" || value == "medium" || value == "high" || value == "extreme"
 }
 
 func validProjectTaskDifficulty(value string) bool {
 	return value == "" || value == "easy" || value == "normal" || value == "hard" || value == "extreme"
-}
-
-func projectEditAvailability(project *core.Record, now time.Time) (bool, time.Time) {
-	lastEdit := project.GetInt("project_last_edit_at")
-	if lastEdit <= 0 {
-		return true, time.Time{}
-	}
-	nextEdit := time.Unix(int64(lastEdit), 0).Add(projectEditInterval)
-	return !now.Before(nextEdit), nextEdit
 }
 
 type myProject struct {
@@ -522,11 +509,6 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if err != nil {
 			return err
 		}
-		canEdit, nextEdit := projectEditAvailability(project, time.Now().UTC())
-		nextEditAt := ""
-		if !nextEdit.IsZero() {
-			nextEditAt = nextEdit.UTC().Format(time.RFC3339)
-		}
 		return e.JSON(200, map[string]any{
 			"id":                    project.Id,
 			"projectNumber":         project.GetString("project_number"),
@@ -548,8 +530,6 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 			"providerOfferDetails":  projectSelectionDetails(project, "provider_offer_details"),
 			"version":               project.GetInt("version"),
 			"coverUrl":              projectCoverURL(project),
-			"canEdit":               canEdit,
-			"nextEditAt":            nextEditAt,
 		})
 	})
 	e.Router.GET("/api/hpahub/me/projects/{id}/versions", func(e *core.RequestEvent) error {
@@ -702,21 +682,7 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if nextVersion < 2 {
 			nextVersion = 2
 		}
-		now := time.Now().UTC()
 		err = e.App.RunInTransaction(func(tx core.App) error {
-			result, err := tx.DB().NewQuery(`UPDATE projects SET project_last_edit_at = {:now}
-				WHERE id = {:id} AND (COALESCE(project_last_edit_at, 0) = 0 OR project_last_edit_at <= {:cutoff})`).Bind(dbx.Params{
-				"now": now.Unix(), "id": project.Id, "cutoff": now.Add(-projectEditInterval).Unix(),
-			}).Execute()
-			if err != nil {
-				return err
-			}
-			if affected, err := result.RowsAffected(); err != nil {
-				return err
-			} else if affected != 1 {
-				return errProjectEditCooldown
-			}
-			project.Set("project_last_edit_at", now.Unix())
 			project.Set("title", input.Title)
 			project.Set("sponsor", input.Sponsor)
 			project.Set("danger_level", input.DangerLevel)
@@ -774,18 +740,10 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 			})
 			return tx.Save(snapshot)
 		})
-		if errors.Is(err, errProjectEditCooldown) {
-			latest, findErr := e.App.FindRecordById("projects", project.Id)
-			if findErr != nil {
-				return e.InternalServerError("Unable to check project edit limit.", findErr)
-			}
-			_, nextEdit := projectEditAvailability(latest, time.Now().UTC())
-			return e.JSON(429, map[string]any{"message": errProjectEditCooldown.Error(), "nextProjectEditAt": nextEdit.UTC().Format(time.RFC3339)})
-		}
 		if err != nil {
 			return e.BadRequestError("Unable to save project.", err)
 		}
-		return e.JSON(200, map[string]any{"ok": true, "version": nextVersion, "nextProjectEditAt": now.Add(projectEditInterval).Format(time.RFC3339)})
+		return e.JSON(200, map[string]any{"ok": true, "version": nextVersion})
 	})
 	e.Router.GET("/api/hpahub/me/projects", func(e *core.RequestEvent) error {
 		noCache(e)

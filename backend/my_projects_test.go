@@ -295,11 +295,6 @@ func TestCreateProjectDetails(t *testing.T) {
 	if pausedEditResponse.Code != http.StatusBadRequest {
 		t.Fatalf("edit paused without reason = %d: %s", pausedEditResponse.Code, pausedEditResponse.Body.String())
 	}
-	// Advance only the disposable fixture past the edit cooldown so this
-	// request exercises termination validation rather than the daily limit.
-	if _, err := app.DB().NewQuery("UPDATE projects SET project_last_edit_at = 0 WHERE id = {:id}").Bind(dbx.Params{"id": project.Id}).Execute(); err != nil {
-		t.Fatal(err)
-	}
 	terminatedEdit := httptest.NewRequest("PATCH", "/api/hpahub/me/projects/"+project.Id, strings.NewReader(`{"title":"更新后的项目","summary":"新简介","description":"新详情","projectNature":"learning","executionStatus":"terminated","statusReason":"合作方退出","projectNeeds":[],"providerOffers":[]}`))
 	terminatedEdit.Header.Set("Authorization", "Bearer "+token)
 	terminatedEdit.Header.Set("Content-Type", "application/json")
