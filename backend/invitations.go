@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -161,6 +162,9 @@ func registerInvitation(app core.App, email, password, confirm, code string, now
 		user.SetEmail(email)
 		user.Set("role", "member")
 		user.Set("registration_source", "invitation")
+		if err := assignMemberCode(tx, user); err != nil {
+			return err
+		}
 		user.SetPassword(password)
 		if err := tx.Save(user); err != nil {
 			return err
@@ -184,6 +188,27 @@ func registerInvitation(app core.App, email, password, confirm, code string, now
 		return nil, err
 	}
 	return user, nil
+}
+
+func assignMemberCode(app core.App, user *core.Record) error {
+	var number int
+	if err := app.DB().NewQuery("SELECT COALESCE(MAX(member_number), 20) + 1 FROM users").Row(&number); err != nil {
+		return err
+	}
+	for {
+		code := fmt.Sprintf("HAM-%06d", number)
+		var count int
+		if err := app.DB().NewQuery(`SELECT COUNT(*) FROM users WHERE member_number = {:number} OR display_name = {:code}`).
+			Bind(dbx.Params{"number": number, "code": code}).Row(&count); err != nil {
+			return err
+		}
+		if count == 0 {
+			user.Set("member_number", number)
+			user.Set("display_name", code)
+			return nil
+		}
+		number++
+	}
 }
 
 func siteRole(record *core.Record) string {
