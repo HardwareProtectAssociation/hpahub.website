@@ -1465,7 +1465,10 @@
   .timeline-branch.right .timeline-branch-controls { left: calc(50% + 8px); right: calc(100% - var(--lane) + 8px); }
   .timeline-branch-controls button { max-width: 100%; padding: 4px 7px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--surface-elevated); color: var(--accent-deep); font-size: 9px; cursor: pointer; }
   .timeline-branch-controls button:hover { background: var(--surface-tint); }
-  .timeline-branch.collapsed .timeline-end-label { opacity: 0; pointer-events: none; }
+  .timeline-branch.collapsed .timeline-end-label.tail { opacity: 0; pointer-events: none; }
+  .timeline-branch.collapsed .timeline-end-label.head .timeline-avatar { width: 26px; height: 26px; margin-bottom: 0; font-size: 10px; }
+  .timeline-branch.collapsed .timeline-end-label.head strong { font-size: 10px; }
+  .timeline-branch.collapsed .timeline-end-label.head small { font-size: 8px; }
   .timeline-branch.collapsed .timeline-event-card { width: 112px; min-height: 0; padding: 4px 25px 4px 4px; border-color: transparent; background: transparent; box-shadow: none; }
   .timeline-branch.collapsed .timeline-event-card strong, .timeline-branch.collapsed .timeline-event-card p { display: none; }
   .timeline-branch.collapsed .timeline-event-status { display: none; }
