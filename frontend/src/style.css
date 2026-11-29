@@ -1514,10 +1514,10 @@ tbody tr:hover td {
 .rank-5:not(.rank-text) .flash-layer { background-image: radial-gradient(ellipse 6px 1px at 46% 96%, #fff, transparent), radial-gradient(ellipse 1px 6px at 46% 96%, #fff, transparent), radial-gradient(ellipse 5px 1px at 92% 55%, #fff, transparent), radial-gradient(ellipse 1px 5px at 92% 55%, #fff, transparent); animation-duration: 0.55s; animation-delay: -0.18s; }
 .project-grade-tag { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border: 1px solid var(--border-default); border-radius: 999px; background: var(--surface); color: var(--ink-secondary); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .project-grade { font-size: 14px; font-weight: 800; }
-.project-grade.rank-text.rank-4 { background-image: linear-gradient(112deg, transparent 20%, #ffffffd9 38%, transparent 48%), conic-gradient(from 0deg at 50% 50%, #71f2c8, #62cfff, #d8fff2, #41c8b0, #82e5ed, #71f2c8); background-size: 240% 100%, 180% 180%; background-position: 150% 50%, 0% 50%; animation: rank-iridescent 4s ease-in-out infinite alternate; filter: drop-shadow(0 0 3px #48e6ce99); }
-.project-grade.rank-text.rank-3 { background-image: linear-gradient(90deg, #dce8f3, #fff, #b9c9d8, #f8fbff, #dce8f3); }
-.project-grade.rank-text.rank-1,
-.project-grade.rank-text.rank-2 { background-image: none; animation: none; color: #fff; -webkit-text-fill-color: #fff; }
+.project-grade.rank-text.rank-4 { background-image: linear-gradient(90deg, #39a98e, #2ea5bf, #4bc9b2, #3d93cf, #55b99b, #39a98e); background-size: 300% 100%; animation: rank-shine 4s linear infinite; }
+.project-grade.rank-text.rank-3 { background-image: linear-gradient(90deg, #a76a08, #e0a21e, #fff0a8, #c98912, #f5d65a, #a76a08); background-size: 300% 100%; animation: rank-shine 3s linear infinite; }
+.project-grade.rank-text.rank-2 { background-image: linear-gradient(90deg, #8795a1, #dce3e9, #fff, #afb9c3, #f3f6f8, #8795a1); background-size: 300% 100%; animation: rank-shine 3s linear infinite; }
+.project-grade.rank-text.rank-1 { background-image: linear-gradient(90deg, #8c4a2d, #b76b42, #a65b35, #8c4a2d); background-size: 100% 100%; animation: none; filter: none; }
 .rank-pending { display: inline-flex; align-items: center; padding: 2px 9px; border: 1px dashed var(--border-default); border-radius: 999px; background: var(--surface-soft); color: var(--ink-subtle); font-size: 12px; font-weight: 600; }
 @keyframes rank-shine { to { background-position: 300% 50%; } }
 @keyframes rank-iridescent { 0% { background-position: 150% 50%, 0% 50%; } 100% { background-position: -140% 50%, 100% 50%; } }
