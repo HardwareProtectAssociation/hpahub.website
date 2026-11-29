@@ -4,6 +4,7 @@
   import AvatarCrop from './AvatarCrop.svelte';
   import Editors from './Editors.svelte';
   import Select from './Select.svelte';
+  import InfiniteScroll from './InfiniteScroll.svelte';
   import { difficultyRank, levelRank } from './tiers.js';
 
   export let token;
@@ -35,11 +36,20 @@
   let cropPending = false;
   let avatarPreview = '';
   let invitations = [];
+  let invitationView = 'active';
+  let invitationOffset = 0;
+  let invitationHasMore = false;
+  let invitationLoading = false;
+  let invitationNow = Date.now();
+  let invitationExpiryTimer;
   let invitationError = '';
   let invitationNotice = '';
   let generatingInvitation = false;
   let inviteMaxUses = 1;
   let copiedCode = '';
+  $: visibleInvitations = invitationView === 'history'
+    ? invitations
+    : invitations.filter((invitation) => invitation.expires > invitationNow / 1000);
   let hardwareConfig = [];
   let hwEditing = false;
   let hwSaving = false;
@@ -281,20 +291,41 @@
     }
   }
 
-  async function loadInvitations() {
+  async function loadInvitations(append = false) {
+    if (invitationLoading) return;
+    invitationLoading = true;
+    invitationError = '';
     try {
-      const response = await fetch('/api/hpahub/invitations', {
+      const params = new URLSearchParams({ offset: String(append ? invitationOffset : 0) });
+      if (invitationView === 'history') params.set('history', 'true');
+      const response = await fetch(`/api/hpahub/invitations?${params}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.message || `请求失败（${response.status}）`);
-      invitations = body.items || [];
+      const items = body.items || [];
+      invitations = append ? [...invitations, ...items] : items;
+      invitationOffset = body.nextOffset ?? invitations.length;
+      invitationHasMore = !!body.hasMore;
     } catch (err) {
       invitationError = err.message || String(err);
+    } finally {
+      invitationLoading = false;
     }
   }
 
+  async function toggleInvitationView() {
+    if (invitationLoading) return;
+    invitationView = invitationView === 'active' ? 'history' : 'active';
+    invitationOffset = 0;
+    invitationHasMore = false;
+    invitationError = '';
+    invitations = [];
+    await loadInvitations();
+  }
+
   async function generateInvitation() {
+    if (invitationLoading) return;
     generatingInvitation = true;
     invitationError = '';
     invitationNotice = '';
@@ -306,6 +337,7 @@
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.message === 'You can hold at most 10 unused invitations.' ? $t('最多持有 10 个未使用的邀请码。') : body.message || $t('生成失败，请重试。'));
+      invitationView = 'active';
       await loadInvitations();
       invitationNotice = $t('已生成 {count} 个邀请码。', { count: 1 });
     } catch (err) {
@@ -352,9 +384,9 @@
   }
 
   function invitationStatus(invitation) {
+    if (invitation.expires > 0 && invitation.expires * 1000 <= invitationNow) return '已过期';
     if (invitation.maxUses > 1 && invitation.useCount < invitation.maxUses) return '使用中';
     if (invitation.used) return '已使用';
-    if (invitation.expires > 0 && invitation.expires * 1000 <= Date.now()) return '已过期';
     return '未使用';
   }
 
@@ -427,11 +459,13 @@
   }
 
   onMount(async () => {
+    invitationExpiryTimer = setInterval(() => invitationNow = Date.now(), 30_000);
     await load();
     await loadInvitations();
     await loadHardwareConfig();
   });
   onDestroy(() => {
+    clearInterval(invitationExpiryTimer);
     if (avatarSrc) URL.revokeObjectURL(avatarSrc);
     if (avatarPreview) URL.revokeObjectURL(avatarPreview);
   });
@@ -784,14 +818,15 @@
             <div><h2 id="center-invitations">{$t('我的邀请码')}</h2><p>{$t('邀请码有效 24 小时，最多持有 10 个未使用的邀请码。')}</p></div>
             <div class="invite-controls">
               <div class="invite-count-select"><span>{$t('使用次数')}</span><Select bind:value={inviteMaxUses} ariaLabel={$t('使用次数')} options={[1, 5, 10].map((value) => ({ value, label: String(value) }))} /></div>
-              <button type="button" class="link-button" on:click={generateInvitation} disabled={generatingInvitation}>{generatingInvitation ? $t('正在生成…') : $t('生成邀请码')}</button>
+              <button type="button" class="link-button" on:click={toggleInvitationView} disabled={invitationLoading}>{$t(invitationView === 'active' ? '查看邀请记录' : '返回未过期邀请码')}</button>
+              <button type="button" class="link-button" on:click={generateInvitation} disabled={generatingInvitation || invitationLoading}>{generatingInvitation ? $t('正在生成…') : $t('生成邀请码')}</button>
             </div>
           </div>
           {#if invitationError}<p class="message error" role="alert">{invitationError}</p>{/if}
           {#if invitationNotice}<p class="message success" role="status">{invitationNotice}</p>{/if}
-          {#if invitations.length}
+          {#if visibleInvitations.length}
             <div class="invitation-list">
-              {#each invitations as invitation (invitation.code)}
+              {#each visibleInvitations as invitation (invitation.code)}
                 <article class="invitation-card">
                   <div class="invitation-head">
                     <strong>{invitation.code}</strong>
@@ -804,8 +839,9 @@
               {/each}
             </div>
           {:else}
-            <div class="center-empty"><p>{$t('还没有邀请码')}</p></div>
+            <div class="center-empty"><p>{$t(invitationView === 'active' ? '当前没有未过期的邀请码' : '还没有邀请码')}</p></div>
           {/if}
+          {#if invitationHasMore}<InfiniteScroll hasMore={invitationHasMore} loading={invitationLoading} error={invitationError} on:load={() => loadInvitations(true)} />{/if}
         </section>
       {/if}
 

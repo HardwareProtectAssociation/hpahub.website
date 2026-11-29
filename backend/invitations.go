@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -419,22 +420,40 @@ func bindInvitationRoutes(e *core.ServeEvent) {
 		if role != "member" && role != "admin" && role != "octopus" {
 			return e.ForbiddenError("Insufficient permissions.", nil)
 		}
+		query := e.Request.URL.Query()
+		offset := 0
+		if value := query.Get("offset"); value != "" {
+			parsed, err := strconv.Atoi(value)
+			if err != nil || parsed < 0 || parsed > 1_000_000_000 {
+				return e.BadRequestError("Invalid invitation offset.", nil)
+			}
+			offset = parsed
+		}
+		const pageSize = 50
 		items := []invitation{}
-		sqlText := "SELECT code, created, expires, used, used_by, created_by, max_uses, use_count FROM hpahub_invitations"
-		params := dbx.Params{}
+		conditions := []string{}
+		params := dbx.Params{"limit": pageSize + 1, "offset": offset}
+		if query.Get("history") != "true" {
+			conditions = append(conditions, "expires > {:now}")
+			params["now"] = time.Now().Unix()
+		}
 		if role == "member" {
-			sqlText += " WHERE created_by = {:user}"
+			conditions = append(conditions, "created_by = {:user}")
 			params["user"] = e.Auth.Id
 		}
-		sqlText += " ORDER BY created DESC, code DESC"
-		query := e.App.DB().NewQuery(sqlText)
-		if len(params) > 0 {
-			query = query.Bind(params)
+		sqlText := "SELECT code, created, expires, used, used_by, created_by, max_uses, use_count FROM hpahub_invitations"
+		if len(conditions) > 0 {
+			sqlText += " WHERE " + strings.Join(conditions, " AND ")
 		}
-		if err := query.All(&items); err != nil {
+		sqlText += " ORDER BY created DESC, code DESC LIMIT {:limit} OFFSET {:offset}"
+		if err := e.App.DB().NewQuery(sqlText).Bind(params).All(&items); err != nil {
 			return e.InternalServerError("Failed to load invitations.", err)
 		}
-		return e.JSON(http.StatusOK, map[string]any{"items": items})
+		hasMore := len(items) > pageSize
+		if hasMore {
+			items = items[:pageSize]
+		}
+		return e.JSON(http.StatusOK, map[string]any{"items": items, "nextOffset": offset + len(items), "hasMore": hasMore})
 	})
 }
 
