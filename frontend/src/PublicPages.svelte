@@ -971,9 +971,8 @@
                 <span class="people-block"><span class="people-label">{$t('首席工程师')}</span>{#if project.ownerRedacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if project.ownerAvatarUrl}<img class="people-avatar" src={project.ownerAvatarUrl} alt={project.ownerName || ''} title={project.ownerName || ''} loading="lazy" />{:else if project.ownerName}<span class="people-avatar" title={project.ownerName}></span>{:else}<span class="people-vacant">{$t('待加入')}</span>{/if}</span>
                 <span class="people-block"><span class="people-label">{$t('赞助者')}</span>{#if project.sponsor}<span>{project.sponsor}</span>{:else}<span class="people-vacant">{$t('待加入')}</span>{/if}</span>
               </div>
-              <p class="project-owner">{$t('发布时间')}：{project.publishedAt ? formatDate(project.publishedAt) : '—'} · {$t('参与人数')}：{project.participantCount || 0}</p>
-              <p class="project-owner">{$t('关注度')}：{project.followCount || 0}</p>
-              {#if project.updated || project.publishedAt}<p class="project-owner">{$t('上次更新：{time}', { time: relativeUpdateTime(project.updated || project.publishedAt) })}</p>{/if}
+              <p class="project-owner">{$t('参与人数')}：{project.participantCount || 0} · {$t('关注度')}：{project.followCount || 0}</p>
+              <p class="project-owner">{$t('创建时间')}：{project.publishedAt ? formatDate(project.publishedAt) : '—'}{#if project.updated || project.publishedAt} · {$t('上次更新：{time}', { time: relativeUpdateTime(project.updated || project.publishedAt) })}{/if}</p>
             </a>
           {/each}
         </div>
