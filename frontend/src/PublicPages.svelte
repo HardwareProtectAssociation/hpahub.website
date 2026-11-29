@@ -87,7 +87,7 @@
       { at: '2026-01-29T14:00:00+08:00', title: '完成固件联调', comment: '预计与主板完成接口联调。', planned: true, status: 'smooth' },
       { at: '2026-01-30T14:00:00+08:00', title: '提交候选版本', comment: '预计提交项目验收版本。', planned: true, completion: true, status: 'smooth' },
     ] },
-    { id: 5, side: 'right', lane: 72, name: '林岚', initials: '岚', color: 'mint', title: '后续整机联调', kind: 'continuous', status: 'waiting', dependsOn: 3, startedAt: '', endedAt: '', events: [] },
+    { id: 5, side: 'right', lane: 72, name: '林岚', initials: '岚', color: 'mint', title: '后续整机联调', kind: 'continuous', status: 'waiting', dependsOn: 3, plannedStartAt: '2026-01-30T12:00:00+08:00', startedAt: '', endedAt: '', events: [] },
   ];
   let activeTab = 'completed';
   let loading = true;
@@ -114,6 +114,10 @@
   function timelineDay(timestamp) { return timelineDate(timestamp).slice(0, 5); }
   function timelineActualEnd(branch) {
     return branch.endedAt || branch.events.filter((event) => !event.planned).at(-1)?.at || branch.startedAt;
+  }
+  function timelineWaitingPoint(branch, waitingBranch) {
+    const branchEnd = timelineActualEnd(branch);
+    return Date.parse(waitingBranch.plannedStartAt || branchEnd) > Date.parse(branchEnd) ? waitingBranch.plannedStartAt : branchEnd;
   }
   function timelineForecastCompletion(branch) {
     return branch.events.find((event) => event.planned && event.completion);
@@ -1150,8 +1154,8 @@
                       </div>
                     {/each}
                     {#each demoTimelineBranches.filter((child) => child.dependsOn === branch.id && child.status === 'waiting') as waitingBranch (waitingBranch.id)}
-                      <div class={`timeline-waiting-node ${waitingBranch.side} ${waitingBranch.color}`} style={`--point-y:${timelinePosition(branch.events.at(-1)?.at || branch.startedAt)};--parent-lane:${branch.lane}%;--child-lane:${waitingBranch.lane}%;--line-left:${Math.min(branch.lane, waitingBranch.lane)}%;--line-width:${Math.abs(branch.lane - waitingBranch.lane)}%`}>
-                        <div class="timeline-waiting-connector"></div><i class="timeline-waiting-parent"></i><i class="timeline-waiting-child"></i>
+                      <div class={`timeline-waiting-node ${branch.side} ${waitingBranch.color}`} style={`--point-y:${timelinePosition(timelineActualEnd(branch))};--waiting-offset:calc(${timelinePosition(timelineWaitingPoint(branch, waitingBranch))} - ${timelinePosition(timelineActualEnd(branch))});--lane:${branch.lane}%`}>
+                        <div class="timeline-waiting-connector"></div><i class="timeline-waiting-axis"></i><i class="timeline-waiting-child"></i><span class={`timeline-axis-date ${branch.side === 'left' ? 'right' : 'left'}`} style="top:var(--waiting-offset)" title={timelineDate(timelineWaitingPoint(branch, waitingBranch))}>{timelineDay(timelineWaitingPoint(branch, waitingBranch))}</span>
                         <div class="timeline-waiting-label"><span class={`timeline-avatar timeline-waiting-avatar ${waitingBranch.color}`} title={waitingBranch.name} aria-label={waitingBranch.name}>{waitingBranch.initials}</span><strong>{waitingBranch.customTitle ? waitingBranch.title : $t(waitingBranch.title)}</strong><small>{$t('等待前置事件完成')}</small></div>
                       </div>
                     {/each}
@@ -1615,12 +1619,12 @@
   .timeline-waiting-node.peach { --waiting-color: #d47e51; }
   .timeline-waiting-node.lilac { --waiting-color: #9271bd; }
   .timeline-waiting-node.blue { --waiting-color: #5485c0; }
-  .timeline-waiting-connector { position: absolute; top: 0; left: var(--line-left); width: var(--line-width); border-top: 1px dashed var(--waiting-color); }
-  .timeline-waiting-node > i { position: absolute; top: 0; width: 8px; height: 8px; border: 2px solid var(--surface-elevated); border-radius: 50%; background: var(--waiting-color); box-shadow: 0 0 0 1px var(--waiting-color); transform: translate(-50%, -50%); }
-  .timeline-waiting-parent { left: var(--parent-lane); }
-  .timeline-waiting-child { left: var(--child-lane); }
-  .timeline-waiting-label { position: absolute; top: 0; left: calc(var(--child-lane) + 12px); display: grid; width: 142px; grid-template-columns: 20px minmax(0, 1fr); gap: 2px 5px; align-items: center; padding: 5px; border: 1px dashed var(--waiting-color); border-radius: 7px; background: var(--surface-elevated); transform: translateY(-50%); }
-  .timeline-waiting-node.right .timeline-waiting-label { right: calc(100% - var(--child-lane) + 12px); left: auto; }
+  .timeline-waiting-connector { position: absolute; top: 0; left: var(--lane); height: var(--waiting-offset); border-left: 1px dashed var(--waiting-color); }
+  .timeline-waiting-node > i { position: absolute; top: var(--waiting-offset); width: 8px; height: 8px; border: 2px solid var(--surface-elevated); border-radius: 50%; background: var(--waiting-color); box-shadow: 0 0 0 1px var(--waiting-color); transform: translate(-50%, -50%); }
+  .timeline-waiting-axis { left: 50%; }
+  .timeline-waiting-child { left: var(--lane); }
+  .timeline-waiting-label { position: absolute; top: var(--waiting-offset); left: calc(var(--lane) + 12px); display: grid; width: 142px; grid-template-columns: 20px minmax(0, 1fr); gap: 2px 5px; align-items: center; padding: 5px; border: 1px dashed var(--waiting-color); border-radius: 7px; background: var(--surface-elevated); transform: translateY(-50%); }
+  .timeline-waiting-node.left .timeline-waiting-label { right: calc(100% - var(--lane) + 12px); left: auto; }
   .timeline-waiting-avatar { grid-row: 1 / span 2; width: 20px; height: 20px; font-size: 9px; }
   .timeline-waiting-label strong { color: var(--ink-primary); font-size: 9px; }
   .timeline-waiting-label small { grid-column: 2; color: var(--ink-muted); font-size: 8px; }
