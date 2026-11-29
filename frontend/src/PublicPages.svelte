@@ -47,6 +47,7 @@
   let completionError = '';
   let relationBusy = '';
   let relationError = '';
+  let projectContentTab = 'content';
   let activeTab = 'completed';
   let loading = true;
   let errorParams = {};
@@ -723,6 +724,12 @@
             {#if data.canApply}<a class="primary" href={'/showcase/' + encodeURIComponent(data.id) + '/apply'}>{$t(data.joinMode === 'open' ? '加入项目' : '申请加入')}</a>{/if}
           </div>{/if}
         </header>
+        <nav class="project-content-tabs" role="tablist" aria-label={$t('项目页面分类')}>
+          <button id="project-tab-content" type="button" role="tab" aria-selected={projectContentTab === 'content'} aria-controls="project-panel-content" class:active={projectContentTab === 'content'} on:click={() => projectContentTab = 'content'}>{$t('项目内容')}</button>
+          <button id="project-tab-people" type="button" role="tab" aria-selected={projectContentTab === 'people'} aria-controls="project-panel-people" class:active={projectContentTab === 'people'} on:click={() => projectContentTab = 'people'}>{$t('人员安排')}</button>
+          <button id="project-tab-planning" type="button" role="tab" aria-selected={projectContentTab === 'planning'} aria-controls="project-panel-planning" class:active={projectContentTab === 'planning'} on:click={() => projectContentTab = 'planning'}>{$t('项目规划')}</button>
+          <button id="project-tab-progress" type="button" role="tab" aria-selected={projectContentTab === 'progress'} aria-controls="project-panel-progress" class:active={projectContentTab === 'progress'} on:click={() => projectContentTab = 'progress'}>{$t('项目进度')}</button>
+        </nav>
       {:else}
       <a href="/showcase">{$t('返回项目列表')}</a>
       <header class="project-detail-head">
@@ -777,9 +784,13 @@
       </header>
       {/if}
       {#if pageAction === 'content'}
-      {#if data.confidentialityRequested && data.confidentialityTerms}
-        <section class="project-section"><h2>{$t('保密协议')}</h2><p class="project-description">{data.confidentialityTerms}</p></section>
+      {#if projectContentTab === 'content'}
+        <div id="project-panel-content" role="tabpanel" aria-labelledby="project-tab-content">
+          <section class="project-section"><h2>{$t('项目内容')}</h2>{#if data.description}<MarkdownContent text={data.description} />{:else}<p>{$t('未填写')}</p>{/if}</section>
+          {#if data.confidentialityRequested && data.confidentialityTerms}<section class="project-section"><h2>{$t('保密协议')}</h2><p class="project-description">{data.confidentialityTerms}</p></section>{/if}
+        </div>
       {/if}
+      {#if projectContentTab === 'content'}
       {#if data.canRequestImprovement}
         <section class="project-apply" aria-labelledby="project-improvement-title">
           <h2 id="project-improvement-title">{$t('申请改进')}</h2>
@@ -834,7 +845,18 @@
       {:else if !token}
         <p class="project-apply-hint"><a href="/sign-in">{$t('登录')}</a>{$t('后可申请加入或改进。')}</p>
       {/if}
-      {#if management}
+      {/if}
+      {#if projectContentTab === 'planning'}
+        <section id="project-panel-planning" class="project-section" role="tabpanel" aria-labelledby="project-tab-planning">
+          <h2>{$t('项目规划')}</h2>
+          <dl class="project-plan-list">
+            <div><dt>{$t('计划开始日期')}</dt><dd>{data.plannedStartDate ? formatDate(data.plannedStartDate) : $t('未填写')}</dd></div>
+            <div><dt>{$t('预计周期')}</dt><dd>{#if data.longTerm}{$t('长期项目')}{:else if data.estimatedDurationDays}{data.estimatedDurationDays} {$t('天')}{:else}{$t('未填写')}{/if}</dd></div>
+            <div><dt>{$t('时间安排')}</dt><dd>{data.scheduleNote || $t('未填写')}</dd></div>
+          </dl>
+        </section>
+      {/if}
+      {#if projectContentTab === 'people' && management}
         <section class="project-section">
           <h2>{$t('项目管理')}</h2>
           {#if managementError}<p class="message error" role="alert">{$t(managementError)}</p>{/if}
@@ -876,21 +898,29 @@
           {/if}
         </section>
       {/if}
-      {#if data.stages?.length}
-        <section class="project-section">
-          <h2>{$t('项目阶段')}</h2>
-          <ol class="project-stages">
-            {#each data.stages as stage}
-              <li class:current={stage.current}>
-                <strong>{stage.name}</strong>
-                {#if stage.description}<p>{stage.description}</p>{/if}
-                <span class="project-stage-state">{stage.completedAt ? $t('已完成') : stage.current ? $t('当前阶段') : $t('未开始')}</span>
-              </li>
-            {/each}
-          </ol>
+      {#if projectContentTab === 'progress'}
+        <section id="project-panel-progress" role="tabpanel" aria-labelledby="project-tab-progress">
+          <div class="project-meta"><span class:done={data.status === 'completed'} class="project-status">{statusLabel(data.status)}</span>{#if data.currentStage}<span class="project-stage">{$t('当前阶段')}：{data.currentStage}</span>{/if}</div>
+          {#if data.stages?.length}
+            <section class="project-section">
+              <h2>{$t('项目阶段')}</h2>
+              <ol class="project-stages">
+                {#each data.stages as stage}
+                  <li class:current={stage.current}>
+                    <strong>{stage.name}</strong>
+                    {#if stage.description}<p>{stage.description}</p>{/if}
+                    <span class="project-stage-state">{stage.completedAt ? $t('已完成') : stage.current ? $t('当前阶段') : $t('未开始')}</span>
+                  </li>
+                {/each}
+              </ol>
+            </section>
+          {:else}
+            <p class="project-section">{$t('未填写')}</p>
+          {/if}
         </section>
       {/if}
-      <section class="project-section">
+      {#if projectContentTab === 'people'}
+      <section id="project-panel-people" class="project-section" role="tabpanel" aria-labelledby="project-tab-people">
         <h2>{$t('协作成员')}</h2>
         {#if data.members?.length}
           <ul class="project-members">
@@ -902,6 +932,7 @@
           <p>{$t('暂无协作成员。')}</p>
         {/if}
       </section>
+      {/if}
       {/if}
     {:else}
       <h1>{$t('项目大厅')}</h1>
@@ -1134,6 +1165,15 @@
   .project-content-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 24px 0 32px; padding-bottom: 18px; border-bottom: 1px solid var(--border-subtle); }
   .project-content-heading h1 { margin: 8px 0 0; }
   .project-content-kicker { margin: 14px 0 0; color: var(--ink-muted); font-size: 12px; }
+  .project-content-tabs { display: flex; gap: 4px; margin: -12px 0 24px; padding: 4px; overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-soft); }
+  .project-content-tabs button { flex: 0 0 auto; padding: 7px 13px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-secondary); font-size: 13px; cursor: pointer; }
+  .project-content-tabs button:hover { background: var(--surface-tint); color: var(--accent-deep); }
+  .project-content-tabs button.active { background: var(--surface-elevated); color: var(--accent-deep); box-shadow: var(--shadow-sm); }
+  .project-content-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .project-plan-list { display: grid; gap: 10px; margin: 0; }
+  .project-plan-list div { display: grid; grid-template-columns: minmax(130px, 200px) 1fr; gap: 12px; padding: 12px 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--surface); }
+  .project-plan-list dt { color: var(--ink-muted); }
+  .project-plan-list dd { margin: 0; color: var(--ink-primary); white-space: pre-wrap; }
   .project-content-link { display: flex; justify-content: flex-end; margin-top: 18px; }
   .project-detail-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
   .project-detail-actions .follow-row { margin: 0; }
