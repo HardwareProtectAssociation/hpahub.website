@@ -1620,7 +1620,6 @@ body { background-color: var(--bg-canvas); background-image: radial-gradient(100
 .project-card {
   position: relative;
   margin-top: 12px;
-  border-top-left-radius: 4px;
 }
 .project-number {
   display: inline-flex;
@@ -1640,13 +1639,13 @@ body { background-color: var(--bg-canvas); background-image: radial-gradient(100
 }
 .project-card::before {
   position: absolute;
-  top: -12px;
-  right: 16px;
-  width: 84px;
-  height: 12px;
+  top: 16px;
+  right: -12px;
+  width: 12px;
+  height: 84px;
   border: 1px solid var(--border-subtle);
-  border-bottom: 0;
-  border-radius: 7px 7px 0 0;
+  border-left: 0;
+  border-radius: 0 7px 7px 0;
   background: var(--surface);
   content: '';
 }
