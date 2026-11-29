@@ -356,7 +356,7 @@
           <div class="account-menu" bind:this={accountMenu}>
             <button type="button" class="account-button" bind:this={accountButton} aria-expanded={accountOpen} aria-controls="account-menu" on:click={() => accountOpen = !accountOpen}>
               {#if accountAvatar}<img src={accountAvatar} alt="" />{:else}<span class="account-avatar-default" aria-hidden="true"></span>{/if}
-              <span class="account-id">{accountName}</span><span aria-hidden="true">⌃</span>
+              <span class="account-id">{accountName}</span>
             </button>
             {#if accountOpen}
               <div id="account-menu" class="account-popover">
