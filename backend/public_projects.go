@@ -714,7 +714,9 @@ func projectHallCard(e *core.RequestEvent, project *core.Record, users map[strin
 			}
 		}
 	}
-	card.CoreMembers = card.Managers
+	if len(card.Managers) > 1 {
+		card.CoreMembers = card.Managers[1:]
+	}
 	if len(card.CoreMembers) > 4 {
 		card.CoreMembers = card.CoreMembers[:4]
 		card.CoreMembersHasMore = true
