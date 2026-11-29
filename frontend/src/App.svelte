@@ -11,6 +11,7 @@
   import PublicPages from './PublicPages.svelte';
   import Editors from './Editors.svelte';
   import ProfileVisibility from './ProfileVisibility.svelte';
+  import PasswordSettings from './PasswordSettings.svelte';
   import Select from './Select.svelte';
 
   const pathname = location.pathname.replace(/\/+$/, '') || '/';
@@ -212,6 +213,12 @@
     notice = '';
   }
 
+  function refreshAuthToken(event) {
+    token = event.detail;
+    sessionStorage.setItem('authToken', token);
+    scheduleExpiry();
+  }
+
   async function savePolicy() {
     saving = true;
     error = '';
@@ -410,7 +417,7 @@
     {/if}
   {:else if pathname === '/settings' || pathname === '/manage/showcase'}
     {#if token && (pathname === '/settings' ? ['member', 'admin', 'octopus'].includes(role) : isAdmin)}
-      {#if pathname === '/settings'}<ProfileVisibility {token} />{:else}<Editors {token} manage={true} />{/if}
+      {#if pathname === '/settings'}<ProfileVisibility {token} /><PasswordSettings {token} on:tokenChanged={refreshAuthToken} />{:else}<Editors {token} manage={true} />{/if}
     {:else}
       <main class="dashboard"><h1>{$t('无权访问')}</h1><p>{$t('请使用有权限的账户登录。')}</p><a href="/sign-in">{$t('登录')}</a></main>
     {/if}

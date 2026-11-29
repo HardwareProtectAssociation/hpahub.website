@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/apis"
@@ -249,6 +250,54 @@ func bindInvitationRoutes(e *core.ServeEvent) {
 			return e.UnauthorizedError("Authentication required.", nil)
 		}
 		return e.JSON(http.StatusOK, map[string]string{"id": e.Auth.Id, "role": siteRole(e.Auth)})
+	})
+	e.Router.POST("/api/hpahub/me/password", func(e *core.RequestEvent) error {
+		noCache(e)
+		if e.Auth == nil {
+			return e.UnauthorizedError("Authentication required.", nil)
+		}
+		if !e.Auth.Collection().PasswordAuth.Enabled {
+			return e.BadRequestError("无法修改密码，请检查账户设置。", nil)
+		}
+		var input struct {
+			CurrentPassword string `json:"currentPassword"`
+			NewPassword     string `json:"newPassword"`
+			ConfirmPassword string `json:"confirmPassword"`
+		}
+		if err := e.BindBody(&input); err != nil {
+			return e.BadRequestError("请输入有效的密码信息。", nil)
+		}
+		if input.CurrentPassword == "" || input.NewPassword == "" || input.ConfirmPassword == "" {
+			return e.BadRequestError("请填写所有密码字段。", nil)
+		}
+		if !e.Auth.ValidatePassword(input.CurrentPassword) {
+			return e.BadRequestError("当前密码不正确。", nil)
+		}
+		if input.NewPassword != input.ConfirmPassword {
+			return e.BadRequestError("两次输入的新密码不一致。", nil)
+		}
+		minLength, maxLength := 8, 71
+		if field, ok := e.Auth.Collection().Fields.GetByName(core.FieldNamePassword).(*core.PasswordField); ok {
+			if field.Min > 0 {
+				minLength = field.Min
+			}
+			if field.Max > 0 {
+				maxLength = field.Max
+			}
+		}
+		length := utf8.RuneCountInString(input.NewPassword)
+		if length < minLength || length > maxLength {
+			return e.BadRequestError("新密码不符合密码长度要求。", nil)
+		}
+		e.Auth.SetPassword(input.NewPassword)
+		if err := e.App.Save(e.Auth); err != nil {
+			return e.BadRequestError("无法修改密码，请稍后重试。", nil)
+		}
+		token, err := e.Auth.NewAuthToken()
+		if err != nil {
+			return e.InternalServerError("Unable to refresh authentication token.", err)
+		}
+		return e.JSON(http.StatusOK, map[string]any{"ok": true, "token": token})
 	})
 	e.Router.POST("/api/hpahub/login", func(e *core.RequestEvent) error {
 		if err := limited(e, "login", 60); err != nil {
