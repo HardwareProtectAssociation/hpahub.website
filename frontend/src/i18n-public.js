@@ -17,6 +17,7 @@ export default {
   '项目规划': ['專案規劃', 'プロジェクト計画', 'Planning'],
   '交互原型 · 示例数据': ['互動原型 · 範例資料', '操作プロトタイプ · サンプルデータ', 'Interactive prototype · Sample data'],
   '项目时间轴': ['專案時間軸', 'プロジェクトのタイムライン', 'Project timeline'],
+  '无事件时间已压缩': ['無事件時段已壓縮', 'イベントのない期間を圧縮しました', 'Event-free period compressed'],
   '事件状态': ['事件狀態', 'イベントの状態', 'Event status'],
   '管理事件': ['管理事件', 'イベントを管理', 'Manage events'],
   '管理操作': ['管理操作', '管理操作', 'Management action'],

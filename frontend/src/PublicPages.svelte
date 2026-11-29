@@ -52,6 +52,8 @@
   const timelineStart = Date.parse('2026-01-01T00:00:00+08:00');
   const timelineEnd = Date.parse('2026-02-01T00:00:00+08:00');
   const timelineTicks = ['2026-01-01T00:00:00+08:00', '2026-01-10T12:00:00+08:00', '2026-01-20T12:00:00+08:00', '2026-02-01T00:00:00+08:00'];
+  const timelineGapThreshold = 3 * 24 * 60 * 60 * 1000;
+  const timelineGapVisibleDuration = 24 * 60 * 60 * 1000;
   let timelineCycleMode = 'fixed';
   let timelineSequence = 5;
   let timelineEventFormOpen = false;
@@ -89,6 +91,7 @@
     ] },
     { id: 5, side: 'right', lane: 72, name: '林岚', initials: '岚', color: 'mint', title: '后续整机联调', kind: 'continuous', status: 'waiting', dependsOn: 3, plannedStartAt: '2026-01-30T12:00:00+08:00', startedAt: '', endedAt: '', events: [] },
   ];
+  let timelineGaps = [];
   let activeTab = 'completed';
   let loading = true;
   let errorParams = {};
@@ -104,8 +107,31 @@
   const id = parts[1];
   const pageAction = parts[2];
   const translate = (key, params = {}) => get(t)(key, params);
+  function findTimelineGaps(branches) {
+    const points = [timelineStart, timelineEnd, ...branches.flatMap((branch) => [branch.startedAt, branch.endedAt, branch.expectedEndAt, branch.plannedStartAt, ...branch.events.map((event) => event.at)])]
+      .map((point) => typeof point === 'number' ? point : Date.parse(point))
+      .filter((point) => Number.isFinite(point) && point >= timelineStart && point <= timelineEnd)
+      .sort((left, right) => left - right)
+      .filter((point, index, list) => index === 0 || point !== list[index - 1]);
+    return points.slice(1).flatMap((end, index) => {
+      const start = points[index];
+      return end - start > timelineGapThreshold ? [{ start, end, duration: end - start }] : [];
+    });
+  }
+  $: timelineGaps = findTimelineGaps(demoTimelineBranches);
+  function isInsideTimelineGap(timestamp) {
+    const time = Date.parse(timestamp);
+    return timelineGaps.some((gap) => time > gap.start && time < gap.end);
+  }
   function timelinePosition(timestamp) {
-    return `${Math.max(0, Math.min(100, (Date.parse(timestamp) - timelineStart) / (timelineEnd - timelineStart) * 100)).toFixed(3)}%`;
+    const time = Date.parse(timestamp);
+    const removedDuration = timelineGaps.reduce((removed, gap) => {
+      if (time >= gap.end) return removed + gap.duration - timelineGapVisibleDuration;
+      if (time > gap.start) return removed + (time - gap.start) * (1 - timelineGapVisibleDuration / gap.duration);
+      return removed;
+    }, 0);
+    const displayedDuration = timelineEnd - timelineStart - timelineGaps.reduce((total, gap) => total + gap.duration - timelineGapVisibleDuration, 0);
+    return `${Math.max(0, Math.min(100, (time - timelineStart - removedDuration) / displayedDuration * 100)).toFixed(3)}%`;
   }
   function timelineDate(timestamp) {
     const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(timestamp)).map((part) => [part.type, part.value]));
@@ -1133,7 +1159,10 @@
               <div class="timeline-chart">
                 <div class="timeline-main-axis"></div>
                 {#each timelineTicks as tick (tick)}
-                  <div class={`timeline-major-point ${tick === timelineTicks[3] ? (timelineCycleMode === 'fixed' ? 'deadline' : 'range-end') : ''}`} style={`--point-y:${timelinePosition(tick)}`} title={timelineDate(tick)}><i></i><span>{timelineDay(tick)}</span></div>
+                  {#if !isInsideTimelineGap(tick)}<div class={`timeline-major-point ${tick === timelineTicks[3] ? (timelineCycleMode === 'fixed' ? 'deadline' : 'range-end') : ''}`} style={`--point-y:${timelinePosition(tick)}`} title={timelineDate(tick)}><i></i><span>{timelineDay(tick)}</span></div>{/if}
+                {/each}
+                {#each timelineGaps as gap (gap.start)}
+                  <div class="timeline-gap-break" style={`--point-y:${timelinePosition(new Date((gap.start + gap.end) / 2).toISOString())}`} role="img" aria-label={$t('无事件时间已压缩')} title={`${$t('无事件时间已压缩')} ${timelineDay(new Date(gap.start).toISOString())}–${timelineDay(new Date(gap.end).toISOString())}`}>⋯</div>
                 {/each}
                 {#if timelineCycleMode !== 'fixed'}<div class="timeline-project-open-end" style={`--point-y:${timelinePosition(timelineTicks[3])}`} role="img" aria-label={$t(timelineCycleMode === 'long-term' ? '长期项目没有固定终点' : '项目周期终点未定')}>{timelineCycleMode === 'long-term' ? '∞' : '?'}</div>{/if}
                 {#each demoTimelineBranches.filter((item) => item.status !== 'waiting') as branch (branch.id)}
@@ -1538,6 +1567,7 @@
   .timeline-scroll { overflow-x: auto; overflow-y: clip; overscroll-behavior-x: contain; }
   .timeline-chart { position: relative; min-width: 820px; height: 1560px; margin: 14px 0 8px; }
   .timeline-main-axis { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: linear-gradient(var(--accent-bright), var(--accent-deep)); transform: translateX(-1px); }
+  .timeline-gap-break { position: absolute; top: var(--point-y); left: 50%; z-index: 4; padding: 0 4px 2px; border: 1px solid var(--border-subtle); border-radius: 5px; background: var(--surface-elevated); color: var(--ink-muted); font-size: 13px; font-weight: 700; letter-spacing: 2px; line-height: 1; transform: translate(-50%, -50%); }
   .timeline-major-point { position: absolute; top: var(--point-y); left: 50%; z-index: 1; width: 100%; height: 0; }
   .timeline-major-point::before { position: absolute; top: 0; right: 50%; left: 0; border-top: 1px dashed var(--border-subtle); content: ''; }
   .timeline-major-point i { position: absolute; top: -5px; left: 50%; width: 10px; height: 10px; border: 2px solid var(--surface-elevated); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px var(--accent); transform: translateX(-50%); }
