@@ -1219,6 +1219,9 @@
   .project-card-tab + .project-card-tab { margin-left: -1px; }
   .project-card-tab.project-id-tab, .project-card-tab.project-level-tab, .project-card-tab.project-status { background: var(--surface); color: var(--ink-secondary); }
   .project-card-tab.project-id-tab { font-family: var(--font-mono); font-size: 11px; }
+  .project-card-tab.project-level-tab .rank { margin-left: 6px; }
+  .project-card-tab.project-level-tab .rank-text.rank-1,
+  .project-card-tab.project-level-tab .rank-text.rank-2 { background-image: none; animation: none; color: #fff; -webkit-text-fill-color: #fff; }
   .hall-toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 12px; }
   .hall-toolbar input { flex: 1 1 260px; min-width: 0; padding: 9px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--ink-primary); font: inherit; }
   .hall-sort { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-secondary); font-size: 13px; }
