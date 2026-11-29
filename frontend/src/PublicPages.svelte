@@ -1219,7 +1219,7 @@
   .project-card-tab + .project-card-tab { margin-left: -1px; }
   .project-card-tab.project-id-tab, .project-card-tab.project-level-tab, .project-card-tab.project-status { background: var(--surface); color: var(--ink-secondary); }
   .project-card-tab.project-id-tab { font-family: var(--font-mono); font-size: 11px; }
-  .project-card-tab.project-level-tab .rank { margin-left: 6px; }
+  .project-card-tab.project-level-tab .rank { margin-left: 6px; font-size: 14px; }
   .project-card-tab.project-level-tab .rank-text.rank-1,
   .project-card-tab.project-level-tab .rank-text.rank-2 { background-image: none; animation: none; color: #fff; -webkit-text-fill-color: #fff; }
   .hall-toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 12px; }
