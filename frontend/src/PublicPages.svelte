@@ -736,7 +736,7 @@
         <div class="project-meta"><span class:done={data.status === 'completed'} class="project-status">{statusLabel(data.status)}</span>{#if data.difficulty}<span class={`rank rank-pill difficulty-badge rank-${difficultyRank(data.difficulty)}`}>{$t('项目级别')} {data.difficulty}</span>{:else}<span class="rank-pending">{$t('项目级别')} {$t('待定')}</span>{/if}{#if data.currentStage}<span class="project-stage">{$t('当前阶段')}：{data.currentStage}</span>{/if}</div>
         <div class="project-title-row">
           <h1>{projectInfo.title || data.title}</h1>
-          {#if data.canFollow || data.canApply}<div class="project-detail-actions">
+          <div class="project-detail-actions">
             {#if data.canFollow}<div class="follow-row">
               <button type="button" class:following={data.following} class="follow-button" on:click={toggleFollow} disabled={followBusy}>
                 <span aria-hidden="true">{data.following ? '♥' : '♡'}</span>
@@ -744,8 +744,8 @@
               </button>
               {#if followError}<span class="follow-error">{$t(followError)}</span>{/if}
             </div>{/if}
-            {#if data.canApply}<a class="primary" href={'/showcase/' + encodeURIComponent(data.id) + '/apply'}>{$t(data.joinMode === 'open' ? '加入项目' : '申请加入')}</a>{/if}
-          </div>{/if}
+            <a class="primary" href={'/showcase/' + encodeURIComponent(data.id) + '/content'} target="_blank" rel="noopener">{$t('进入项目内容')}</a>
+          </div>
         </div>
         <p class="project-title-meta">{#if data.projectNumber}<span class="project-number">{data.projectNumber}</span>{/if}<span>{$t('发起人')}：<RedactedText text={data.creatorName || $t('未填写')} hidden={!!data.creatorRedacted} /></span><span>{$t('发布时间')}：{data.publishedAt ? formatDate(data.publishedAt) : $t('未填写')}</span></p>
         {#if data.coverUrl}<img class="project-detail-cover" src={data.coverUrl} alt={data.title} />{:else}<div class="project-cover-placeholder project-detail-cover" aria-hidden="true"><span>HPA HUB</span></div>{/if}
@@ -779,7 +779,6 @@
             <tr><th scope="row">{$t('重复项目')}</th><td>{#if projectInfo.repeatable}{$t('是')} · {$t('每位参与者最多完成次数')}：{projectInfo.repeatLimit}{:else}{$t('否')}{/if}</td></tr>
             <tr><th scope="row">{$t('预计周期')}</th><td>{#if projectInfo.longTerm}{$t('长期项目')}{:else if projectInfo.estimatedDurationDays}{projectInfo.estimatedDurationDays} {$t('天')}{:else}{$t('未填写')}{/if}</td></tr>
           </tbody></table></div>
-          <div class="project-content-link"><a class="primary" href={'/showcase/' + encodeURIComponent(data.id) + '/content'} target="_blank" rel="noopener">{$t('进入项目内容')}</a></div>
         </section>
       </header>
       {/if}
@@ -1177,7 +1176,6 @@
   .project-plan-list div { display: grid; grid-template-columns: minmax(130px, 200px) 1fr; gap: 12px; padding: 12px 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--surface); }
   .project-plan-list dt { color: var(--ink-muted); }
   .project-plan-list dd { margin: 0; color: var(--ink-primary); white-space: pre-wrap; }
-  .project-content-link { display: flex; justify-content: flex-end; margin-top: 18px; }
   .project-detail-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
   .project-detail-actions .follow-row { margin: 0; }
   .project-detail-actions button { white-space: nowrap; }
