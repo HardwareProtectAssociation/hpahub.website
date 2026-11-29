@@ -1193,9 +1193,9 @@
   .people-vacant { display: inline-flex; align-items: center; padding: 2px 10px; border: 1px dashed var(--border-default); border-radius: 999px; color: var(--ink-subtle); font-size: 12px; }
   .people-avatar-slot { display: inline-flex; }
   .owner-avatar { width: 22px; height: 22px; margin-right: 6px; border-radius: 50%; object-fit: cover; vertical-align: middle; background: var(--surface-tint); border: 1px solid var(--border-subtle); }
-  .project-card-link { display: block; color: inherit; text-decoration: none; }
+  .project-card-link { display: block; padding-top: 8px; color: inherit; text-decoration: none; }
   .project-card-link::before { display: none; }
-  .project-card-link h2 { margin: 12px 0 10px; padding-right: 0; overflow: hidden; font-size: 14px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+  .project-card-link h2 { margin: 0 0 10px; padding-right: 0; overflow: hidden; font-size: 14px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
   .project-card-tabs { position: absolute; top: -24px; left: 0; z-index: 2; display: flex; align-items: flex-end; gap: 0; }
   .project-card-tabs::after { position: absolute; right: 0; bottom: 0; left: 0; height: 1px; background: var(--border-default); content: ''; pointer-events: none; }
   .project-card-tab { display: inline-flex; align-items: center; justify-content: center; min-height: 24px; height: 24px; padding: 0 10px; border: 1px solid var(--border-default); border-bottom: 0; border-radius: var(--radius-sm) var(--radius-sm) 0 0; font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; }
