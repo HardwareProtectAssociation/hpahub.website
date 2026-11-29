@@ -1241,6 +1241,7 @@
   .project-card p.project-owner { margin-bottom: 0; }
   .project-description { margin-top: 16px; max-width: 70ch; white-space: pre-wrap; color: var(--ink-secondary); }
   .project-detail-head { margin: 24px 0 32px; }
+  .project-detail-head a { text-decoration: none; }
   .project-information { margin: 20px 0; }
   .project-information-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 10px; }
   .project-information h2 { margin: 0; font-size: 17px; }
