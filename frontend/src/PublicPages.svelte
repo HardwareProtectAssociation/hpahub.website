@@ -49,22 +49,25 @@
   let relationBusy = '';
   let relationError = '';
   let projectContentTab = 'content';
+  const timelineStart = Date.parse('2026-01-01T00:00:00+08:00');
+  const timelineEnd = Date.parse('2026-02-01T00:00:00+08:00');
+  const timelineTicks = ['2026-01-01T00:00:00+08:00', '2026-01-10T12:00:00+08:00', '2026-01-20T12:00:00+08:00', '2026-02-01T00:00:00+08:00'];
   let timelineSequence = 4;
   let demoTimelineBranches = [
-    { id: 1, side: 'left', name: '林岚', initials: '岚', color: 'mint', title: '设计主控板', started: '01/03', ended: true, finished: '01/14', events: [
-      { date: '01/03', title: '拆分电路设计任务', comment: '先完成供电与接口方案。' },
-      { date: '01/08', title: '提交原理图初稿', comment: '接口定义已同步给固件组。' },
-      { date: '01/14', title: '完成设计评审', comment: '评审通过，进入打样。' },
+    { id: 1, side: 'left', lane: 35, name: '林岚', initials: '岚', color: 'mint', title: '设计主控板', startedAt: '2026-01-03T09:15:00+08:00', endedAt: '2026-01-14T18:00:00+08:00', events: [
+      { at: '2026-01-03T09:15:00+08:00', title: '拆分电路设计任务', comment: '先完成供电与接口方案。' },
+      { at: '2026-01-08T16:40:00+08:00', title: '提交原理图初稿', comment: '接口定义已同步给固件组。' },
+      { at: '2026-01-14T11:30:00+08:00', title: '完成设计评审', comment: '评审通过，进入打样。' },
     ] },
-    { id: 2, side: 'right', name: '周禾', initials: '禾', color: 'peach', title: '机身结构打样', started: '01/06', ended: true, finished: '01/23', events: [
-      { date: '01/06', title: '建立三维结构模型', comment: '预留主板安装和走线空间。' },
-      { date: '01/13', title: '打印第一版外壳', comment: '准备检查卡扣和装配间隙。' },
-      { date: '01/20', title: '完成装配测试', comment: '调整卡扣后，结构方案定稿。' },
+    { id: 2, side: 'right', lane: 65, name: '周禾', initials: '禾', color: 'peach', title: '机身结构打样', startedAt: '2026-01-06T14:20:00+08:00', endedAt: '2026-01-23T17:45:00+08:00', events: [
+      { at: '2026-01-06T14:20:00+08:00', title: '建立三维结构模型', comment: '预留主板安装和走线空间。' },
+      { at: '2026-01-13T10:30:00+08:00', title: '打印第一版外壳', comment: '准备检查卡扣和装配间隙。' },
+      { at: '2026-01-20T16:10:00+08:00', title: '完成装配测试', comment: '调整卡扣后，结构方案定稿。' },
     ] },
-    { id: 3, side: 'left', name: '陈屿', initials: '屿', color: 'lilac', title: '固件基础功能', started: '01/12', ended: false, finished: '', events: [
-      { date: '01/12', title: '搭建固件工程框架', comment: '基础构建流程已跑通。' },
-      { date: '01/19', title: '调通传感器驱动', comment: '采样数据已稳定输出。' },
-      { date: '01/27', title: '开始软硬件联调', comment: '等待主板样件到位。' },
+    { id: 3, side: 'left', lane: 28, name: '陈屿', initials: '屿', color: 'lilac', title: '固件基础功能', startedAt: '2026-01-12T08:50:00+08:00', endedAt: '2026-01-30T21:05:00+08:00', events: [
+      { at: '2026-01-12T08:50:00+08:00', title: '搭建固件工程框架', comment: '基础构建流程已跑通。' },
+      { at: '2026-01-19T20:15:00+08:00', title: '调通传感器驱动', comment: '采样数据已稳定输出。' },
+      { at: '2026-01-27T09:40:00+08:00', title: '开始软硬件联调', comment: '等待主板样件到位。' },
     ] },
   ];
   let activeTab = 'completed';
@@ -82,17 +85,25 @@
   const id = parts[1];
   const pageAction = parts[2];
   const translate = (key, params = {}) => get(t)(key, params);
+  function timelinePosition(timestamp) {
+    return `${Math.max(0, Math.min(100, (Date.parse(timestamp) - timelineStart) / (timelineEnd - timelineStart) * 100)).toFixed(3)}%`;
+  }
+  function timelineDate(timestamp) {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(timestamp)).map((part) => [part.type, part.value]));
+    return `${parts.month}/${parts.day} ${parts.hour}:${parts.minute}`;
+  }
   function startDemoBranch() {
     timelineSequence += 1;
-    demoTimelineBranches = [...demoTimelineBranches, { id: timelineSequence, side: timelineSequence % 2 ? 'left' : 'right', name: '你', initials: '你', color: 'blue', title: '新建事项', started: '01/31', ended: false, finished: '', events: [{ date: '01/31', title: '开始记录', comment: '从这里记录这项工作的进展。' }] }];
+    const startedAt = '2026-01-31T09:00:00+08:00';
+    demoTimelineBranches = [...demoTimelineBranches, { id: timelineSequence, side: timelineSequence % 2 ? 'left' : 'right', lane: timelineSequence % 2 ? 35 : 65, name: '你', initials: '你', color: 'blue', title: '新建事项', startedAt, endedAt: '', events: [{ at: startedAt, title: '开始记录', comment: '从这里记录这项工作的进展。' }] }];
   }
   function addDemoTimelineEvent(branchId) {
     demoTimelineBranches = demoTimelineBranches.map((branch) => branch.id === branchId
-      ? { ...branch, events: [...branch.events, { date: '01/31', title: '进度更新', comment: '补充一条阶段进展。' }] }
+      ? { ...branch, events: [...branch.events, { at: new Date(Date.parse(branch.startedAt) + branch.events.length * 60 * 60 * 1000).toISOString(), title: '进度更新', comment: '补充一条阶段进展。' }] }
       : branch);
   }
   function endDemoBranch(branchId) {
-    demoTimelineBranches = demoTimelineBranches.map((branch) => branch.id === branchId ? { ...branch, ended: true, finished: '01/31' } : branch);
+    demoTimelineBranches = demoTimelineBranches.map((branch) => branch.id === branchId ? { ...branch, endedAt: '2026-01-31T18:00:00+08:00' } : branch);
   }
   $: projectInfo = projectVersionSnapshot || data || {};
   $: relationshipMembers = (data?.members || []).filter((member) => !data?.ownerId || member.id !== data.ownerId);
@@ -907,36 +918,33 @@
               <div><p class="timeline-eyebrow">{$t('交互原型 · 示例数据')}</p><h3 id="timeline-preview-title">{$t('项目时间轴')}</h3><p>{$t('一个月 · 三位成员 · 每条分支可串联进展')}</p></div>
               <button type="button" class="timeline-start-button" on:click={startDemoBranch}><span aria-hidden="true">＋</span>{$t('开始新分支')}</button>
             </div>
-            <div class="timeline-month"><span>{$t('项目开始')}</span><strong>01/01</strong><span class="timeline-month-rule"></span><span>01/31</span><span>{$t('一个月后')}</span></div>
-            <div class="timeline-flow">
-              <div class="timeline-origin"><span class="timeline-origin-dot"></span><div><strong>{$t('项目启动')}</strong><small>01/01 · {$t('建立主时间线')}</small></div></div>
-              {#each demoTimelineBranches as branch (branch.id)}
-                <article class="timeline-row" class:timeline-right={branch.side === 'right'}>
-                  <div class="timeline-axis-point"><span>{branch.started}</span><i></i></div>
-                  <div class="timeline-branch-card">
-                    <header class="timeline-branch-head">
-                      <span class={`timeline-avatar ${branch.color}`} aria-label={branch.name}>{branch.initials}</span>
-                      <div class="timeline-branch-title"><strong>{$t(branch.title)}</strong><small>{branch.name} · {$t('分支开始')} {branch.started}</small></div>
-                      <span class:timeline-open={!branch.ended} class="timeline-branch-status">{branch.ended ? $t('已结束') : $t('进行中')}</span>
-                    </header>
-                    <div class="timeline-events">
-                      {#each branch.events as event, eventIndex (eventIndex)}
-                        <div class="timeline-event">
-                          <span class="timeline-event-dot" aria-hidden="true"></span>
-                          <time>{event.date}</time><div class="timeline-event-body"><strong>{$t(event.title)}</strong><p>{event.comment}</p><span class={`timeline-avatar timeline-avatar-small ${branch.color}`} aria-hidden="true">{branch.initials}</span></div>
-                        </div>
-                      {/each}
-                    </div>
-                    <footer class="timeline-branch-foot">
-                      {#if branch.ended}<span class="timeline-end-mark"><i></i>{$t('分支结束')} {branch.finished}</span>{:else}<span class="timeline-end-mark timeline-end-pending"><i></i>{$t('尚未结束')}</span>{/if}
-                      <div class="timeline-branch-actions">{#if !branch.ended}<button type="button" on:click={() => addDemoTimelineEvent(branch.id)}>＋ {$t('添加事件')}</button><button type="button" class="timeline-end-button" on:click={() => endDemoBranch(branch.id)}>{$t('结束分支')}</button>{/if}</div>
-                    </footer>
+            <div class="timeline-month"><span>{$t('项目开始')}</span><strong>{timelineDate(timelineTicks[0])}</strong><span class="timeline-month-rule"></span><strong>{timelineDate(timelineTicks[3])}</strong><span>{$t('一个月后')}</span></div>
+            <div class="timeline-scroll">
+              <div class="timeline-chart">
+                <div class="timeline-main-axis"></div>
+                {#each timelineTicks as tick (tick)}
+                  <div class="timeline-major-point" style={`--point-y:${timelinePosition(tick)}`}><i></i><span>{timelineDate(tick)}</span></div>
+                {/each}
+                {#each demoTimelineBranches as branch (branch.id)}
+                  <div class={`timeline-branch ${branch.side} ${branch.color}`} style={`--start-y:${timelinePosition(branch.startedAt)};--end-y:${timelinePosition(branch.endedAt || '2026-02-01T00:00:00+08:00')};--lane:${branch.lane}%`}>
+                    <div class="timeline-branch-path"></div>
+                    <div class="timeline-branch-connector start"><i class="axis-node"></i><i class="lane-node"></i></div>
+                    {#if branch.endedAt}<div class="timeline-branch-connector end"><i class="axis-node"></i><i class="lane-node"></i></div>{/if}
+                    <div class="timeline-end-label head"><span class={`timeline-avatar ${branch.color}`} aria-hidden="true">{branch.initials}</span><strong>{$t(branch.title)}</strong><small>{branch.name} · {$t('分支开始')} {timelineDate(branch.startedAt)}</small></div>
+                    {#if branch.endedAt}<div class="timeline-end-label tail"><strong>{$t('分支结束')}</strong><small>{timelineDate(branch.endedAt)}</small></div>{/if}
+                    {#each branch.events as event, eventIndex (eventIndex)}
+                      <div class="timeline-event-node" style={`--point-y:${timelinePosition(event.at)}`}>
+                        <div class="timeline-event-guide"></div><i class="axis-node"></i><i class="lane-node"></i>
+                        <article class="timeline-event-card"><time>{timelineDate(event.at)}</time><strong>{$t(event.title)}</strong><p>{$t(event.comment)}</p><span class={`timeline-avatar timeline-avatar-small ${branch.color}`} aria-hidden="true">{branch.initials}</span></article>
+                      </div>
+                    {/each}
+                    {#if !branch.endedAt}<div class="timeline-branch-actions"><button type="button" on:click={() => addDemoTimelineEvent(branch.id)}>＋ {$t('添加事件')}</button><button type="button" class="timeline-end-button" on:click={() => endDemoBranch(branch.id)}>{$t('结束分支')}</button></div>{/if}
                   </div>
-                </article>
-              {/each}
-              <div class="timeline-origin timeline-origin-end"><span class="timeline-origin-dot"></span><div><strong>{$t('本月回顾')}</strong><small>01/31 · {$t('一个月完成')}</small></div></div>
+                {/each}
+              </div>
             </div>
-            <p class="timeline-demo-note">{$t('这是可操作的界面预览，操作仅保存在当前页面。')}</p>
+            <p class="timeline-mobile-hint">{$t('横向滚动查看时间轴')}</p>
+            <p class="timeline-demo-note">{$t('节点使用同一时间刻度，分支端点及事件均精确到分钟。')} {$t('这是可操作的界面预览，操作仅保存在当前页面。')}</p>
           </section>
         </section>
       {/if}
@@ -1284,23 +1292,43 @@
   .timeline-month { display: flex; align-items: center; gap: 10px; margin: 27px 0 12px; color: var(--ink-muted); font-size: 11px; }
   .timeline-month strong { color: var(--ink-primary); font-variant-numeric: tabular-nums; }
   .timeline-month-rule { height: 1px; flex: 1; background: linear-gradient(90deg, var(--accent), var(--border-subtle)); }
-  .timeline-flow { position: relative; }
-  .timeline-flow::before { position: absolute; top: 14px; bottom: 14px; left: 50%; width: 2px; background: linear-gradient(var(--accent), var(--border-strong)); content: ''; transform: translateX(-1px); }
-  .timeline-origin { position: relative; z-index: 1; display: flex; width: max-content; align-items: center; gap: 10px; margin: 18px auto 12px; padding: 7px 12px; border: 1px solid var(--border-default); border-radius: 999px; background: var(--surface-elevated); }
-  .timeline-origin-dot { width: 10px; height: 10px; flex: none; border: 2px solid var(--surface-elevated); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
-  .timeline-origin div { display: grid; gap: 2px; }
-  .timeline-origin strong { font-size: 12px; }
-  .timeline-origin small { color: var(--ink-muted); font-size: 10px; }
-  .timeline-origin-end { margin-top: 12px; margin-bottom: 4px; }
-  .timeline-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr); align-items: center; padding: 10px 0; }
-  .timeline-axis-point { position: relative; z-index: 1; grid-column: 2; grid-row: 1; display: grid; justify-items: center; gap: 5px; color: var(--accent-deep); font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .timeline-axis-point i { width: 11px; height: 11px; border: 2px solid var(--surface-elevated); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-  .timeline-branch-card { position: relative; grid-column: 1; grid-row: 1; min-width: 0; padding: 14px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--surface-elevated); box-shadow: var(--shadow-xs); }
-  .timeline-branch-card::after { position: absolute; top: 50%; right: -15px; width: 14px; height: 1px; background: var(--border-strong); content: ''; }
-  .timeline-branch-card::before { position: absolute; right: -15px; bottom: 24px; width: 14px; height: 1px; background: var(--border-strong); content: ''; }
-  .timeline-right .timeline-branch-card { grid-column: 3; }
-  .timeline-right .timeline-branch-card::after, .timeline-right .timeline-branch-card::before { right: auto; left: -15px; }
-  .timeline-branch-head { display: flex; align-items: center; gap: 9px; }
+  .timeline-scroll { overflow-x: auto; overflow-y: clip; overscroll-behavior-x: contain; }
+  .timeline-chart { position: relative; min-width: 820px; height: 1560px; margin: 14px 0 8px; }
+  .timeline-main-axis { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: linear-gradient(var(--accent-bright), var(--accent-deep)); transform: translateX(-1px); }
+  .timeline-major-point { position: absolute; top: var(--point-y); left: 50%; z-index: 1; width: 100%; height: 0; }
+  .timeline-major-point::before { position: absolute; top: 0; right: 50%; left: 0; border-top: 1px dashed var(--border-subtle); content: ''; }
+  .timeline-major-point i { position: absolute; top: -5px; left: 50%; width: 10px; height: 10px; border: 2px solid var(--surface-elevated); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px var(--accent); transform: translateX(-50%); }
+  .timeline-major-point span { position: absolute; top: -10px; left: calc(50% + 12px); padding: 3px 6px; border-radius: 5px; background: var(--surface-elevated); color: var(--ink-muted); font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .timeline-branch { --branch-color: var(--accent); position: absolute; inset: 0; }
+  .timeline-branch.mint { --branch-color: #57a77a; }
+  .timeline-branch.peach { --branch-color: #d47e51; }
+  .timeline-branch.lilac { --branch-color: #9271bd; }
+  .timeline-branch.blue { --branch-color: #5485c0; }
+  .timeline-branch-path { position: absolute; top: var(--start-y); bottom: calc(100% - var(--end-y)); left: var(--lane); width: 3px; border-radius: 4px; background: var(--branch-color); }
+  .timeline-branch-connector { position: absolute; right: 0; left: 0; height: 1px; background: linear-gradient(to right, transparent 0, transparent var(--lane), var(--branch-color) var(--lane), var(--branch-color) 50%, transparent 50%); }
+  .timeline-branch.right .timeline-branch-connector { background: linear-gradient(to right, transparent 50%, var(--branch-color) 50%, var(--branch-color) var(--lane), transparent var(--lane)); }
+  .timeline-branch-connector.start { top: var(--start-y); }
+  .timeline-branch-connector.end { top: var(--end-y); }
+  .timeline-branch-connector i, .timeline-event-node > i { position: absolute; top: 0; width: 9px; height: 9px; border: 2px solid var(--surface-elevated); border-radius: 50%; background: var(--branch-color); box-shadow: 0 0 0 1px var(--branch-color); transform: translate(-50%, -50%); }
+  .timeline-branch-connector .axis-node, .timeline-event-node .axis-node { left: 50%; }
+  .timeline-branch-connector .lane-node, .timeline-event-node .lane-node { left: var(--lane); }
+  .timeline-end-label { position: absolute; z-index: 2; display: grid; gap: 3px; color: var(--ink-primary); font-size: 10px; line-height: 1.3; }
+  .timeline-end-label.head { top: var(--start-y); transform: translateY(-100%); padding-bottom: 5px; }
+  .timeline-end-label.tail { top: var(--end-y); padding-top: 6px; }
+  .timeline-branch.left .timeline-end-label { left: calc(var(--lane) + 9px); width: calc(50% - var(--lane) - 18px); }
+  .timeline-branch.right .timeline-end-label { left: calc(50% + 9px); width: calc(var(--lane) - 50% - 18px); }
+  .timeline-end-label strong { font-size: 11px; overflow-wrap: anywhere; }
+  .timeline-end-label small { color: var(--ink-muted); font-size: 9px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .timeline-end-label .timeline-avatar { margin-bottom: 2px; }
+  .timeline-event-node { position: absolute; top: var(--point-y); right: 0; left: 0; height: 0; }
+  .timeline-event-guide { position: absolute; top: 0; left: 50%; width: calc(var(--lane) - 50%); border-top: 1px dotted var(--border-strong); }
+  .timeline-branch.left .timeline-event-guide { left: var(--lane); width: calc(50% - var(--lane)); }
+  .timeline-event-card { position: absolute; top: 0; width: 240px; min-height: 48px; padding: 7px 30px 7px 9px; border: 1px solid color-mix(in srgb, var(--branch-color) 40%, transparent); border-radius: 8px; background: var(--surface-elevated); box-shadow: var(--shadow-xs); transform: translateY(-50%); }
+  .timeline-branch.left .timeline-event-card { right: calc(100% - var(--lane) + 12px); }
+  .timeline-branch.right .timeline-event-card { left: calc(var(--lane) + 12px); }
+  .timeline-event-card time { display: block; margin-bottom: 2px; color: var(--branch-color); font-size: 9px; font-variant-numeric: tabular-nums; }
+  .timeline-event-card strong { display: block; font-size: 10px; }
+  .timeline-event-card p { margin: 2px 0 0; color: var(--ink-muted); font-size: 9px; line-height: 1.35; }
   .timeline-avatar { display: inline-flex; width: 34px; height: 34px; flex: none; align-items: center; justify-content: center; border: 1px solid var(--border-subtle); border-radius: 50%; color: #20352a; font-size: 13px; font-weight: 700; }
   .timeline-avatar.mint { background: #d9f1e2; }
   .timeline-avatar.peach { background: #f8e1d3; }
@@ -1315,16 +1343,10 @@
   .timeline-event { position: relative; display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 2px 8px; align-items: start; }
   .timeline-event-dot { position: absolute; top: 4px; left: -19px; width: 7px; height: 7px; border: 1px solid var(--surface-elevated); border-radius: 50%; background: var(--accent-bright); box-shadow: 0 0 0 1px var(--accent); }
   .timeline-event time { padding-top: 1px; color: var(--ink-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
-  .timeline-event-body { position: relative; min-width: 0; padding: 8px 28px 8px 9px; border-radius: var(--radius-sm); background: var(--surface-soft); }
-  .timeline-event-body strong { font-size: 11px; }
-  .timeline-event-body p { margin: 3px 0 0; color: var(--ink-muted); font-size: 10px; line-height: 1.45; }
-  .timeline-avatar-small { position: absolute; top: 8px; right: 7px; width: 19px; height: 19px; font-size: 9px; }
-  .timeline-branch-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0 0 16px; padding-top: 10px; border-top: 1px dashed var(--border-subtle); }
-  .timeline-end-mark { display: inline-flex; align-items: center; gap: 6px; color: var(--accent-deep); font-size: 10px; font-weight: 650; white-space: nowrap; }
-  .timeline-end-mark i { width: 8px; height: 8px; border: 2px solid var(--accent); border-radius: 50%; }
-  .timeline-end-pending { color: #8c5b0a; }
-  .timeline-end-pending i { border-color: #d19631; }
-  .timeline-branch-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+  .timeline-avatar-small { position: absolute; top: 7px; right: 6px; width: 17px; height: 17px; font-size: 8px; }
+  .timeline-branch-actions { position: absolute; top: calc(var(--start-y) + 16px); z-index: 3; display: flex; flex-wrap: wrap; gap: 5px; }
+  .timeline-branch.left .timeline-branch-actions { left: calc(50% + 12px); }
+  .timeline-branch.right .timeline-branch-actions { right: calc(50% + 12px); }
   .timeline-branch-actions button { padding: 5px 7px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--surface-elevated); color: var(--accent-deep); font-size: 10px; cursor: pointer; }
   .timeline-branch-actions button:hover { background: var(--surface-tint); }
   .timeline-branch-actions .timeline-end-button { border-color: transparent; background: var(--surface-tint); }
@@ -1607,16 +1629,8 @@
     .timeline-preview { padding: 16px 12px; }
     .timeline-heading { align-items: flex-start; flex-direction: column; }
     .timeline-heading h3 { font-size: 18px; }
-    .timeline-flow::before { left: 25px; }
-    .timeline-origin { margin-left: 0; }
-    .timeline-row { grid-template-columns: 50px minmax(0, 1fr); align-items: start; padding: 7px 0; }
-    .timeline-axis-point, .timeline-right .timeline-axis-point { grid-column: 1; justify-items: start; padding-left: 13px; }
-    .timeline-axis-point i { position: absolute; top: 17px; left: 20px; }
-    .timeline-axis-point span { margin-top: 2px; }
-    .timeline-branch-card, .timeline-right .timeline-branch-card { grid-column: 2; }
-    .timeline-branch-card::after, .timeline-branch-card::before, .timeline-right .timeline-branch-card::after, .timeline-right .timeline-branch-card::before { right: auto; left: -14px; width: 13px; }
-    .timeline-branch-foot { align-items: flex-start; flex-direction: column; }
-    .timeline-branch-actions { justify-content: flex-start; }
+    .timeline-chart { min-width: 820px; height: 1360px; }
+    .timeline-mobile-hint { display: block; }
     .timeline-demo-note { text-align: left; }
   }
   @media (prefers-reduced-motion: reduce) {
