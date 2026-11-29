@@ -327,6 +327,7 @@ export default {
   '困难': ['困難', '難しい', 'Hard'],
   '极难': ['極難', '非常に難しい', 'Very hard'],
   '项目级别': ['專案級別', 'プロジェクトレベル', 'Project level'],
+  '级别': ['級別', 'レベル', 'Level'],
   '级别：{level}': ['級別：{level}', 'レベル：{level}', 'Level: {level}'],
   '级别{level}': ['級別{level}', 'レベル{level}', 'Level {level}'],
   '项目难度': ['專案難度', 'プロジェクト難易度', 'Project difficulty'],
