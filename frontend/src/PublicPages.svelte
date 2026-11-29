@@ -475,7 +475,7 @@
       <div class="home-grid">
         {#each shownProjects as project (project.id || project.title)}
           <a class="yt-card" href={project.id ? '/showcase/' + encodeURIComponent(project.id) : '/showcase'}>
-            <span class={`yt-thumb yt-${project.adventureStyle}`}>{#if project.difficulty}<span class={`yt-badge rank rank-pill difficulty-badge rank-${difficultyRank(project.difficulty)}`}>{$t('级别：{level}', { level: project.difficulty })}</span>{:else}<span class="yt-badge rank-pending">{$t('级别：{level}', { level: $t('待定') })}</span>{/if}</span>
+            <span class={`yt-thumb yt-${project.adventureStyle}`}>{#if project.difficulty}<span class="yt-badge project-grade-tag">{$t('级别：')}<span class={`rank rank-text project-grade rank-${difficultyRank(project.difficulty)}`}>{project.difficulty}</span></span>{:else}<span class="yt-badge rank-pending">{$t('级别：{level}', { level: $t('待定') })}</span>{/if}</span>
             <div class="yt-body">
               {#if project.ownerAvatarUrl}<img class="yt-avatar" src={project.ownerAvatarUrl} alt="" loading="lazy" />{:else}<span class="yt-avatar" aria-hidden="true"></span>{/if}
               <div>
@@ -564,7 +564,7 @@
             {#each data.projectsCompleted as project}
               <article class="public-card project-card">
                 {#if project.redacted}<h2><RedactedText text={project.title} hidden={true} /></h2>{:else}
-                <div class="project-meta"><span class="project-status done">{$t('已完成')}</span>{#if project.completionNumber}<span>{$t('第 {number} 次', { number: project.completionNumber })}</span>{/if}{#if project.difficulty}<span class={`rank rank-pill difficulty-badge rank-${difficultyRank(project.difficulty)}`}>{$t('项目级别')} {project.difficulty}</span>{:else}<span class="rank-pending">{$t('项目级别')} {$t('待定')}</span>{/if}</div>
+                <div class="project-meta"><span class="project-status done">{$t('已完成')}</span>{#if project.completionNumber}<span>{$t('第 {number} 次', { number: project.completionNumber })}</span>{/if}{#if project.difficulty}<span class="project-grade-tag">{$t('项目级别')}<span class={`rank rank-text project-grade rank-${difficultyRank(project.difficulty)}`}>{project.difficulty}</span></span>{:else}<span class="rank-pending">{$t('项目级别')} {$t('待定')}</span>{/if}</div>
                 <h2><a href={'/showcase/' + encodeURIComponent(project.id)}>{project.title}</a></h2>
                 {#if project.projectNumber}<small class="project-number">{project.projectNumber}</small>{/if}
                 <p class="project-owner">{#if project.ownerAvatarUrl}<img class="owner-avatar" src={project.ownerAvatarUrl} alt="" loading="lazy" />{:else}<span class="owner-avatar" aria-hidden="true"></span>{/if}{$t('负责人')}：<RedactedText text={project.ownerName || '—'} hidden={!!project.ownerRedacted} />{#if project.updated} · {$t('更新于')} {formatDate(project.updated)}{/if}</p>{/if}
@@ -580,7 +580,7 @@
             {#each data.projectsOngoing as project}
               <article class="public-card project-card">
                 {#if project.redacted}<h2><RedactedText text={project.title} hidden={true} /></h2>{:else}
-                <div class="project-meta"><span class="project-status">{$t('进行中')}</span>{#if project.difficulty}<span class={`rank rank-pill difficulty-badge rank-${difficultyRank(project.difficulty)}`}>{$t('项目级别')} {project.difficulty}</span>{:else}<span class="rank-pending">{$t('项目级别')} {$t('待定')}</span>{/if}</div>
+                <div class="project-meta"><span class="project-status">{$t('进行中')}</span>{#if project.difficulty}<span class="project-grade-tag">{$t('项目级别')}<span class={`rank rank-text project-grade rank-${difficultyRank(project.difficulty)}`}>{project.difficulty}</span></span>{:else}<span class="rank-pending">{$t('项目级别')} {$t('待定')}</span>{/if}</div>
                 <h2><a href={'/showcase/' + encodeURIComponent(project.id)}>{project.title}</a></h2>
                 {#if project.projectNumber}<small class="project-number">{project.projectNumber}</small>{/if}
                 <p class="project-owner">{#if project.ownerAvatarUrl}<img class="owner-avatar" src={project.ownerAvatarUrl} alt="" loading="lazy" />{:else}<span class="owner-avatar" aria-hidden="true"></span>{/if}{$t('负责人')}：<RedactedText text={project.ownerName || '—'} hidden={!!project.ownerRedacted} />{#if project.updated} · {$t('更新于')} {formatDate(project.updated)}{/if}</p>{/if}
@@ -677,7 +677,7 @@
                   <span class="member-card-label">{$t('获得评分')}</span>
                   <div class="member-card-rating-list" aria-label={$t('获得评分')}>
                     {#if member.smallCard?.ratings?.length}
-                      {#each member.smallCard.ratings as rating}<span class={`rank rank-pill difficulty-badge rank-${difficultyRank(rating.grade)}`}>{rating.grade}{rating.count}</span>{/each}
+                      {#each member.smallCard.ratings as rating}<span class="project-grade-tag"><span class={`rank rank-text project-grade rank-${difficultyRank(rating.grade)}`}>{rating.grade}</span>{rating.count}</span>{/each}
                     {:else}
                       <span class="member-card-item member-card-empty">{$t('暂未获得')}</span>
                     {/if}
@@ -743,7 +743,7 @@
       {:else}
       <a class="project-back-link" href="/showcase">{$t('返回项目列表')}</a>
       <header class="project-detail-head">
-        <div class="project-meta"><span class:done={data.status === 'completed'} class="project-status">{statusLabel(data.status)}</span>{#if data.difficulty}<span class={`rank rank-pill difficulty-badge rank-${difficultyRank(data.difficulty)}`}>{$t('级别：{level}', { level: data.difficulty })}</span>{:else}<span class="rank-pending">{$t('级别：{level}', { level: $t('待定') })}</span>{/if}{#if data.currentStage}<span class="project-stage">{$t('当前阶段')}：{data.currentStage}</span>{/if}</div>
+        <div class="project-meta"><span class:done={data.status === 'completed'} class="project-status">{statusLabel(data.status)}</span>{#if data.difficulty}<span class="project-grade-tag">{$t('级别：')}<span class={`rank rank-text project-grade rank-${difficultyRank(data.difficulty)}`}>{data.difficulty}</span></span>{:else}<span class="rank-pending">{$t('级别：{level}', { level: $t('待定') })}</span>{/if}{#if data.currentStage}<span class="project-stage">{$t('当前阶段')}：{data.currentStage}</span>{/if}</div>
         <div class="project-title-row">
           <h1>{projectInfo.title || data.title}</h1>
           <div class="project-detail-actions">
@@ -961,7 +961,7 @@
             <a class="public-card project-card project-card-link" href={'/showcase/' + encodeURIComponent(project.id)}>
               <div class="project-card-tabs" aria-label={$t('项目信息')}>
                 <span class="project-card-tab project-id-tab">{project.projectNumber || '—'}</span>
-                <span class="project-card-tab project-level-tab">{$t('级别')}{#if project.difficulty}<span class={`rank rank-text rank-${difficultyRank(project.difficulty)}`}>{project.difficulty}</span>{:else}{$t('待定')}{/if}</span>
+                <span class="project-card-tab project-level-tab">{$t('级别')}{#if project.difficulty}<span class={`rank rank-text project-grade rank-${difficultyRank(project.difficulty)}`}>{project.difficulty}</span>{:else}{$t('待定')}{/if}</span>
                 <span class="project-card-tab project-status" class:done={project.status === 'completed'}>{statusLabel(project.status)}</span>
               </div>
               <h2>{project.title}</h2>
@@ -1220,10 +1220,6 @@
   .project-card-tab.project-id-tab, .project-card-tab.project-level-tab, .project-card-tab.project-status { background: var(--surface); color: var(--ink-secondary); }
   .project-card-tab.project-id-tab { font-family: var(--font-mono); font-size: 11px; }
   .project-card-tab.project-level-tab .rank { margin-left: 6px; font-size: 14px; }
-  .project-card-tab.project-level-tab .rank-text.rank-4 { background-image: linear-gradient(112deg, transparent 20%, #ffffffd9 38%, transparent 48%), conic-gradient(from 0deg at 50% 50%, #71f2c8, #62cfff, #d8fff2, #41c8b0, #82e5ed, #71f2c8); background-size: 240% 100%, 180% 180%; background-position: 150% 50%, 0% 50%; animation: rank-iridescent 4s ease-in-out infinite alternate; filter: drop-shadow(0 0 3px #48e6ce99); }
-  .project-card-tab.project-level-tab .rank-text.rank-3 { background-image: linear-gradient(90deg, #dce8f3, #fff, #b9c9d8, #f8fbff, #dce8f3); }
-  .project-card-tab.project-level-tab .rank-text.rank-1,
-  .project-card-tab.project-level-tab .rank-text.rank-2 { background-image: none; animation: none; color: #fff; -webkit-text-fill-color: #fff; }
   .hall-toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 12px; }
   .hall-toolbar input { flex: 1 1 260px; min-width: 0; padding: 9px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--ink-primary); font: inherit; }
   .hall-sort { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-secondary); font-size: 13px; }

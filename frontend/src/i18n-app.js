@@ -329,6 +329,7 @@ export default {
   '项目级别': ['專案級別', 'プロジェクトレベル', 'Project level'],
   '级别': ['級別', 'レベル', 'Level'],
   '级别：{level}': ['級別：{level}', 'レベル：{level}', 'Level: {level}'],
+  '级别：': ['級別：', 'レベル：', 'Level:'],
   '级别{level}': ['級別{level}', 'レベル{level}', 'Level {level}'],
   '项目难度': ['專案難度', 'プロジェクト難易度', 'Project difficulty'],
   '由管理员判定，等级从 D（最低）到 S（最高）。': ['由管理員判定，等級從 D（最低）到 S（最高）。', '管理者が D（最低）から S（最高）で判定します。', 'Assigned by an administrator, from D (lowest) to S (highest).'],
