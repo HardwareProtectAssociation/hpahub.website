@@ -534,7 +534,7 @@
               {#if (data.earnedTitles || data.officialTitles || []).length}
                 {#each data.earnedTitles || data.officialTitles || [] as title}<span class="profile-badge title-badge">{$t(title.isOfficial ? '官方头衔' : '项目头衔')} · {title.name}{#if !title.isOfficial && title.issuedByName} · {$t('授予者')}：{title.issuedByName}{/if}</span>{/each}
               {:else if data.wornTitle}<span class="profile-badge profile-fact">{$t('佩戴头衔')} · {data.wornTitle}</span>
-              {:else}<span class="profile-badge title-badge">{$t('头衔')} · {$t('未填写')}</span>{/if}
+              {/if}
             </div>
         </div>
       </header>
@@ -677,7 +677,7 @@
               </div>
               <div class="member-card-details">
                 <span class="member-card-item">{$t('职业')} · {member.smallCard?.profession || $t('未填写')}</span>
-                <span class="member-card-item">{$t('头衔')} · {member.smallCard?.title || $t('未填写')}{#if member.smallCard?.title && member.smallCard.titleIssuer} · {$t('授予者')}：{member.smallCard.titleIssuer}{/if}</span>
+                {#if member.smallCard?.title}<span class="member-card-item">{$t('头衔')} · {member.smallCard.title}{#if member.smallCard.titleIssuer} · {$t('授予者')}：{member.smallCard.titleIssuer}{/if}</span>{/if}
                 <span class="member-card-item">{$t('技能')} · {member.smallCard?.skill || $t('未填写')}</span>
                 <div class="member-card-ratings">
                   <span class="member-card-label">{$t('获得评分')}</span>
