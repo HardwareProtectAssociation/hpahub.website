@@ -772,7 +772,7 @@
             <tr><th scope="row">{$t('重复项目')}</th><td>{#if projectInfo.repeatable}{$t('是')} · {$t('每位参与者最多完成次数')}：{projectInfo.repeatLimit}{:else}{$t('否')}{/if}</td></tr>
             <tr><th scope="row">{$t('预计周期')}</th><td>{#if projectInfo.longTerm}{$t('长期项目')}{:else if projectInfo.estimatedDurationDays}{projectInfo.estimatedDurationDays} {$t('天')}{:else}{$t('未填写')}{/if}</td></tr>
           </tbody></table></div>
-          <div class="project-content-link"><a class="primary" href={'/showcase/' + encodeURIComponent(data.id) + '/content'}>{$t('进入项目内容')}</a></div>
+          <div class="project-content-link"><a class="primary" href={'/showcase/' + encodeURIComponent(data.id) + '/content'} target="_blank" rel="noopener">{$t('进入项目内容')}</a></div>
         </section>
       </header>
       {/if}
