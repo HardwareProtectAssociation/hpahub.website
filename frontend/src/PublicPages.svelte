@@ -949,13 +949,10 @@
         <div class="public-grid">
           {#each hallProjects as project}
             <a class="public-card project-card project-card-link" href={'/showcase/' + encodeURIComponent(project.id)}>
+              {#if project.difficulty}<span class={`difficulty-star star-${difficultyRank(project.difficulty)}`} title={`${$t('级别：{level}', { level: project.difficulty })}${project.projectNumber ? ' · ' + project.projectNumber : ''}`} aria-label={`${$t('级别：{level}', { level: project.difficulty })}${project.projectNumber ? ' · ' + project.projectNumber : ''}`}>{$t('级别：{level}', { level: project.difficulty })}{#if project.projectNumber} · {project.projectNumber}{/if}</span>{:else}<span class="difficulty-star star-0" title={`${$t('级别：{level}', { level: $t('待定') })}${project.projectNumber ? ' · ' + project.projectNumber : ''}`} aria-label={`${$t('级别：{level}', { level: $t('待定') })}${project.projectNumber ? ' · ' + project.projectNumber : ''}`}>{$t('级别：{level}', { level: $t('待定') })}{#if project.projectNumber} · {project.projectNumber}{/if}</span>{/if}
               <h2>{project.title}</h2>
               <div class="project-meta"><span class:done={project.status === 'completed'} class="project-status">{statusLabel(project.status)}</span></div>
-              <div class="project-card-media">
-                {#if project.coverUrl}<img class="project-card-cover" src={project.coverUrl} alt={project.title} loading="lazy" />{:else}<div class="project-cover-placeholder project-card-cover" aria-hidden="true"><span>HPA HUB</span></div>{/if}
-                {#if project.difficulty}<span class={`difficulty-star star-${difficultyRank(project.difficulty)}`} title={`${$t('项目级别')} ${project.difficulty}`} aria-label={`${$t('项目级别')} ${project.difficulty}`}>{project.difficulty}</span>{:else}<span class="difficulty-star star-0" title={$t('项目级别')} aria-label={$t('项目级别')}>?</span>{/if}
-              </div>
-              {#if project.projectNumber}<small class="project-number">{project.projectNumber}</small>{/if}
+              {#if project.coverUrl}<img class="project-card-cover" src={project.coverUrl} alt={project.title} loading="lazy" />{:else}<div class="project-cover-placeholder project-card-cover" aria-hidden="true"><span>HPA HUB</span></div>{/if}
               <div class="project-people">
                 <span class="people-block"><span class="people-label">{$t('发起人')}</span>{#if project.creatorRedacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if project.creatorAvatarUrl}<img class="people-avatar" src={project.creatorAvatarUrl} alt={project.creatorName || ''} title={project.creatorName || ''} loading="lazy" />{:else if project.creatorName}<span class="people-avatar" title={project.creatorName}></span>{:else}<span class="people-vacant">{$t('待加入')}</span>{/if}</span>
                 <span class="people-block"><span class="people-label">{$t('首席工程师')}</span>{#if project.ownerRedacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if project.ownerAvatarUrl}<img class="people-avatar" src={project.ownerAvatarUrl} alt={project.ownerName || ''} title={project.ownerName || ''} loading="lazy" />{:else if project.ownerName}<span class="people-avatar" title={project.ownerName}></span>{:else}<span class="people-vacant">{$t('待加入')}</span>{/if}</span>
@@ -1194,7 +1191,7 @@
   .people-avatar-slot { display: inline-flex; }
   .owner-avatar { width: 22px; height: 22px; margin-right: 6px; border-radius: 50%; object-fit: cover; vertical-align: middle; background: var(--surface-tint); border: 1px solid var(--border-subtle); }
   .project-card-link { display: block; color: inherit; text-decoration: none; }
-  .project-card-link h2 { margin: 0 0 10px; padding-right: 0; overflow: hidden; font-size: 14px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+  .project-card-link h2 { margin: 30px 0 10px; padding-right: 0; overflow: hidden; font-size: 14px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
   .hall-toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 12px; }
   .hall-toolbar input { flex: 1 1 260px; min-width: 0; padding: 9px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--ink-primary); font: inherit; }
   .hall-sort { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-secondary); font-size: 13px; }
@@ -1204,7 +1201,6 @@
   .filter-row button:hover { background: var(--surface-tint); }
   .filter-row button.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-deep); }
   .hall-count { color: var(--ink-subtle); font-size: 12px; margin: 0 0 16px; }
-  .project-card-media { position: relative; }
   .project-card-cover { display: block; width: 100%; height: 150px; object-fit: cover; border-radius: var(--radius-sm); margin-bottom: 12px; background: var(--surface-tint); }
   .project-detail-cover { display: block; width: 100%; max-height: 420px; object-fit: cover; border-radius: var(--radius-md); border: 1px solid var(--border-subtle); margin: 16px 0 8px; }
   .project-cover-placeholder {
