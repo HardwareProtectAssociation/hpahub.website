@@ -54,6 +54,21 @@
   const timelineTicks = ['2026-01-01T00:00:00+08:00', '2026-01-10T12:00:00+08:00', '2026-01-20T12:00:00+08:00', '2026-02-01T00:00:00+08:00'];
   let timelineCycleMode = 'fixed';
   let timelineSequence = 5;
+  let timelineEventFormOpen = false;
+  let timelineManagerOpen = false;
+  let timelineEventKind = 'independent';
+  let timelineEventParentId = '3';
+  let timelineEventTitle = '';
+  let timelineEventStartedAt = '2026-01-31T09:00';
+  let timelineEventExpectedEndAt = '2026-01-31T17:00';
+  let timelineEventFormError = '';
+  let timelineManageBranchId = '3';
+  let timelineManageAction = 'progress';
+  let timelineProgressTitle = '';
+  let timelineProgressAt = '2026-01-31T10:00';
+  let timelineProgressComment = '';
+  let timelineProgressCompletes = false;
+  let timelineManageError = '';
   let demoTimelineBranches = [
     { id: 1, side: 'left', lane: 35, name: '林岚', initials: '岚', color: 'mint', title: '设计主控板', kind: 'independent', status: 'completed', startedAt: '2026-01-03T09:15:00+08:00', endedAt: '2026-01-14T18:00:00+08:00', events: [
       { at: '2026-01-03T09:15:00+08:00', title: '拆分电路设计任务', comment: '先完成供电与接口方案。', status: 'completed' },
@@ -104,36 +119,30 @@
     return branch.events.find((event) => event.planned && event.completion);
   }
   function timelineForecastEnd(branch) {
-    return timelineForecastCompletion(branch)?.at || timelineTicks[3];
+    return timelineForecastCompletion(branch)?.at || branch.expectedEndAt || timelineTicks[3];
   }
-  function nextForecastAt(branch) {
-    const plannedEvents = branch.events.filter((event) => event.planned);
-    const lastEvent = plannedEvents.at(-1) || branch.events.filter((event) => !event.planned).at(-1);
-    const nextAt = Date.parse(lastEvent?.at || branch.startedAt) + 6 * 60 * 60 * 1000;
-    return nextAt < timelineEnd - 24 * 60 * 60 * 1000 ? new Date(nextAt).toISOString() : '';
+  function timelineForecastLabel(branch, completionLabel, expectedEndLabel, deadlineLabel, longTermLabel, unspecifiedLabel) {
+    if (timelineForecastCompletion(branch)) return `${completionLabel} ${timelineDate(timelineForecastEnd(branch))}`;
+    if (branch.expectedEndAt) return `${expectedEndLabel} ${timelineDate(timelineForecastEnd(branch))}`;
+    return timelineCycleMode === 'fixed'
+      ? `${deadlineLabel} ${timelineDate(timelineTicks[3])}`
+      : timelineCycleMode === 'long-term' ? longTermLabel : unspecifiedLabel;
   }
-  function startDemoBranch() {
-    timelineSequence += 1;
-    const startedAt = '2026-01-31T09:00:00+08:00';
-    demoTimelineBranches = [...demoTimelineBranches, { id: timelineSequence, side: timelineSequence % 2 ? 'left' : 'right', lane: timelineSequence % 2 ? 35 : 65, name: '你', initials: '你', color: 'blue', title: '新建事项', kind: 'independent', status: 'active', startedAt, endedAt: '', events: [{ at: startedAt, title: '开始记录', comment: '从这里记录这项工作的进展。' }] }];
+  function timelineInputTimestamp(value) {
+    return value ? new Date(`${value}:00+08:00`).toISOString() : '';
   }
-  function addDemoTimelineEvent(branchId) {
-    demoTimelineBranches = demoTimelineBranches.map((branch) => branch.id === branchId
-      ? { ...branch, events: [...branch.events, { at: new Date(Date.parse(branch.events.filter((event) => !event.planned).at(-1)?.at || branch.startedAt) + 60 * 60 * 1000).toISOString(), title: '进度更新', comment: '补充一条阶段进展。' }].sort((left, right) => Date.parse(left.at) - Date.parse(right.at)) }
-      : branch);
+  function timelineLane(side) {
+    const used = demoTimelineBranches.filter((branch) => branch.side === side).map((branch) => branch.lane);
+    const options = side === 'left' ? [28, 35, 42] : [58, 65, 72];
+    return options.find((lane) => !used.includes(lane)) || options[timelineSequence % options.length];
   }
-  function addDemoForecastEvent(branchId) {
-    demoTimelineBranches = demoTimelineBranches.map((branch) => {
-      if (branch.id !== branchId) return branch;
-      const at = nextForecastAt(branch);
-      return at ? { ...branch, events: [...branch.events, { at, title: '待安排事件', comment: '这是预计进行的事件，可根据进度调整。', planned: true }] } : branch;
-    });
+  function portalToBody(node) {
+    if (typeof document !== 'undefined') document.body.appendChild(node);
+    return { destroy: () => node.remove() };
   }
-  function setDemoForecastCompletion(branchId, eventAt) {
-    demoTimelineBranches = demoTimelineBranches.map((branch) => branch.id !== branchId ? branch : {
-      ...branch,
-      events: branch.events.map((event) => event.planned ? { ...event, completion: event.at === eventAt && !event.completion } : event),
-    });
+  function openTimelineEventForm() {
+    timelineEventFormError = '';
+    timelineEventFormOpen = true;
   }
   function setDemoTimelineEventStatus(branchId, eventAt, status) {
     demoTimelineBranches = demoTimelineBranches.map((branch) => branch.id !== branchId ? branch : {
@@ -149,32 +158,112 @@
     const endedAt = new Date(Math.min(lastEventAt + 30 * 60 * 1000, periodCap)).toISOString();
     demoTimelineBranches = demoTimelineBranches.map((item) => {
       if (item.id === branchId) return { ...item, events: item.events.filter((event) => !event.planned), endedAt, status: 'completed' };
-      if (item.dependsOn === branchId && item.status === 'waiting') return {
-        ...item,
-        status: 'active',
-        startedAt: endedAt,
-        events: [
-          { at: endedAt, title: '联调主控板与固件', comment: '前置事件完成，连续任务已启动。' },
-          { at: new Date(Date.parse(endedAt) + 60 * 60 * 1000).toISOString(), title: '完成整机验证', comment: '后续验证完成。' },
-        ],
-      };
+      if (item.dependsOn === branchId && item.status === 'waiting') {
+        const nextStartedAt = new Date(Math.max(Date.parse(endedAt), Date.parse(item.plannedStartAt || endedAt))).toISOString();
+        return {
+          ...item,
+          status: 'active',
+          startedAt: nextStartedAt,
+          events: [
+            { at: nextStartedAt, title: translate('开始记录'), comment: translate('前置事件完成，连续任务已启动。'), status: 'smooth' },
+          ],
+        };
+      }
       return item;
     });
   }
-  function addContinuousDemoBranch(branchId) {
-    const parent = demoTimelineBranches.find((item) => item.id === branchId);
-    if (!parent || parent.status === 'waiting') return;
+  function createDemoTimelineEvent() {
+    const startedAt = timelineInputTimestamp(timelineEventStartedAt);
+    const expectedEndAt = timelineInputTimestamp(timelineEventExpectedEndAt);
+    if (!timelineEventTitle.trim() || !startedAt || !expectedEndAt || Date.parse(expectedEndAt) <= Date.parse(startedAt)) {
+      timelineEventFormError = translate('预计结束时间需晚于开始时间。');
+      return;
+    }
     timelineSequence += 1;
-    const side = parent.side === 'left' ? 'right' : 'left';
-    const siblings = demoTimelineBranches.filter((item) => item.side === side);
-    const laneOptions = side === 'left' ? [28, 35, 42] : [58, 65, 72];
-    const lane = laneOptions.find((value) => !siblings.some((item) => item.lane === value)) || laneOptions[timelineSequence % laneOptions.length];
-    const startedAt = parent.endedAt;
-    demoTimelineBranches = [...demoTimelineBranches, {
-      id: timelineSequence, side, lane, name: '林岚', initials: '岚', color: 'mint', title: '后续整机联调', kind: 'continuous',
-      status: startedAt ? 'active' : 'waiting', dependsOn: parent.id, startedAt: startedAt || '', endedAt: '', collapsed: false,
-      events: startedAt ? [{ at: startedAt, title: '联调主控板与固件', comment: '前置事件完成，连续任务已启动。' }] : [],
-    }];
+    const id = timelineSequence;
+    const title = timelineEventTitle.trim();
+    let branch;
+    if (timelineEventKind === 'continuous') {
+      const parent = demoTimelineBranches.find((item) => String(item.id) === timelineEventParentId);
+      if (!parent || parent.status === 'waiting') {
+        timelineEventFormError = translate('请选择前置事件。');
+        timelineSequence -= 1;
+        return;
+      }
+      const plannedStartAt = startedAt;
+      const activeStartAt = parent.status === 'completed'
+        ? new Date(Math.max(Date.parse(parent.endedAt || plannedStartAt), Date.parse(plannedStartAt))).toISOString()
+        : '';
+      const side = parent.side === 'left' ? 'right' : 'left';
+      branch = {
+        id, side, lane: timelineLane(side), name: '你', initials: '你', color: 'blue', title, customTitle: true, kind: 'continuous',
+        status: activeStartAt ? 'active' : 'waiting', dependsOn: parent.id, plannedStartAt, startedAt: activeStartAt, expectedEndAt, endedAt: '', collapsed: false,
+        events: activeStartAt ? [{ at: activeStartAt, title: translate('开始记录'), comment: translate('从这里记录这项工作的进展。'), status: 'smooth' }] : [],
+      };
+    } else {
+      const side = id % 2 ? 'left' : 'right';
+      branch = {
+        id, side, lane: timelineLane(side), name: '你', initials: '你', color: 'blue', title, customTitle: true, kind: 'independent', status: 'active',
+        startedAt, expectedEndAt, endedAt: '', collapsed: false,
+        events: [{ at: startedAt, title: translate('开始记录'), comment: translate('从这里记录这项工作的进展。'), status: 'smooth' }],
+      };
+    }
+    demoTimelineBranches = [...demoTimelineBranches, branch];
+    timelineEventTitle = '';
+    timelineEventFormOpen = false;
+    timelineEventFormError = '';
+  }
+  function openTimelineManager() {
+    timelineManageBranchId = String(demoTimelineBranches.find((branch) => branch.status === 'active')?.id || '');
+    timelineManageError = '';
+    timelineManagerOpen = true;
+  }
+  function addManagedProgress() {
+    const branch = demoTimelineBranches.find((item) => String(item.id) === timelineManageBranchId);
+    const at = timelineInputTimestamp(timelineProgressAt);
+    if (!branch || branch.status !== 'active' || !timelineProgressTitle.trim() || !at) {
+      timelineManageError = translate('请选择进行中的事件并填写进展名称。');
+      return;
+    }
+    demoTimelineBranches = demoTimelineBranches.map((item) => item.id !== branch.id ? item : {
+      ...item,
+      events: [...item.events, { at, title: timelineProgressTitle.trim(), comment: timelineProgressComment.trim(), custom: true, status: 'smooth' }].sort((left, right) => Date.parse(left.at) - Date.parse(right.at)),
+    });
+    timelineProgressTitle = '';
+    timelineProgressComment = '';
+    timelineManagerOpen = false;
+    timelineManageError = '';
+  }
+  function addManagedForecast() {
+    const branch = demoTimelineBranches.find((item) => String(item.id) === timelineManageBranchId);
+    const at = timelineInputTimestamp(timelineProgressAt);
+    if (!branch || branch.status !== 'active' || !timelineProgressTitle.trim() || !at) {
+      timelineManageError = translate('请选择进行中的事件并填写进展名称。');
+      return;
+    }
+    demoTimelineBranches = demoTimelineBranches.map((item) => item.id !== branch.id ? item : {
+      ...item,
+      expectedEndAt: timelineProgressCompletes ? at : item.expectedEndAt,
+      events: [
+        ...item.events.map((entry) => timelineProgressCompletes && entry.planned ? { ...entry, completion: false } : entry),
+        { at, title: timelineProgressTitle.trim(), comment: timelineProgressComment.trim(), custom: true, planned: true, status: 'smooth', completion: timelineProgressCompletes },
+      ].sort((left, right) => Date.parse(left.at) - Date.parse(right.at)),
+    });
+    timelineProgressTitle = '';
+    timelineProgressComment = '';
+    timelineProgressCompletes = false;
+    timelineManagerOpen = false;
+    timelineManageError = '';
+  }
+  function completeManagedEvent() {
+    const branch = demoTimelineBranches.find((item) => String(item.id) === timelineManageBranchId);
+    if (!branch || branch.status !== 'active') {
+      timelineManageError = translate('请选择进行中的事件。');
+      return;
+    }
+    endDemoBranch(branch.id);
+    timelineManagerOpen = false;
+    timelineManageError = '';
   }
   function toggleDemoBranch(branchId) {
     demoTimelineBranches = demoTimelineBranches.map((branch) => branch.id === branchId ? { ...branch, collapsed: !branch.collapsed } : branch);
@@ -990,8 +1079,45 @@
           <section class="timeline-preview" aria-labelledby="timeline-preview-title">
             <div class="timeline-heading">
               <div><p class="timeline-eyebrow">{$t('交互原型 · 示例数据')}</p><h3 id="timeline-preview-title">{$t('项目时间轴')}</h3><p>{$t('一个月 · 三位成员 · 每个事件可串联进展')}</p></div>
-              <button type="button" class="timeline-start-button" on:click={startDemoBranch}><span aria-hidden="true">＋</span>{$t('开始独立事件')}</button>
+              <div class="timeline-toolbar"><button type="button" class="timeline-start-button" on:click={openTimelineEventForm}><span aria-hidden="true">＋</span>{$t('添加事件')}</button><button type="button" class="timeline-manage-button" on:click={openTimelineManager}>{$t('管理事件')}</button></div>
             </div>
+            {#if timelineEventFormOpen}
+              <div class="timeline-dialog-backdrop" use:portalToBody><section class="timeline-dialog" role="dialog" aria-modal="true" aria-labelledby="timeline-add-dialog-title">
+                <div class="timeline-dialog-heading"><h3 id="timeline-add-dialog-title">{$t('添加事件')}</h3><button type="button" aria-label={$t('关闭')} on:click={() => timelineEventFormOpen = false}>×</button></div>
+                <form class="timeline-dialog-form" on:submit|preventDefault={createDemoTimelineEvent}>
+                  <label><span>{$t('事件类型')}</span><Select value={timelineEventKind} ariaLabel={$t('事件类型')} options={[{ value: 'independent', label: $t('独立事件') }, { value: 'continuous', label: $t('连续事件') }]} on:value={(change) => timelineEventKind = change.detail} /></label>
+                  {#if timelineEventKind === 'continuous'}<label><span>{$t('前置事件')}</span><Select value={timelineEventParentId} ariaLabel={$t('前置事件')} options={demoTimelineBranches.filter((branch) => branch.status !== 'waiting').map((branch) => ({ value: String(branch.id), label: branch.customTitle ? branch.title : $t(branch.title) }))} on:value={(change) => timelineEventParentId = change.detail} /></label>{/if}
+                  <label><span>{$t('事件名称')}</span><input bind:value={timelineEventTitle} maxlength="160" required /></label>
+                  <label><span>{$t('开始时间')}</span><input type="datetime-local" bind:value={timelineEventStartedAt} required /></label>
+                  <label><span>{$t('预计结束时间')}</span><input type="datetime-local" bind:value={timelineEventExpectedEndAt} required /></label>
+                  {#if timelineEventFormError}<p class="timeline-dialog-error" role="alert">{timelineEventFormError}</p>{/if}
+                  <div class="timeline-dialog-actions"><button type="button" class="timeline-manage-button" on:click={() => timelineEventFormOpen = false}>{$t('取消')}</button><button type="submit" class="timeline-start-button">{$t('添加事件')}</button></div>
+                </form>
+              </section></div>
+            {/if}
+            {#if timelineManagerOpen}
+              <div class="timeline-dialog-backdrop" use:portalToBody><section class="timeline-dialog" role="dialog" aria-modal="true" aria-labelledby="timeline-manage-dialog-title">
+                <div class="timeline-dialog-heading"><h3 id="timeline-manage-dialog-title">{$t('管理事件')}</h3><button type="button" aria-label={$t('关闭')} on:click={() => timelineManagerOpen = false}>×</button></div>
+                <div class="timeline-dialog-form">
+                  <label><span>{$t('选择事件')}</span><Select value={timelineManageBranchId} ariaLabel={$t('选择事件')} options={demoTimelineBranches.filter((branch) => branch.status === 'active').map((branch) => ({ value: String(branch.id), label: branch.customTitle ? branch.title : $t(branch.title) }))} on:value={(change) => { timelineManageBranchId = change.detail; timelineManageError = ''; }} /></label>
+                  <label><span>{$t('管理操作')}</span><Select value={timelineManageAction} ariaLabel={$t('管理操作')} options={[{ value: 'progress', label: $t('更新进度') }, { value: 'forecast', label: $t('添加预计事件') }, { value: 'complete', label: $t('完成事件') }]} on:value={(change) => { timelineManageAction = change.detail; timelineManageError = ''; }} /></label>
+                  {#if timelineManageAction === 'progress' || timelineManageAction === 'forecast'}
+                    <form class="timeline-dialog-form nested" on:submit|preventDefault={timelineManageAction === 'progress' ? addManagedProgress : addManagedForecast}>
+                      <label><span>{$t('事件名称')}</span><input bind:value={timelineProgressTitle} maxlength="160" required /></label>
+                      <label><span>{timelineManageAction === 'forecast' ? $t('预计事件时间') : $t('进度时间')}</span><input type="datetime-local" bind:value={timelineProgressAt} required /></label>
+                      <label><span>{$t('事件卡片内容')}</span><textarea bind:value={timelineProgressComment} maxlength="500" rows="3"></textarea></label>
+                      {#if timelineManageAction === 'forecast'}<label class="timeline-dialog-checkbox"><input type="checkbox" bind:checked={timelineProgressCompletes} /><span>{$t('设为预计完成')}</span></label>{/if}
+                      {#if timelineManageError}<p class="timeline-dialog-error" role="alert">{timelineManageError}</p>{/if}
+                      <div class="timeline-dialog-actions"><button type="button" class="timeline-manage-button" on:click={() => timelineManagerOpen = false}>{$t('取消')}</button><button type="submit" class="timeline-start-button">{$t(timelineManageAction === 'progress' ? '添加进展卡片' : '添加预计事件')}</button></div>
+                    </form>
+                  {:else}
+                    <p class="timeline-dialog-hint">{$t('完成后会标记事件终点，并自动开始等待中的连续事件。')}</p>
+                    {#if timelineManageError}<p class="timeline-dialog-error" role="alert">{timelineManageError}</p>{/if}
+                    <div class="timeline-dialog-actions"><button type="button" class="timeline-manage-button" on:click={() => timelineManagerOpen = false}>{$t('取消')}</button><button type="button" class="timeline-start-button" on:click={completeManagedEvent}>{$t('完成事件')}</button></div>
+                  {/if}
+                </div>
+              </section></div>
+            {/if}
             <div class="timeline-cycle-mode" role="group" aria-label={$t('项目周期类型')}>
               <span>{$t('项目周期类型')}</span>
               <button type="button" class:active={timelineCycleMode === 'fixed'} aria-pressed={timelineCycleMode === 'fixed'} on:click={() => timelineCycleMode = 'fixed'}>{$t('固定周期')}</button>
@@ -1012,28 +1138,23 @@
                     <div class="timeline-branch-connector start" role="img" aria-label={`${$t('事件开始')} ${timelineDate(branch.startedAt)}`} title={`${$t('事件开始')} ${timelineDate(branch.startedAt)}`}><i class="axis-node"></i><i class="lane-node"></i><span class={`timeline-axis-date ${branch.side === 'left' ? 'right' : 'left'}`} title={timelineDate(branch.startedAt)}>{timelineDay(branch.startedAt)}</span></div>
                     {#if branch.endedAt}<div class="timeline-branch-connector end" role="img" aria-label={`${$t('事件结束')} ${timelineDate(branch.endedAt)}`} title={`${$t('事件结束')} ${timelineDate(branch.endedAt)}`}><i class="axis-node"></i><i class="lane-node"></i><span class={`timeline-axis-date ${branch.side === 'left' ? 'right' : 'left'}`} title={timelineDate(branch.endedAt)}>{timelineDay(branch.endedAt)}</span></div>{/if}
                     {#if branch.status === 'active'}
-                      <div class="timeline-branch-forecast"><button type="button" on:click={() => addDemoForecastEvent(branch.id)} disabled={!nextForecastAt(branch)}>＋ {$t('添加预计事件')}</button></div>
-                      <div class="timeline-branch-connector forecast-end" role="img" aria-label={timelineForecastCompletion(branch) ? `${$t('预计完成')} ${timelineDate(timelineForecastEnd(branch))}` : timelineCycleMode === 'fixed' ? `${$t('项目周期结束')} ${timelineDate(timelineTicks[3])}` : $t(timelineCycleMode === 'long-term' ? '长期项目没有固定终点' : '项目周期终点未定')} title={timelineForecastCompletion(branch) ? `${$t('预计完成')} ${timelineDate(timelineForecastEnd(branch))}` : timelineCycleMode === 'fixed' ? `${$t('项目周期结束')} ${timelineDate(timelineTicks[3])}` : $t(timelineCycleMode === 'long-term' ? '长期项目没有固定终点' : '项目周期终点未定')}><i class="axis-node"></i><i class="lane-node"></i></div>
-                      {#if timelineForecastCompletion(branch)}<span class="timeline-axis-date forecast-date left" style={`top:${timelinePosition(timelineForecastEnd(branch))}`} title={timelineDate(timelineForecastEnd(branch))}>{timelineDay(timelineForecastEnd(branch))}</span>{/if}
+                      <div class="timeline-branch-connector forecast-end" role="img" aria-label={timelineForecastLabel(branch, $t('预计完成'), $t('预计结束时间'), $t('项目周期结束'), $t('长期项目没有固定终点'), $t('项目周期终点未定'))} title={timelineForecastLabel(branch, $t('预计完成'), $t('预计结束时间'), $t('项目周期结束'), $t('长期项目没有固定终点'), $t('项目周期终点未定'))}><i class="axis-node"></i><i class="lane-node"></i></div>
+                      {#if timelineForecastCompletion(branch) || branch.expectedEndAt}<span class="timeline-axis-date forecast-date left" style={`top:${timelinePosition(timelineForecastEnd(branch))}`} title={timelineDate(timelineForecastEnd(branch))}>{timelineDay(timelineForecastEnd(branch))}</span>{/if}
                     {/if}
-                    <div class="timeline-end-label head"><span class={`timeline-avatar ${branch.color}`} role="img" aria-label={branch.name}>{branch.initials}</span><strong>{$t(branch.title)}</strong></div>
+                    <div class="timeline-end-label head"><span class={`timeline-avatar ${branch.color}`} role="img" aria-label={branch.name}>{branch.initials}</span><strong>{branch.customTitle ? branch.title : $t(branch.title)}</strong></div>
                     <div class="timeline-branch-controls"><button type="button" aria-label={$t(branch.collapsed ? '展开事件' : '收起事件')} aria-expanded={!branch.collapsed} on:click={() => toggleDemoBranch(branch.id)}>{$t(branch.collapsed ? '展开' : '收起')}</button></div>
                     {#each branch.events as event, eventIndex (eventIndex)}
                       <div class={`timeline-event-node state-${event.status || 'smooth'} ${event.planned ? 'planned' : ''} ${event.completion ? 'completion' : ''}`} style={`--point-y:${timelinePosition(event.at)}`}>
                         <div class="timeline-event-guide"></div><i class="axis-node" title={timelineDate(event.at)}></i><i class="lane-node"></i>{#if event.at !== branch.startedAt && event.at !== timelineForecastCompletion(branch)?.at}<span class={`timeline-axis-date ${eventIndex % 2 ? 'right' : 'left'}`} title={timelineDate(event.at)}>{timelineDay(event.at)}</span>{/if}
-                        <article class={`timeline-event-card state-${event.status || 'smooth'} ${event.planned ? 'planned' : ''} ${event.completion ? 'completion' : ''}`}><div class="timeline-event-status-picker"><Select value={event.status || 'smooth'} ariaLabel={$t('事件状态')} options={[{ value: 'completed', label: $t('完成') }, { value: 'smooth', label: $t('顺利') }, { value: 'blocked', label: $t('遇阻') }, { value: 'help', label: $t('求助') }]} on:value={(change) => setDemoTimelineEventStatus(branch.id, event.at, change.detail)} /></div>{#if event.planned}<span class="timeline-event-status">{$t(event.completion ? '预计完成事件' : '预计事件')}</span><button type="button" class="timeline-set-completion" on:click={() => setDemoForecastCompletion(branch.id, event.at)}>{$t(event.completion ? '取消预计完成' : '设为预计完成')}</button>{/if}<strong>{$t(event.title)}</strong><p>{$t(event.comment)}</p><span class={`timeline-avatar timeline-avatar-small ${branch.color}`} title={branch.name} aria-label={branch.name}>{branch.initials}</span></article>
+                        <article class={`timeline-event-card state-${event.status || 'smooth'} ${event.planned ? 'planned' : ''} ${event.completion ? 'completion' : ''}`}><div class="timeline-event-status-picker"><Select value={event.status || 'smooth'} ariaLabel={$t('事件状态')} options={[{ value: 'completed', label: $t('完成') }, { value: 'smooth', label: $t('顺利') }, { value: 'blocked', label: $t('遇阻') }, { value: 'help', label: $t('求助') }]} on:value={(change) => setDemoTimelineEventStatus(branch.id, event.at, change.detail)} /></div>{#if event.planned}<span class="timeline-event-status">{$t(event.completion ? '预计完成事件' : '预计事件')}</span>{/if}<strong>{event.custom ? event.title : $t(event.title)}</strong><p>{event.custom ? event.comment : $t(event.comment)}</p><span class={`timeline-avatar timeline-avatar-small ${branch.color}`} title={branch.name} aria-label={branch.name}>{branch.initials}</span></article>
                       </div>
                     {/each}
                     {#each demoTimelineBranches.filter((child) => child.dependsOn === branch.id && child.status === 'waiting') as waitingBranch (waitingBranch.id)}
                       <div class={`timeline-waiting-node ${waitingBranch.side} ${waitingBranch.color}`} style={`--point-y:${timelinePosition(branch.events.at(-1)?.at || branch.startedAt)};--parent-lane:${branch.lane}%;--child-lane:${waitingBranch.lane}%;--line-left:${Math.min(branch.lane, waitingBranch.lane)}%;--line-width:${Math.abs(branch.lane - waitingBranch.lane)}%`}>
                         <div class="timeline-waiting-connector"></div><i class="timeline-waiting-parent"></i><i class="timeline-waiting-child"></i>
-                        <div class="timeline-waiting-label"><span class={`timeline-avatar timeline-waiting-avatar ${waitingBranch.color}`} title={waitingBranch.name} aria-label={waitingBranch.name}>{waitingBranch.initials}</span><strong>{$t(waitingBranch.title)}</strong><small>{$t('等待前置事件完成')}</small></div>
+                        <div class="timeline-waiting-label"><span class={`timeline-avatar timeline-waiting-avatar ${waitingBranch.color}`} title={waitingBranch.name} aria-label={waitingBranch.name}>{waitingBranch.initials}</span><strong>{waitingBranch.customTitle ? waitingBranch.title : $t(waitingBranch.title)}</strong><small>{$t('等待前置事件完成')}</small></div>
                       </div>
                     {/each}
-                    <div class="timeline-branch-actions">
-                      <button type="button" on:click={() => addContinuousDemoBranch(branch.id)}>＋ {$t('添加连续事件')}</button>
-                      {#if branch.status === 'active'}<button type="button" on:click={() => addDemoTimelineEvent(branch.id)}>＋ {$t('添加进展')}</button><button type="button" class="timeline-end-button" on:click={() => endDemoBranch(branch.id)}>{$t('结束事件')}</button>{/if}
-                    </div>
                   </div>
                 {/each}
               </div>
@@ -1382,8 +1503,27 @@
   .timeline-heading h3 { margin: 3px 0 4px; font-size: 20px; }
   .timeline-heading p { margin: 0; color: var(--ink-muted); font-size: 13px; }
   .timeline-heading .timeline-eyebrow { color: var(--accent-deep); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .timeline-toolbar { display: flex; flex: none; flex-wrap: wrap; gap: 8px; }
   .timeline-start-button { display: inline-flex; min-height: 40px; align-items: center; gap: 7px; padding: 8px 13px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent); color: #fff; font-weight: 650; cursor: pointer; }
   .timeline-start-button:hover { background: var(--accent-deep); }
+  .timeline-manage-button { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; padding: 8px 13px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--ink-primary); font-weight: 600; cursor: pointer; }
+  .timeline-manage-button:hover { background: var(--surface-tint); }
+  .timeline-dialog-backdrop { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: 18px; background: rgb(4 12 8 / 64%); }
+  .timeline-dialog { width: min(480px, 100%); max-height: min(88vh, 760px); overflow-y: auto; padding: 20px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--surface-elevated); color: var(--ink-primary); box-shadow: var(--shadow-lg); }
+  .timeline-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  .timeline-dialog-heading h3 { margin: 0; font-size: 18px; }
+  .timeline-dialog-heading > button { width: 34px; height: 34px; border: 1px solid var(--border-default); border-radius: 8px; background: var(--surface-soft); color: var(--ink-primary); font-size: 20px; cursor: pointer; }
+  .timeline-dialog-form { display: grid; gap: 12px; }
+  .timeline-dialog-form.nested { margin-top: 2px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+  .timeline-dialog-form label { display: grid; gap: 6px; color: var(--ink-secondary); font-size: 12px; }
+  .timeline-dialog-form input, .timeline-dialog-form textarea { width: 100%; min-height: 42px; padding: 9px 10px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--ink-primary); font: inherit; }
+  .timeline-dialog-form label.timeline-dialog-checkbox { display: flex; align-items: center; gap: 8px; }
+  .timeline-dialog-form label.timeline-dialog-checkbox input { width: 16px; min-height: 16px; margin: 0; }
+  .timeline-dialog-form textarea { min-height: 76px; resize: vertical; }
+  .timeline-dialog-form input:focus-visible, .timeline-dialog-form textarea:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 1px; }
+  .timeline-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  .timeline-dialog-error { margin: 0; color: var(--danger, #c53f4b); font-size: 12px; }
+  .timeline-dialog-hint { margin: 2px 0; color: var(--ink-muted); font-size: 12px; line-height: 1.5; }
   .timeline-cycle-mode { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 16px; color: var(--ink-muted); font-size: 10px; }
   .timeline-cycle-mode > span { margin-right: 3px; }
   .timeline-cycle-mode button { padding: 5px 8px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--surface-elevated); color: var(--ink-muted); font-size: 10px; cursor: pointer; }
@@ -1407,9 +1547,6 @@
   .timeline-branch.blue { --branch-color: #5485c0; }
   .timeline-branch-path { position: absolute; top: var(--start-y); bottom: calc(100% - var(--end-y)); left: var(--lane); width: 3px; border-radius: 4px; background: var(--branch-color); }
   .timeline-branch-forecast { position: absolute; top: var(--forecast-y); bottom: calc(100% - var(--forecast-end-y)); left: var(--lane); width: 3px; border-radius: 4px; background: repeating-linear-gradient(to bottom, var(--branch-color) 0 4px, transparent 4px 8px); }
-  .timeline-branch-forecast button { position: absolute; top: 50%; left: calc(100% + 8px); z-index: 4; width: max-content; padding: 5px 7px; border: 1px dashed var(--branch-color); border-radius: 6px; background: var(--surface-elevated); color: var(--accent-deep); font-size: 10px; cursor: pointer; transform: translateY(-50%); }
-  .timeline-branch.right .timeline-branch-forecast button { right: calc(100% + 8px); left: auto; }
-  .timeline-branch-forecast button:disabled { cursor: not-allowed; opacity: .5; }
   .timeline-branch-connector { position: absolute; right: 0; left: 0; height: 1px; background: none; }
   .timeline-branch-connector.start::before, .timeline-branch-connector.end::before { position: absolute; top: 0; border-top: 1px dashed var(--branch-color); content: ''; }
   .timeline-branch.left .timeline-branch-connector.start::before, .timeline-branch.left .timeline-branch-connector.end::before { right: 50%; left: var(--lane); }
@@ -1465,7 +1602,6 @@
   :global(.timeline-event-status-picker .select > button) { min-height: 26px; padding: 3px 6px; font-size: 9px; }
   :global(.timeline-event-status-picker .select > button svg) { width: 13px; height: 13px; }
   .timeline-event-status { display: inline-block; margin: 0 0 3px; padding: 1px 4px; border: 1px dashed color-mix(in srgb, var(--branch-color) 55%, transparent); border-radius: 4px; color: var(--branch-color); font-size: 8px; }
-  .timeline-set-completion { display: block; margin: 0 0 4px; padding: 2px 5px; border: 1px dashed var(--branch-color); border-radius: 4px; background: var(--surface-elevated); color: var(--accent-deep); font-size: 8px; cursor: pointer; }
   .timeline-event-card strong { display: block; font-size: 10px; }
   .timeline-event-card p { margin: 2px 0 0; color: var(--ink-muted); font-size: 9px; line-height: 1.35; }
   .timeline-avatar { display: inline-flex; width: 34px; height: 34px; flex: none; align-items: center; justify-content: center; border: 1px solid var(--border-subtle); border-radius: 50%; color: #20352a; font-size: 13px; font-weight: 700; }
@@ -1501,14 +1637,6 @@
   .timeline-branch.collapsed .timeline-event-card strong, .timeline-branch.collapsed .timeline-event-card p { display: none; }
   .timeline-branch.collapsed .timeline-event-status { display: none; }
   .timeline-branch.collapsed .timeline-event-status-picker { display: none; }
-  .timeline-branch.collapsed .timeline-set-completion { display: none; }
-  .timeline-branch-actions { position: absolute; top: calc(var(--start-y) + 16px); z-index: 3; display: flex; max-width: 42%; flex-wrap: wrap; gap: 5px; }
-  .timeline-branch.left .timeline-branch-actions { left: calc(50% + 12px); }
-  .timeline-branch.right .timeline-branch-actions { right: calc(50% + 12px); }
-  .timeline-branch-actions button { padding: 5px 7px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--surface-elevated); color: var(--accent-deep); font-size: 10px; cursor: pointer; }
-  .timeline-branch-actions button:hover { background: var(--surface-tint); }
-  .timeline-branch-actions button:disabled { cursor: not-allowed; opacity: .5; }
-  .timeline-branch-actions .timeline-end-button { border-color: transparent; background: var(--surface-tint); }
   .timeline-demo-note { margin: 15px 0 0; color: var(--ink-muted); font-size: 10px; text-align: right; }
   .project-detail-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
   .project-detail-actions .follow-row { margin: 0; }
@@ -1787,6 +1915,7 @@
     .hero-orb { width: 180px; height: 180px; right: -40px; top: -40px; }
     .timeline-preview { padding: 16px 12px; }
     .timeline-heading { align-items: flex-start; flex-direction: column; }
+    .timeline-toolbar { align-self: flex-end; }
     .timeline-heading h3 { font-size: 18px; }
     .timeline-cycle-mode { gap: 4px; }
     .timeline-cycle-mode button { padding: 5px 6px; }
