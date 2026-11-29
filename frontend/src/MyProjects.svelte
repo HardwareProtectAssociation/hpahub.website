@@ -395,10 +395,12 @@
   .status-filters button:hover { background: var(--surface-tint); border-color: var(--border-strong); }
   .status-filters button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   .project-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
-  .project-card { padding: 20px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-xs); transition: transform var(--t-med) var(--ease-out), border-color var(--t-med) var(--ease-out), box-shadow var(--t-med) var(--ease-out); }
+  .project-card { position: relative; padding: 20px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-xs); transition: transform var(--t-med) var(--ease-out), border-color var(--t-med) var(--ease-out), box-shadow var(--t-med) var(--ease-out); }
   .project-card:hover { transform: translateY(-2px); border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
   .project-card h2 { margin: 10px 0 8px; font-size: 20px; }
   .project-card h2 a { color: var(--ink-primary); text-decoration: none; transition: color var(--t-fast) var(--ease-out); }
+  .project-card h2 a::after { position: absolute; inset: 0; content: ''; }
+  .project-card h2 a:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-md); }
   .project-card:hover h2 a { color: var(--accent-deep); }
   .project-card p { margin: 0 0 8px; color: var(--ink-muted); font-size: 13px; }
   .project-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -410,7 +412,7 @@
   .empty { padding: 30px 0; color: var(--ink-subtle); }
   .heading-actions { display: flex; gap: 10px; align-items: center; }
   .version { color: var(--ink-subtle); font-family: var(--font-mono); font-size: 11.5px; }
-  .card-actions { display: flex; gap: 8px; margin-top: 12px; }
+  .card-actions { position: relative; z-index: 2; display: flex; gap: 8px; margin-top: 12px; }
   .manage-button { padding: 5px 12px; border: 1px solid var(--border-default); border-radius: 999px; background: transparent; color: var(--ink-secondary); font-size: 12px; cursor: pointer; transition: border-color var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
   .manage-button:hover { border-color: var(--accent); color: var(--accent-deep); background: var(--accent-soft); }
   .manage-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: #1c302266; }
