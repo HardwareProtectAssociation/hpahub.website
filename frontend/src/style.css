@@ -1494,7 +1494,7 @@ tbody tr:hover td {
   color: var(--accent-deep);
 }
 
-/* 统一等级/评分特效：各档位共用同一套流光节奏，最高档为彩虹流光加星芒。 */
+/* 统一等级/评分特效：各档位共用流光节奏，最高档为幻彩流光加星芒。 */
 .rank { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 4px; font-weight: 600; letter-spacing: 0.02em; background-size: 300% 300%; animation: rank-shine 10s linear infinite; }
 .rank-pill { padding: 2px 9px; border: 1px solid transparent; border-radius: 999px; font-size: 12px; color: #fff; text-shadow: 0 1px 2px #000000a6; }
 .rank-disc { width: 26px; height: 26px; border-radius: 50%; font-size: 10px; line-height: 1; color: #fff; text-shadow: 0 1px 2px #000000a6; }
@@ -1504,7 +1504,7 @@ tbody tr:hover td {
 .rank-2 { background-image: linear-gradient(90deg, #5c2f10, #946039, #6e3a18, #a8784a, #5c2f10); }
 .rank-3 { background-image: linear-gradient(90deg, #3a424b, #66707a, #4a545f, #74808a, #3a424b); }
 .rank-4 { background-image: linear-gradient(90deg, #4a3303, #8a6a1e, #5e4004, #9e7c28, #4a3303); }
-.rank-5 { background-image: linear-gradient(90deg, #d92f8f, #d9531f, #b8860b, #1f9e57, #1b86b3, #5a2bc4, #d92f8f); }
+.rank-5 { background-image: linear-gradient(112deg, transparent 20%, #ffffffd9 38%, transparent 48%), conic-gradient(from 0deg at 50% 50%, #9fffe6, #d9b8ff, #ffb9df, #fff2a6, #a8dfff, #9fffe6); background-size: 240% 100%, 180% 180%; background-position: 150% 50%, 0% 50%; animation: rank-iridescent 4s ease-in-out infinite alternate; }
 .rank-5:not(.rank-text) { box-shadow: 0 0 12px #78a0ff99, 0 0 4px #ffffffb3 inset; }
 .rank-text.rank-5 { filter: drop-shadow(0 0 3px #78a0ffcc); }
 .rank-5:not(.rank-text)::before, .rank-5:not(.rank-text)::after { content: ''; }
@@ -1529,6 +1529,7 @@ tbody tr:hover td {
 .difficulty-badge.rank-6 .flash-layer { content: none; display: none; animation: none; }
 .rank-pending { display: inline-flex; align-items: center; padding: 2px 9px; border: 1px dashed var(--border-default); border-radius: 999px; background: var(--surface-soft); color: var(--ink-subtle); font-size: 12px; font-weight: 600; }
 @keyframes rank-shine { to { background-position: 300% 50%; } }
+@keyframes rank-iridescent { 0% { background-position: 150% 50%, 0% 50%; } 100% { background-position: -140% 50%, 100% 50%; } }
 @keyframes rank-flash { 0%, 26%, 55%, 86%, 100% { opacity: 0; } 5%, 60% { opacity: 1; } 10%, 66% { opacity: 0.1; } 20%, 78% { opacity: 0.85; } }
 
 @media (max-width: 800px) {
