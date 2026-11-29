@@ -31,6 +31,7 @@ export default {
   '例如：负责结构设计与打样': ['例如：負責結構設計與打樣', '例：構造設計と試作を担当', 'For example: structural design and prototyping'],
   '身份列表加载失败，请刷新页面重试。': ['身份列表載入失敗，請重新整理頁面。', '役割を読み込めません。ページを再読み込みしてください。', 'Could not load roles. Refresh the page and try again.'],
   '你已加入此项目。': ['你已加入此專案。', 'このプロジェクトに参加しています。', 'You have joined this project.'],
+  '退出项目': ['退出專案', 'プロジェクトを退出', 'Leave project'],
   '此项目允许自由加入，填写身份和帮助后即可成为成员。': ['此專案允許自由加入，填寫身份和幫助後即可成為成員。', '役割と提供できる支援を入力すると参加できます。', 'Choose your role and describe how you can help to join.'],
   '此项目需要申请，填写身份和帮助后等待审批。': ['此專案需要申請，填寫身份和幫助後等待審批。', '役割と提供できる支援を入力して申請してください。', 'Choose your role and describe how you can help to apply.'],
   '成员列表': ['成員列表', 'メンバー一覧', 'Member list'],

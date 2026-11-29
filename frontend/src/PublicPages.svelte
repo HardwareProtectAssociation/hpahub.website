@@ -34,6 +34,7 @@
   let leaveReason = '';
   let leaveBusy = false;
   let leaveError = '';
+  let showLeaveForm = false;
   let removalReason = '';
   let removalTarget = '';
   let followBusy = false;
@@ -845,12 +846,17 @@
             {:else}<p class="message success">{$t('请离申请已转交管理员审核。')}</p>{/if}
           </section>
         {:else if data.canRequestLeave}
-          <section class="project-apply">
-            <h2>{$t('申请退出项目')}</h2><p>{$t('说明退出原因，项目发起人将在48小时内同意或拒绝；拒绝或超时后交管理员审核。')}</p>
-            <textarea bind:value={leaveReason} maxlength="2000" rows="3" placeholder={$t('请填写退出原因（必填）')}></textarea>
-            {#if leaveError}<p class="message error" role="alert">{$t(leaveError)}</p>{/if}
-            <button type="button" class="secondary" on:click={submitLeaveRequest} disabled={leaveBusy || !leaveReason.trim()}>{leaveBusy ? $t('正在提交…') : $t('提交退出申请')}</button>
-          </section>
+          <div class="project-leave-action">
+            <button type="button" class="secondary" on:click={() => showLeaveForm = true}>{$t('退出项目')}</button>
+          </div>
+          {#if showLeaveForm}
+            <section class="project-apply">
+              <h2>{$t('申请退出项目')}</h2><p>{$t('说明退出原因，项目发起人将在48小时内同意或拒绝；拒绝或超时后交管理员审核。')}</p>
+              <textarea bind:value={leaveReason} maxlength="2000" rows="3" placeholder={$t('请填写退出原因（必填）')}></textarea>
+              {#if leaveError}<p class="message error" role="alert">{$t(leaveError)}</p>{/if}
+              <button type="button" class="secondary" on:click={submitLeaveRequest} disabled={leaveBusy || !leaveReason.trim()}>{leaveBusy ? $t('正在提交…') : $t('提交退出申请')}</button>
+            </section>
+          {/if}
         {/if}
       {:else if !token}
         <p class="project-apply-hint"><a href="/sign-in">{$t('登录')}</a>{$t('后可申请加入或改进。')}</p>
@@ -1176,6 +1182,7 @@
   .project-apply .agreement-check input { width: auto; }
   .project-apply .message { margin: 8px 0; }
   .project-apply-hint { color: var(--ink-muted); font-size: 13px; }
+  .project-leave-action { display: flex; justify-content: flex-end; margin: 18px 0; }
   .follow-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: -8px 0 18px; }
   .project-title-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .project-title-row h1 { flex: 1; min-width: 0; }
