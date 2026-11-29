@@ -1220,6 +1220,8 @@
   .project-card-tab.project-id-tab, .project-card-tab.project-level-tab, .project-card-tab.project-status { background: var(--surface); color: var(--ink-secondary); }
   .project-card-tab.project-id-tab { font-family: var(--font-mono); font-size: 11px; }
   .project-card-tab.project-level-tab .rank { margin-left: 6px; font-size: 14px; }
+  .project-card-tab.project-level-tab .rank-text.rank-4 { background-image: linear-gradient(90deg, #ffd75e, #fff3ad, #ffbd32, #fff8d4, #ffd75e); }
+  .project-card-tab.project-level-tab .rank-text.rank-3 { background-image: linear-gradient(90deg, #dce8f3, #fff, #b9c9d8, #f8fbff, #dce8f3); }
   .project-card-tab.project-level-tab .rank-text.rank-1,
   .project-card-tab.project-level-tab .rank-text.rank-2 { background-image: none; animation: none; color: #fff; -webkit-text-fill-color: #fff; }
   .hall-toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 12px; }
