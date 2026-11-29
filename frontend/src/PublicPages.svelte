@@ -64,6 +64,7 @@
   const pageAction = parts[2];
   const translate = (key, params = {}) => get(t)(key, params);
   $: projectInfo = projectVersionSnapshot || data || {};
+  $: relationshipMembers = (data?.members || []).filter((member) => !data?.ownerId || member.id !== data.ownerId);
   $: projectVersionOptions = projectVersions.map((version) => ({
     value: String(version.version),
     label: `${$t('版本')} ${version.version}${version.created ? ` · ${formatDate(version.created)}` : ''} · ${$t('修改者')}：${version.editorName || $t('未填写')}`,
@@ -931,15 +932,22 @@
       {#if projectContentTab === 'people'}
       <section id="project-panel-people" class="project-section" role="tabpanel" aria-labelledby="project-tab-people">
         <h2>{$t('人物关系图')}</h2>
-        {#if data.members?.length}
-          <ul class="project-members">
-            {#each data.members as member}
-              <li><strong><RedactedText text={member.name || '—'} hidden={!!member.redacted} /></strong>{#if member.duties}<span><RedactedText text={member.duties} hidden={!!member.redacted} /></span>{/if}</li>
-            {/each}
-          </ul>
-        {:else}
-          <p>{$t('暂无协作成员。')}</p>
-        {/if}
+        <div class="relationship-map">
+          <article class="relationship-node relationship-root" class:connected={relationshipMembers.length > 0}>
+            {#if data.ownerRedacted}<span class="relationship-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if data.ownerAvatarUrl}<img class="relationship-avatar" src={data.ownerAvatarUrl} alt="" loading="lazy" />{:else}<span class="relationship-avatar" aria-hidden="true"></span>{/if}
+            <div class="relationship-copy"><span class="relationship-role">{$t('负责人')}</span><strong><RedactedText text={data.ownerName || '—'} hidden={!!data.ownerRedacted} /></strong></div>
+          </article>
+          {#if relationshipMembers.length}
+            <ul class="relationship-branches">
+              {#each relationshipMembers as member}
+                <li><article class="relationship-node">
+                  {#if member.redacted}<span class="relationship-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if member.avatarUrl}<img class="relationship-avatar" src={member.avatarUrl} alt="" loading="lazy" />{:else}<span class="relationship-avatar" aria-hidden="true"></span>{/if}
+                  <div class="relationship-copy"><strong><RedactedText text={member.name || '—'} hidden={!!member.redacted} />{#if member.duties}<span class="relationship-duty"> · <RedactedText text={member.duties} hidden={!!member.redacted} /></span>{/if}</strong></div>
+                </article></li>
+              {/each}
+            </ul>
+          {:else}<p class="relationship-empty">{$t('暂无协作成员。')}</p>{/if}
+        </div>
       </section>
       {/if}
       {/if}
@@ -1289,9 +1297,22 @@
   .project-stages p { margin: 4px 0; color: var(--ink-muted); font-size: 13px; }
   .project-stage-state { color: var(--ink-subtle); font-size: 12px; }
   .management-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; }
-  .project-members { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-  .project-members li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
-  .project-members span { color: var(--ink-muted); font-size: 13px; }
+  .relationship-map { max-width: 760px; padding: 16px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-soft); }
+  .relationship-node { position: relative; display: flex; min-width: 0; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--surface); }
+  .relationship-root { width: fit-content; max-width: 100%; border-color: var(--border-default); }
+  .relationship-root.connected::after { position: absolute; top: 100%; left: 29px; height: 24px; border-left: 1px solid var(--border-default); content: ''; }
+  .relationship-avatar { display: inline-block; flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; object-fit: cover; background: var(--surface-tint); border: 1px solid var(--border-subtle); }
+  .relationship-avatar.hidden { background: var(--bg-canvas-deep); }
+  .relationship-copy { display: grid; min-width: 0; gap: 3px; color: var(--ink-primary); overflow-wrap: anywhere; }
+  .relationship-copy strong { font-size: 14px; }
+  .relationship-role { color: var(--ink-muted); font-size: 12px; }
+  .relationship-duty { color: var(--ink-muted); font-weight: 400; }
+  .relationship-branches { position: relative; display: grid; gap: 10px; margin: 24px 0 0; padding: 0; list-style: none; }
+  .relationship-branches::before { position: absolute; top: -24px; bottom: 28px; left: 29px; border-left: 1px solid var(--border-default); content: ''; }
+  .relationship-branches li { position: relative; min-width: 0; padding-left: 48px; }
+  .relationship-branches li::before { position: absolute; top: 50%; left: 29px; width: 19px; border-top: 1px solid var(--border-default); content: ''; }
+  .relationship-empty { margin: 24px 0 0 48px; color: var(--ink-muted); font-size: 13px; }
+  @media (max-width: 520px) { .relationship-map { padding: 12px; } }
   .public-skill-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
   .public-skill { padding: 18px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-xs); transition: transform var(--t-med) var(--ease-out), border-color var(--t-med) var(--ease-out), box-shadow var(--t-med) var(--ease-out); }
   .public-skill:hover { transform: translateY(-2px); border-color: var(--border-strong); box-shadow: var(--shadow-sm); }

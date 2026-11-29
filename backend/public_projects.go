@@ -357,7 +357,11 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 			return e.InternalServerError("Unable to load project members.", err)
 		}
 		for _, membership := range members {
-			member, err := e.App.FindRecordById("users", membership.GetString("user_id"))
+			memberID := membership.GetString("user_id")
+			if memberID == project.GetString("owner_user_id") {
+				continue
+			}
+			member, err := e.App.FindRecordById("users", memberID)
 			if err != nil {
 				continue
 			}
@@ -365,8 +369,12 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 				detail.Members = append(detail.Members, publicProjectMember{Redacted: true, Name: maskedText(publicPersonName(member)), Duties: maskedText(membership.GetString("duties"))})
 				continue
 			}
+			avatarURL := ""
+			if member.GetBool("profilePublic") && !profileSectionHidden(member, "avatar") && member.GetString("avatar") != "" {
+				avatarURL = contentURL("members", member.Id, "avatar")
+			}
 			detail.Members = append(detail.Members, publicProjectMember{
-				ID: member.Id, Name: publicPersonName(member), Duties: membership.GetString("duties"),
+				ID: member.Id, Name: publicPersonName(member), Duties: membership.GetString("duties"), AvatarURL: avatarURL,
 			})
 		}
 		if e.Auth != nil {
