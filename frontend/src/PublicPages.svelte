@@ -245,6 +245,16 @@
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString($locale);
   }
+  function relativeUpdateTime(value) {
+    const updatedAt = new Date(value || '').getTime();
+    if (!Number.isFinite(updatedAt)) return '';
+    const minutes = Math.max(0, Math.floor((Date.now() - updatedAt) / 60000));
+    if (minutes === 0) return translate('刚刚');
+    if (minutes < 60) return translate('{count} 分钟前', { count: minutes });
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return translate('{count} 小时前', { count: hours });
+    return translate('{count} 天前', { count: Math.floor(hours / 24) });
+  }
   function careerProgress(badge) {
     const span = badge.nextLevelXp - badge.levelMinXp;
     if (!span || span <= 0) return 100;
@@ -963,6 +973,7 @@
               </div>
               <p class="project-owner">{$t('发布时间')}：{project.publishedAt ? formatDate(project.publishedAt) : '—'} · {$t('参与人数')}：{project.participantCount || 0}</p>
               <p class="project-owner">{$t('关注度')}：{project.followCount || 0}</p>
+              {#if project.updated || project.publishedAt}<p class="project-owner">{$t('上次更新：{time}', { time: relativeUpdateTime(project.updated || project.publishedAt) })}</p>{/if}
             </a>
           {/each}
         </div>
