@@ -168,7 +168,7 @@ func projectSnapshotChanges(before, after map[string]any) []map[string]any {
 }
 
 var validProjectNeeds = map[string]bool{"funding": true, "technical": true, "equipment": true, "venue": true, "manpower": true, "promotion": true, "emotional": true}
-var validProjectOffers = map[string]bool{"technical": true, "funding": true, "equipment": true, "venue": true, "manpower": true, "promotion": true, "title": true}
+var validProjectOffers = map[string]bool{"technical": true, "funding": true, "equipment": true, "venue": true, "manpower": true, "promotion": true, "title": true, "custom": true}
 
 func cleanProjectSelection(values []string, allowed map[string]bool) ([]string, bool) {
 	cleaned := make([]string, 0, len(values))

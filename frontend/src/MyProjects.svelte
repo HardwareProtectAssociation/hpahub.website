@@ -15,8 +15,8 @@
   const statusFilters = ['not_started', 'ongoing', 'long_term', 'paused', 'completed', 'terminated'];
   const reviewLabels = { pending: '待审核', approved: '已通过', rejected: '已拒绝' };
   const natureLabels = { commercial: '商业盈利', learning: '学习交流', showcase: '技术展示', research: '科学研究' };
-  const needOptions = [['funding', '资金支持'], ['technical', '技术支持'], ['equipment', '设备支持'], ['venue', '场地支持'], ['manpower', '人手支持'], ['promotion', '宣传支持'], ['emotional', '情绪支持']];
-  const offerOptions = [['technical', '技术'], ['funding', '资金'], ['equipment', '设备'], ['venue', '场地'], ['manpower', '人手'], ['promotion', '宣传'], ['title', '头衔认证']];
+  const needOptions = [['funding', '资金支持'], ['technical', '技术支持'], ['equipment', '设备支持'], ['venue', '场地支持'], ['manpower', '人手支持'], ['promotion', '宣传支持'], ['emotional', '自定义需求']];
+  const offerOptions = [['technical', '技术'], ['funding', '资金'], ['equipment', '设备'], ['venue', '场地'], ['manpower', '人手'], ['promotion', '宣传'], ['title', '头衔认证'], ['custom', '自定义需求']];
   let manageProject = null;
   let editForm = null;
   let versions = [];
