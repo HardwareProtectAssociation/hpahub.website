@@ -722,7 +722,7 @@
     {:else if id}
       {#if pageAction === 'content'}
         <header class="project-content-heading">
-          <div><p class="project-content-kicker">{$t('项目内容')}</p><h1>{data.title}</h1>{#if data.projectNumber}<small class="project-number">{data.projectNumber}</small>{/if}</div>
+          <div><h1>{data.title}</h1>{#if data.projectNumber}<small class="project-number">{data.projectNumber}</small>{/if}</div>
           {#if data.canFollow || data.canApply}<div class="project-detail-actions">
             {#if data.canFollow}<div class="follow-row">
               <button type="button" class:following={data.following} class="follow-button" on:click={toggleFollow} disabled={followBusy}>
@@ -795,7 +795,7 @@
       {#if pageAction === 'content'}
       {#if projectContentTab === 'content'}
         <div id="project-panel-content" role="tabpanel" aria-labelledby="project-tab-content">
-          <section class="project-section"><h2>{$t('项目内容')}</h2>{#if data.description}<MarkdownContent text={data.description} />{:else}<p>{$t('未填写')}</p>{/if}</section>
+          <section class="project-section">{#if data.description}<MarkdownContent text={data.description} />{:else}<p>{$t('未填写')}</p>{/if}</section>
           {#if data.confidentialityRequested && data.confidentialityTerms}<section class="project-section"><h2>{$t('保密协议')}</h2><p class="project-description">{data.confidentialityTerms}</p></section>{/if}
         </div>
       {/if}
@@ -1174,7 +1174,6 @@
   .project-title-meta { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: -2px 0 12px; color: var(--ink-muted); font-size: 13px; }
   .project-content-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 24px 0 32px; padding-bottom: 18px; border-bottom: 1px solid var(--border-subtle); }
   .project-content-heading h1 { margin: 8px 0 0; }
-  .project-content-kicker { margin: 14px 0 0; color: var(--ink-muted); font-size: 12px; }
   .project-content-tabs { display: flex; gap: 4px; margin: -12px 0 24px; overflow-x: auto; border-bottom: 1px solid var(--border-subtle); }
   .project-content-tabs button { position: relative; flex: 0 0 auto; padding: 10px 12px 11px; border: 0; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: transparent; color: var(--ink-secondary); font-size: 13px; cursor: pointer; }
   .project-content-tabs button:hover { background: var(--surface-tint); color: var(--ink-primary); }
