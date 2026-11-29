@@ -316,7 +316,7 @@
     </form></section>
   {/if}
   <section><h2>{manage ? $t('项目') : $t('自定义卡片')}</h2>
-    <div class="editor-toolbar"><button type="button" class="primary" on:click={() => edit()}>{manage ? $t('新建项目') : $t('新建卡片')}</button></div>
+    {#if !manage}<div class="editor-toolbar"><button type="button" class="primary" on:click={() => edit()}>{$t('新建卡片')}</button></div>{/if}
     {#if records.length}<div class="editor-list">{#each records as record}<article><h3>{record.title} {#if manage}<small>{record.published ? $t('已发布') : $t('草稿')}</small>{/if}</h3>{#if manage}<p>{record.text}</p>{:else if record.layout?.version === 1}<CardCanvas layout={record.layout} images={(record.imageUrls || []).map(url => previews[url])} />{:else}<MarkdownContent text={record.text} />{/if}{#if manage || record.layout?.version !== 1}<div class="image-grid">{#each record.imageUrls || [] as url}{#if previews[url]}<a href={previews[url]} target="_blank" rel="noreferrer"><img src={previews[url]} alt={record.title} /></a>{/if}{/each}</div>{/if}<div class="editor-actions"><button type="button" on:click={() => edit(record)}>{$t('编辑')}</button><button type="button" on:click={() => remove(record)} disabled={busy}>{$t('删除')}</button></div></article>{/each}</div>{:else}<p>{manage ? $t('暂无项目。') : $t('暂无卡片。')}</p>{/if}
   </section>
 </div>
