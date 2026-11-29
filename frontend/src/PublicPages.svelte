@@ -96,6 +96,7 @@
     const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(timestamp)).map((part) => [part.type, part.value]));
     return `${parts.month}/${parts.day} ${parts.hour}:${parts.minute}`;
   }
+  function timelineDay(timestamp) { return timelineDate(timestamp).slice(0, 5); }
   function timelineActualEnd(branch) {
     return branch.endedAt || branch.events.filter((event) => !event.planned).at(-1)?.at || branch.startedAt;
   }
@@ -997,31 +998,30 @@
               <button type="button" class:active={timelineCycleMode === 'unspecified'} aria-pressed={timelineCycleMode === 'unspecified'} on:click={() => timelineCycleMode = 'unspecified'}>{$t('周期未定')}</button>
               <button type="button" class:active={timelineCycleMode === 'long-term'} aria-pressed={timelineCycleMode === 'long-term'} on:click={() => timelineCycleMode = 'long-term'}>{$t('长期项目')}</button>
             </div>
-            <div class="timeline-month"><span>{$t('项目开始')}</span><strong>{timelineDate(timelineTicks[0])}</strong><span class="timeline-month-rule"></span><strong>{timelineDate(timelineTicks[3])}</strong><span>{#if timelineCycleMode === 'fixed'}{$t('项目周期结束')} · {$t('一个月后')}{:else}{$t('当前显示范围末端')} · {$t(timelineCycleMode === 'long-term' ? '长期项目' : '周期未定')}{/if}</span></div>
+            <div class="timeline-month"><span>{$t('项目开始')}</span><strong title={timelineDate(timelineTicks[0])}>{timelineDay(timelineTicks[0])}</strong><span class="timeline-month-rule"></span><strong title={timelineDate(timelineTicks[3])}>{timelineDay(timelineTicks[3])}</strong><span>{#if timelineCycleMode === 'fixed'}{$t('项目周期结束')} · {$t('一个月后')}{:else}{$t('当前显示范围末端')} · {$t(timelineCycleMode === 'long-term' ? '长期项目' : '周期未定')}{/if}</span></div>
             <div class="timeline-scroll">
               <div class="timeline-chart">
                 <div class="timeline-main-axis"></div>
                 {#each timelineTicks as tick (tick)}
-                  <div class={`timeline-major-point ${tick === timelineTicks[3] ? (timelineCycleMode === 'fixed' ? 'deadline' : 'range-end') : ''}`} style={`--point-y:${timelinePosition(tick)}`}><i></i><span>{timelineDate(tick)}</span></div>
+                  <div class={`timeline-major-point ${tick === timelineTicks[3] ? (timelineCycleMode === 'fixed' ? 'deadline' : 'range-end') : ''}`} style={`--point-y:${timelinePosition(tick)}`} title={timelineDate(tick)}><i></i><span>{timelineDay(tick)}</span></div>
                 {/each}
                 {#if timelineCycleMode !== 'fixed'}<div class="timeline-project-open-end" style={`--point-y:${timelinePosition(timelineTicks[3])}`} role="img" aria-label={$t(timelineCycleMode === 'long-term' ? '长期项目没有固定终点' : '项目周期终点未定')}>{timelineCycleMode === 'long-term' ? '∞' : '?'}</div>{/if}
                 {#each demoTimelineBranches.filter((item) => item.status !== 'waiting') as branch (branch.id)}
                   <div class={`timeline-branch ${branch.side} ${branch.color} ${branch.collapsed ? 'collapsed' : ''}`} style={`--start-y:${timelinePosition(branch.startedAt)};--end-y:${timelinePosition(branch.endedAt || timelineActualEnd(branch))};--forecast-y:${timelinePosition(timelineActualEnd(branch))};--forecast-end-y:${timelinePosition(timelineForecastEnd(branch))};--lane:${branch.lane}%`}>
                     <div class="timeline-branch-path"></div>
-                    <div class="timeline-branch-connector start" role="img" aria-label={`${$t('事件开始')} ${timelineDate(branch.startedAt)}`} title={`${$t('事件开始')} ${timelineDate(branch.startedAt)}`}><i class="axis-node"></i><i class="lane-node"></i></div>
-                    {#if branch.endedAt}<div class="timeline-branch-connector end" role="img" aria-label={`${$t('事件结束')} ${timelineDate(branch.endedAt)}`} title={`${$t('事件结束')} ${timelineDate(branch.endedAt)}`}><i class="axis-node"></i><i class="lane-node"></i></div>{/if}
+                    <div class="timeline-branch-connector start" role="img" aria-label={`${$t('事件开始')} ${timelineDate(branch.startedAt)}`} title={`${$t('事件开始')} ${timelineDate(branch.startedAt)}`}><i class="axis-node"></i><i class="lane-node"></i><span class={`timeline-axis-date ${branch.side === 'left' ? 'right' : 'left'}`} title={timelineDate(branch.startedAt)}>{timelineDay(branch.startedAt)}</span></div>
+                    {#if branch.endedAt}<div class="timeline-branch-connector end" role="img" aria-label={`${$t('事件结束')} ${timelineDate(branch.endedAt)}`} title={`${$t('事件结束')} ${timelineDate(branch.endedAt)}`}><i class="axis-node"></i><i class="lane-node"></i><span class={`timeline-axis-date ${branch.side === 'left' ? 'right' : 'left'}`} title={timelineDate(branch.endedAt)}>{timelineDay(branch.endedAt)}</span></div>{/if}
                     {#if branch.status === 'active'}
                       <div class="timeline-branch-forecast"><button type="button" on:click={() => addDemoForecastEvent(branch.id)} disabled={!nextForecastAt(branch)}>＋ {$t('添加预计事件')}</button></div>
                       <div class="timeline-branch-connector forecast-end" role="img" aria-label={timelineForecastCompletion(branch) ? `${$t('预计完成')} ${timelineDate(timelineForecastEnd(branch))}` : timelineCycleMode === 'fixed' ? `${$t('项目周期结束')} ${timelineDate(timelineTicks[3])}` : $t(timelineCycleMode === 'long-term' ? '长期项目没有固定终点' : '项目周期终点未定')} title={timelineForecastCompletion(branch) ? `${$t('预计完成')} ${timelineDate(timelineForecastEnd(branch))}` : timelineCycleMode === 'fixed' ? `${$t('项目周期结束')} ${timelineDate(timelineTicks[3])}` : $t(timelineCycleMode === 'long-term' ? '长期项目没有固定终点' : '项目周期终点未定')}><i class="axis-node"></i><i class="lane-node"></i></div>
+                      {#if timelineForecastCompletion(branch)}<span class="timeline-axis-date forecast-date left" style={`top:${timelinePosition(timelineForecastEnd(branch))}`} title={timelineDate(timelineForecastEnd(branch))}>{timelineDay(timelineForecastEnd(branch))}</span>{/if}
                     {/if}
-                    <div class="timeline-end-label head"><span class={`timeline-avatar ${branch.color}`} aria-hidden="true">{branch.initials}</span><strong>{$t(branch.title)}</strong><small>{$t(branch.kind === 'continuous' ? '连续事件' : '独立事件')} · {branch.name} · {$t('事件开始')} {timelineDate(branch.startedAt)}</small></div>
-                    {#if branch.endedAt}<div class="timeline-end-label tail"><strong>{$t('事件结束')}</strong><small>{timelineDate(branch.endedAt)}</small></div>{/if}
-                    {#if timelineForecastCompletion(branch)}<div class="timeline-end-label tail forecast-tail"><strong>{$t('预计完成')}</strong><small>{timelineDate(timelineForecastEnd(branch))}</small></div>{/if}
+                    <div class="timeline-end-label head"><span class={`timeline-avatar ${branch.color}`} role="img" aria-label={branch.name}>{branch.initials}</span><strong>{$t(branch.title)}</strong></div>
                     <div class="timeline-branch-controls"><button type="button" aria-label={$t(branch.collapsed ? '展开事件' : '收起事件')} aria-expanded={!branch.collapsed} on:click={() => toggleDemoBranch(branch.id)}>{$t(branch.collapsed ? '展开' : '收起')}</button></div>
                     {#each branch.events as event, eventIndex (eventIndex)}
                       <div class={`timeline-event-node state-${event.status || 'smooth'} ${event.planned ? 'planned' : ''} ${event.completion ? 'completion' : ''}`} style={`--point-y:${timelinePosition(event.at)}`}>
-                        <div class="timeline-event-guide"></div><i class="axis-node"></i><i class="lane-node"></i>
-                        <article class={`timeline-event-card state-${event.status || 'smooth'} ${event.planned ? 'planned' : ''} ${event.completion ? 'completion' : ''}`}><time>{timelineDate(event.at)}</time><div class="timeline-event-status-picker"><Select value={event.status || 'smooth'} ariaLabel={$t('事件状态')} options={[{ value: 'completed', label: $t('完成') }, { value: 'smooth', label: $t('顺利') }, { value: 'blocked', label: $t('遇阻') }, { value: 'help', label: $t('求助') }]} on:value={(change) => setDemoTimelineEventStatus(branch.id, event.at, change.detail)} /></div>{#if event.planned}<span class="timeline-event-status">{$t(event.completion ? '预计完成事件' : '预计事件')}</span><button type="button" class="timeline-set-completion" on:click={() => setDemoForecastCompletion(branch.id, event.at)}>{$t(event.completion ? '取消预计完成' : '设为预计完成')}</button>{/if}<strong>{$t(event.title)}</strong><p>{$t(event.comment)}</p><span class={`timeline-avatar timeline-avatar-small ${branch.color}`} title={branch.name} aria-label={branch.name}>{branch.initials}</span></article>
+                        <div class="timeline-event-guide"></div><i class="axis-node" title={timelineDate(event.at)}></i><i class="lane-node"></i>{#if event.at !== branch.startedAt && event.at !== timelineForecastCompletion(branch)?.at}<span class={`timeline-axis-date ${eventIndex % 2 ? 'right' : 'left'}`} title={timelineDate(event.at)}>{timelineDay(event.at)}</span>{/if}
+                        <article class={`timeline-event-card state-${event.status || 'smooth'} ${event.planned ? 'planned' : ''} ${event.completion ? 'completion' : ''}`}><div class="timeline-event-status-picker"><Select value={event.status || 'smooth'} ariaLabel={$t('事件状态')} options={[{ value: 'completed', label: $t('完成') }, { value: 'smooth', label: $t('顺利') }, { value: 'blocked', label: $t('遇阻') }, { value: 'help', label: $t('求助') }]} on:value={(change) => setDemoTimelineEventStatus(branch.id, event.at, change.detail)} /></div>{#if event.planned}<span class="timeline-event-status">{$t(event.completion ? '预计完成事件' : '预计事件')}</span><button type="button" class="timeline-set-completion" on:click={() => setDemoForecastCompletion(branch.id, event.at)}>{$t(event.completion ? '取消预计完成' : '设为预计完成')}</button>{/if}<strong>{$t(event.title)}</strong><p>{$t(event.comment)}</p><span class={`timeline-avatar timeline-avatar-small ${branch.color}`} title={branch.name} aria-label={branch.name}>{branch.initials}</span></article>
                       </div>
                     {/each}
                     {#each demoTimelineBranches.filter((child) => child.dependsOn === branch.id && child.status === 'waiting') as waitingBranch (waitingBranch.id)}
@@ -1423,6 +1423,9 @@
   .timeline-branch-connector i, .timeline-event-node > i { position: absolute; top: 0; width: 9px; height: 9px; border: 2px solid var(--surface-elevated); border-radius: 50%; background: var(--branch-color); box-shadow: 0 0 0 1px var(--branch-color); transform: translate(-50%, -50%); }
   .timeline-branch-connector .axis-node, .timeline-event-node .axis-node { left: 50%; }
   .timeline-branch-connector .lane-node, .timeline-event-node .lane-node { left: var(--lane); }
+  .timeline-axis-date { position: absolute; top: 0; z-index: 4; padding: 1px 3px; border-radius: 3px; background: var(--surface-elevated); color: var(--branch-color); font-size: 9px; font-variant-numeric: tabular-nums; line-height: 1.2; white-space: nowrap; transform: translateY(-50%); }
+  .timeline-axis-date.left { right: calc(50% + 9px); text-align: right; }
+  .timeline-axis-date.right { left: calc(50% + 9px); }
   .timeline-end-label { position: absolute; z-index: 2; display: grid; gap: 3px; color: var(--ink-primary); font-size: 10px; line-height: 1.3; }
   .timeline-end-label.head { top: var(--start-y); transform: translateY(-100%); padding-bottom: 5px; }
   .timeline-end-label.tail { top: var(--end-y); padding-top: 6px; }
@@ -1449,8 +1452,6 @@
   .timeline-event-node > i { background: var(--event-state-color, var(--branch-color)); box-shadow: 0 0 0 1px var(--event-state-color, var(--branch-color)); }
   .timeline-event-card.state-completed, .timeline-event-card.state-smooth,
   .timeline-event-card.state-blocked, .timeline-event-card.state-help { border-color: color-mix(in srgb, var(--event-state-color) 56%, transparent); }
-  .timeline-event-card.state-completed time, .timeline-event-card.state-smooth time,
-  .timeline-event-card.state-blocked time, .timeline-event-card.state-help time { color: var(--event-state-color); }
   .timeline-event-node.state-smooth > i, .timeline-event-card.state-smooth:not(.planned) { animation: timeline-soft-breathe 4s ease-in-out infinite; }
   .timeline-event-node.state-help > i, .timeline-event-card.state-help:not(.planned) { animation: timeline-help-flash 1.15s ease-in-out infinite; }
   @keyframes timeline-soft-breathe { 0%, 100% { opacity: .72; box-shadow: 0 0 0 1px var(--event-state-color), 0 0 0 0 color-mix(in srgb, var(--event-state-color) 0%, transparent); } 50% { opacity: 1; box-shadow: 0 0 0 1px var(--event-state-color), 0 0 0 4px color-mix(in srgb, var(--event-state-color) 17%, transparent); } }
@@ -1460,7 +1461,6 @@
   @media (prefers-reduced-motion: reduce) { .timeline-event-node.state-smooth > i, .timeline-event-card.state-smooth, .timeline-event-node.state-help > i, .timeline-event-card.state-help { animation: none; } }
   .timeline-branch.left .timeline-event-card { right: calc(100% - var(--lane) + 12px); }
   .timeline-branch.right .timeline-event-card { left: calc(var(--lane) + 12px); }
-  .timeline-event-card time { display: block; margin-bottom: 2px; color: var(--branch-color); font-size: 9px; font-variant-numeric: tabular-nums; }
   .timeline-event-status-picker { margin: 0 0 4px; }
   :global(.timeline-event-status-picker .select > button) { min-height: 26px; padding: 3px 6px; font-size: 9px; }
   :global(.timeline-event-status-picker .select > button svg) { width: 13px; height: 13px; }
@@ -1502,7 +1502,6 @@
   .timeline-branch.collapsed .timeline-event-status { display: none; }
   .timeline-branch.collapsed .timeline-event-status-picker { display: none; }
   .timeline-branch.collapsed .timeline-set-completion { display: none; }
-  .timeline-branch.collapsed .timeline-event-card time { margin: 0; font-size: 9px; font-weight: 700; white-space: nowrap; }
   .timeline-branch-actions { position: absolute; top: calc(var(--start-y) + 16px); z-index: 3; display: flex; max-width: 42%; flex-wrap: wrap; gap: 5px; }
   .timeline-branch.left .timeline-branch-actions { left: calc(50% + 12px); }
   .timeline-branch.right .timeline-branch-actions { right: calc(50% + 12px); }
