@@ -16,11 +16,13 @@
 
   const pathname = location.pathname.replace(/\/+$/, '') || '/';
   if (pathname === '/gpu') location.replace('/hardware');
+  if (pathname === '/manage/showcase') location.replace('/?console=1&section=projects');
 
   let token = sessionStorage.getItem('authToken') || '';
   let collection = sessionStorage.getItem('authCollection') || '';
   let checking = !!token;
   let page = 'home';
+  let consoleSection = 'directory';
   let menuOpen = false;
   let menuButton;
   let mainNavigation;
@@ -186,11 +188,21 @@
     }
   }
 
-  async function openConsole() {
+  async function openConsole(section = '') {
     menuOpen = false;
     page = 'console';
     error = '';
+    const defaultSection = isOctopus ? 'backup' : 'directory';
+    consoleSection = ['directory', 'projects', 'backup'].includes(section) ? section : defaultSection;
+    if (consoleSection === 'backup' && !isOctopus) consoleSection = 'directory';
+    history.replaceState(null, '', `/?console=1&section=${encodeURIComponent(consoleSection)}`);
     if (role === 'octopus') await refresh();
+  }
+
+  function selectConsoleSection(section) {
+    if (section === 'backup' && !isOctopus) return;
+    consoleSection = section;
+    history.replaceState(null, '', `/?console=1&section=${encodeURIComponent(section)}`);
   }
 
   function logout() {
@@ -300,7 +312,9 @@
       loadAccountAvatar();
       fetchUnreadMessages();
       messagePollTimer = setInterval(fetchUnreadMessages, 60000);
-      if (['admin', 'octopus'].includes(role) && new URLSearchParams(location.search).has('console')) await openConsole();
+      if (['admin', 'octopus'].includes(role) && new URLSearchParams(location.search).has('console')) {
+        await openConsole(new URLSearchParams(location.search).get('section') || '');
+      }
     } catch (err) {
       logout();
       error = $t('无法验证登录状态，请重新登录。');
@@ -353,8 +367,7 @@
       <a class="text-button" href="/articles" aria-current={pathname === '/articles' || pathname.startsWith('/articles/') ? 'page' : undefined}>{$t('评测文章')}</a>
       {#if token && !checking}
         {#if isAdmin}
-          <a class="text-button" href="/manage/showcase" aria-current={pathname === '/manage/showcase' ? 'page' : undefined}>{$t('项目大厅管理')}</a>
-          {#if pathname === '/'}<button class="text-button" aria-current={page === 'console' ? 'page' : undefined} on:click={openConsole}>{$t('管理控制台')}</button>
+          {#if pathname === '/'}<button class="text-button" aria-current={page === 'console' ? 'page' : undefined} on:click={() => openConsole()}>{$t('管理控制台')}</button>
           {:else}<a class="text-button" href="/?console=1">{$t('管理控制台')}</a>{/if}
         {/if}
       {/if}
@@ -415,9 +428,9 @@
     {:else}
       <main class="dashboard"><h1>{$t('个人中心')}</h1><p>{$t('请先登录后查看个人中心。')}</p><a href="/sign-in">{$t('登录')}</a></main>
     {/if}
-  {:else if pathname === '/settings' || pathname === '/manage/showcase'}
-    {#if token && (pathname === '/settings' ? ['member', 'admin', 'octopus'].includes(role) : isAdmin)}
-      {#if pathname === '/settings'}<ProfileVisibility {token} /><PasswordSettings {token} on:tokenChanged={refreshAuthToken} />{:else}<Editors {token} manage={true} />{/if}
+  {:else if pathname === '/settings'}
+    {#if token && ['member', 'admin', 'octopus'].includes(role)}
+      <ProfileVisibility {token} /><PasswordSettings {token} on:tokenChanged={refreshAuthToken} />
     {:else}
       <main class="dashboard"><h1>{$t('无权访问')}</h1><p>{$t('请使用有权限的账户登录。')}</p><a href="/sign-in">{$t('登录')}</a></main>
     {/if}
@@ -467,15 +480,20 @@
     <PublicPages {pathname} {token} />
   {:else}
     <main class="dashboard">
-      <div class="breadcrumb">{$t('管理控制台')} <span>/</span> {isOctopus ? $t('备份管理') : $t('成员与项目')}</div>
-      {#if isOctopus}
+      <div class="breadcrumb">{$t('管理控制台')} <span>/</span> {$t(consoleSection === 'backup' ? '备份管理' : consoleSection === 'projects' ? '项目大厅管理' : '成员与项目')}</div>
+      {#if consoleSection === 'backup' && isOctopus}
         <div class="page-heading"><div><h1>{$t('备份管理')}<span class="heading-dot">.</span></h1><p>{$t('管理自动备份策略，或随时创建一份备份。')}</p></div><button class="primary" on:click={createBackup} disabled={creating || loading}><span class="plus" aria-hidden="true">＋</span> {creating ? $t('正在创建…') : $t('立即备份')}</button></div>
-      {:else}
+      {:else if consoleSection === 'directory'}
         <div class="page-heading"><div><h1>{$t('管理控制台')}<span class="heading-dot">.</span></h1><p>{$t('查看成员信息、审批加入申请和项目状态。')}</p></div></div>
       {/if}
+      <nav class="console-tabs" aria-label={$t('管理控制台')}>
+        <button type="button" class:primary={consoleSection === 'directory'} class:secondary={consoleSection !== 'directory'} aria-pressed={consoleSection === 'directory'} on:click={() => selectConsoleSection('directory')}>{$t('成员与项目')}</button>
+        <button type="button" class:primary={consoleSection === 'projects'} class:secondary={consoleSection !== 'projects'} aria-pressed={consoleSection === 'projects'} on:click={() => selectConsoleSection('projects')}>{$t('项目大厅管理')}</button>
+        {#if isOctopus}<button type="button" class:primary={consoleSection === 'backup'} class:secondary={consoleSection !== 'backup'} aria-pressed={consoleSection === 'backup'} on:click={() => selectConsoleSection('backup')}>{$t('备份管理')}</button>{/if}
+      </nav>
       {#if error}<div class="message error" role="alert">{$t(error)}</div>{/if}
       {#if notice}<div class="message success" role="status">{notice}</div>{/if}
-      {#if isOctopus}
+      {#if consoleSection === 'backup' && isOctopus}
       <div class="content-grid">
         <section class="policy-section" aria-labelledby="policy-title">
           <div class="section-head"><div><div class="section-icon" aria-hidden="true">◷</div><h2 id="policy-title">{$t('自动备份')}</h2><p>{$t('设置备份频率与保留数量。')}</p></div><span class:enabled={Number(policy.intervalHours) > 0} class="status"><span></span>{Number(policy.intervalHours) > 0 ? $t('已启用') : $t('未启用')}</span></div>
@@ -499,8 +517,11 @@
           <div class="archive-footer"><span>{$t('备份文件存储于服务器')}</span><span>HPA HUB / ARCHIVE</span></div>
         </section>
       </div>
+      {:else if consoleSection === 'projects'}
+        <Editors {token} manage={true} />
+      {:else}
+        <AdminDirectory {token} />
       {/if}
-      <AdminDirectory {token} />
     </main>
   {/if}
   <footer class="site-footer"><span>HPA HUB</span><span>{$t('欢迎来到 HPA Hub。')}</span></footer>

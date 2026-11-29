@@ -1733,6 +1733,8 @@ body { background-color: var(--bg-canvas); background-image: radial-gradient(100
 
 .dashboard { width: min(1160px, calc(100% - 48px)); padding-top: clamp(28px, 4vw, 48px); }
 .page-heading { margin: 24px 0 28px; }
+.console-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 22px; }
+.console-tabs button { width: auto; min-height: 40px; padding: 0 16px; }
 .page-heading p, .section-head p, .archive-head p { max-width: 68ch; line-height: 1.65; }
 .primary, .secondary { min-height: 44px; }
 .secondary { width: auto; justify-content: center; }
