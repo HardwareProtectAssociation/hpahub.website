@@ -317,6 +317,11 @@
       if (path.startsWith('needs/') && result) {
         data = { ...data, satisfiedProjectNeeds: result.satisfiedProjectNeeds };
       }
+      if (path.endsWith('/roles') && result) {
+        const memberId = decodeURIComponent(path.split('/')[1]);
+        management = { ...management, members: management.members.map((member) => member.id === memberId ? { ...member, ...result } : member) };
+        data = { ...data, members: data.members.map((member) => member.id === memberId ? { ...member, ...result } : member) };
+      }
       await loadManagement();
     } catch (err) { managementError = err.message || '操作失败'; }
     finally { managementBusy = false; }
@@ -879,6 +884,12 @@
         <section class="project-section">
           <h2>{$t('项目管理')}</h2>
           {#if managementError}<p class="message error" role="alert">{$t(managementError)}</p>{/if}
+          {#if management.members?.length}<h3>{$t('成员身份设置')}</h3>
+            <p class="muted">{$t('可同时选择多个身份。')}</p>
+            {#each management.members as member}
+              <div class="management-row member-role-row"><span>{member.name}</span><label><input type="checkbox" checked={member.coreMember} disabled={managementBusy} on:change={(event) => updateManagement('members/' + encodeURIComponent(member.id) + '/roles', { coreMember: event.currentTarget.checked, sponsorMember: member.sponsorMember })} />{$t('核心成员')}</label><label><input type="checkbox" checked={member.sponsorMember} disabled={managementBusy} on:change={(event) => updateManagement('members/' + encodeURIComponent(member.id) + '/roles', { coreMember: member.coreMember, sponsorMember: event.currentTarget.checked })} />{$t('赞助商')}</label></div>
+            {/each}
+          {/if}
           {#if management.projectNeeds?.length}<h3>{$t('项目需要')}</h3>
             {#each management.projectNeeds as need}
               <label class="management-row project-need-row"><span>{$t(({ funding: '资金支持', technical: '技术支持', equipment: '设备支持', venue: '场地支持', manpower: '人手支持', promotion: '宣传支持', emotional: '情绪支持' })[need] || need)}</span><span class="management-need-check"><input type="checkbox" checked={management.satisfiedProjectNeeds?.includes(need)} disabled={managementBusy} on:change={(event) => updateManagement('needs/' + encodeURIComponent(need) + '/satisfied', { satisfied: event.currentTarget.checked })} />{$t('已满足')}</span></label>
@@ -956,7 +967,7 @@
               {#each relationshipMembers as member}
                 <li><article class="relationship-node">
                   {#if member.redacted}<span class="relationship-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if member.avatarUrl}<img class="relationship-avatar" src={member.avatarUrl} alt="" loading="lazy" />{:else}<span class="relationship-avatar" aria-hidden="true"></span>{/if}
-                  <div class="relationship-copy"><strong><RedactedText text={member.name || '—'} hidden={!!member.redacted} />{#if member.duties}<span class="relationship-duty"> · <RedactedText text={member.duties} hidden={!!member.redacted} /></span>{/if}</strong></div>
+                  <div class="relationship-copy"><strong><RedactedText text={member.name || '—'} hidden={!!member.redacted} />{#if member.duties}<span class="relationship-duty"> · <RedactedText text={member.duties} hidden={!!member.redacted} /></span>{/if}</strong>{#if member.coreMember || member.sponsorMember}<div class="relationship-roles">{#if member.coreMember}<span>{$t('核心成员')}</span>{/if}{#if member.sponsorMember}<span>{$t('赞助商')}</span>{/if}</div>{/if}</div>
                 </article></li>
               {/each}
             </ul>
@@ -991,7 +1002,7 @@
               <div class="project-people">
                 <div class="project-person-row"><span class="people-label">{$t('发起人')}</span>{#if project.creatorRedacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span><span class="people-name">{$t('资料隐藏')}</span>{:else if project.creatorAvatarUrl}<img class="people-avatar" src={project.creatorAvatarUrl} alt={project.creatorName || ''} loading="lazy" /><span class="people-name">{project.creatorName || $t('待加入')}</span>{:else if project.creatorName}<span class="people-avatar" aria-hidden="true"></span><span class="people-name">{project.creatorName}</span>{:else}<span class="people-name">{$t('待加入')}</span>{/if}</div>
                 <div class="project-person-row"><span class="people-label">{$t('核心成员')}</span><span class="core-member-avatars">{#if project.coreMembers?.length}{#each project.coreMembers as member}<span class="core-member-item">{#if member.redacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if member.avatarUrl}<img class="people-avatar" src={member.avatarUrl} alt={member.name} title={member.name} loading="lazy" />{:else}<span class="people-avatar" title={member.name} aria-label={member.name}></span>{/if}</span>{/each}{#if project.coreMembersHasMore}<span class="core-member-more" title={$t('还有更多核心成员')} aria-label={$t('还有更多核心成员')}>…</span>{/if}{:else if project.creatorRedacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if project.creatorAvatarUrl}<img class="people-avatar" src={project.creatorAvatarUrl} alt={project.creatorName || ''} title={project.creatorName || ''} loading="lazy" />{:else if project.creatorName}<span class="people-avatar" title={project.creatorName} aria-label={project.creatorName}></span>{:else}<span class="people-name">{$t('待加入')}</span>{/if}</span></div>
-                <div class="project-person-row"><span class="people-label">{$t('赞助商')}</span>{#if project.sponsor}<span class="people-avatar" aria-hidden="true"></span><span class="people-name">{project.sponsor}</span>{:else}<span class="people-name">{$t('待加入')}</span>{/if}</div>
+                <div class="project-person-row"><span class="people-label">{$t('赞助商')}</span>{#if project.sponsorMembers?.length || project.sponsor}<span class="sponsor-member-list">{#each project.sponsorMembers || [] as member}<span class="sponsor-member-item">{#if member.avatarUrl}<img class="people-avatar" src={member.avatarUrl} alt={member.name} loading="lazy" />{:else}<span class="people-avatar" aria-hidden="true"></span>{/if}<span class="people-name">{member.name}</span></span>{/each}{#if project.sponsor}<span class="people-name">{project.sponsor}</span>{/if}</span>{:else}<span class="people-name">{$t('待加入')}</span>{/if}</div>
               </div>
               <p class="project-owner">{$t('参与人数')}：{project.participantCount || 0} · {$t('关注度')}：{project.followCount || 0}</p>
               <p class="project-owner">{$t('创建于：{date} · {time}更新', { date: project.publishedAt ? formatDate(project.publishedAt) : '—', time: relativeUpdateTime(project.updated || project.publishedAt) })}</p>
@@ -1224,8 +1235,10 @@
   .people-avatar { display: inline-block; width: 26px; height: 26px; border-radius: 50%; object-fit: cover; background: var(--surface-tint); border: 1px solid var(--border-subtle); }
   .people-avatar.hidden { background: var(--ink-primary); }
   .people-name { min-width: 0; overflow: hidden; color: var(--ink-muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-  .core-member-avatars { display: flex; align-items: center; }
+  .core-member-avatars { display: flex; flex-wrap: wrap; align-items: center; }
   .core-member-item { display: inline-flex; margin-left: -6px; }
+  .sponsor-member-list { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .sponsor-member-item { display: inline-flex; align-items: center; gap: 5px; }
   .core-member-item:first-child { margin-left: 0; }
   .core-member-item .people-avatar { border: 2px solid var(--surface); }
   .core-member-more { margin-left: 5px; color: var(--ink-muted); font-size: 17px; line-height: 1; }
@@ -1314,6 +1327,10 @@
   .management-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; }
   .project-need-row { justify-content: space-between; }
   .management-need-check { display: inline-flex; align-items: center; gap: 8px; }
+  .member-role-row { justify-content: space-between; }
+  .member-role-row label { display: inline-flex; align-items: center; gap: 6px; }
+  .relationship-roles { display: flex; flex-wrap: wrap; gap: 6px; color: var(--ink-muted); font-size: 11px; }
+  .relationship-roles span { padding: 2px 7px; border: 1px solid var(--border-subtle); border-radius: 999px; }
   .relationship-map { max-width: 760px; padding: 16px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-soft); }
   .relationship-node { position: relative; display: flex; min-width: 0; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--surface); }
   .relationship-root { width: fit-content; max-width: 100%; border-color: var(--border-default); }

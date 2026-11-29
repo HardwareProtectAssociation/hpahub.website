@@ -105,7 +105,7 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 			if profileSectionHidden(user, "projects") || profileSectionHiddenForViewer(e.App, user, "project:"+project.Id, e.Auth) {
 				name = maskedText(name)
 			}
-			memberData := map[string]any{"id": user.Id, "name": name, "manager": canManageProject(e.App, project, user.Id)}
+			memberData := map[string]any{"id": user.Id, "name": name, "manager": canManageProject(e.App, project, user.Id), "coreMember": membership.GetBool("is_core_member"), "sponsorMember": membership.GetBool("is_sponsor")}
 			for _, title := range titlesByMember[user.Id] {
 				if title.SourceProject == project.Id && title.Name == projectSelectionDetails(project, "provider_offer_details")["title"] {
 					memberData["titleAwarded"] = true
@@ -219,6 +219,43 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 			return err
 		}
 		return e.JSON(200, map[string]any{"satisfiedProjectNeeds": satisfiedNeeds})
+	})
+	e.Router.PATCH("/api/hpahub/projects/{id}/members/{user}/roles", func(e *core.RequestEvent) error {
+		noCache(e)
+		if e.Auth == nil {
+			return e.UnauthorizedError("Authentication required.", nil)
+		}
+		viewer, ok, err := personalCenterOwner(e.App, e.Auth)
+		if err != nil || !ok {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
+		var input struct {
+			CoreMember    bool `json:"coreMember"`
+			SponsorMember bool `json:"sponsorMember"`
+		}
+		if err := e.BindBody(&input); err != nil {
+			return e.BadRequestError("Invalid project member roles.", err)
+		}
+		err = e.App.RunInTransaction(func(tx core.App) error {
+			project, err := tx.FindRecordById("projects", e.Request.PathValue("id"))
+			if err != nil || project.GetString("deleted_at") != "" {
+				return e.NotFoundError("Not found.", nil)
+			}
+			if !canManageProject(tx, project, viewer.Id) {
+				return e.ForbiddenError("Insufficient permissions.", nil)
+			}
+			membership, err := tx.FindFirstRecordByFilter("project_members", `project_id = {:project} && user_id = {:user} && status = "active"`, dbx.Params{"project": project.Id, "user": e.Request.PathValue("user")})
+			if err != nil {
+				return e.BadRequestError("An active project participant is required.", nil)
+			}
+			membership.Set("is_core_member", input.CoreMember)
+			membership.Set("is_sponsor", input.SponsorMember)
+			return tx.Save(membership)
+		})
+		if err != nil {
+			return err
+		}
+		return e.JSON(200, map[string]bool{"coreMember": input.CoreMember, "sponsorMember": input.SponsorMember})
 	})
 	e.Router.POST("/api/hpahub/projects/{id}/completions", func(e *core.RequestEvent) error {
 		noCache(e)

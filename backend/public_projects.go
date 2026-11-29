@@ -23,6 +23,7 @@ type publicProject struct {
 	Managers           []publicProjectMember `json:"managers,omitempty"`
 	CoreMembers        []publicProjectMember `json:"coreMembers,omitempty"`
 	CoreMembersHasMore bool                  `json:"coreMembersHasMore,omitempty"`
+	SponsorMembers     []publicProjectMember `json:"sponsorMembers,omitempty"`
 	ParticipantCount   int                   `json:"participantCount,omitempty"`
 	FollowCount        int                   `json:"followCount"`
 	ID                 string                `json:"id"`
@@ -55,11 +56,13 @@ type publicProjectStage struct {
 }
 
 type publicProjectMember struct {
-	Redacted  bool   `json:"redacted,omitempty"`
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Duties    string `json:"duties"`
-	AvatarURL string `json:"avatarUrl,omitempty"`
+	Redacted      bool   `json:"redacted,omitempty"`
+	CoreMember    bool   `json:"coreMember,omitempty"`
+	SponsorMember bool   `json:"sponsorMember,omitempty"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Duties        string `json:"duties"`
+	AvatarURL     string `json:"avatarUrl,omitempty"`
 }
 
 type publicProjectDetail struct {
@@ -377,6 +380,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 			}
 			detail.Members = append(detail.Members, publicProjectMember{
 				ID: member.Id, Name: publicPersonName(member), Duties: membership.GetString("duties"), AvatarURL: avatarURL,
+				CoreMember: membership.GetBool("is_core_member"), SponsorMember: membership.GetBool("is_sponsor"),
 			})
 		}
 		if e.Auth != nil {
@@ -703,13 +707,28 @@ func projectHallCard(e *core.RequestEvent, project *core.Record, users map[strin
 	ownerID := project.GetString("owner_user_id")
 	owner := display(ownerID)
 	card.Managers = []publicProjectMember{owner}
+	card.CoreMembers = []publicProjectMember{}
+	card.SponsorMembers = []publicProjectMember{}
 	members, err := e.App.FindRecordsByFilter("project_members", `project_id = {:project} && status = "active"`, "joined_at", 0, 0, dbx.Params{"project": project.Id})
 	if err != nil {
 		return card, err
 	}
 	memberIDs := map[string]bool{ownerID: true}
 	for _, member := range members {
-		memberIDs[member.GetString("user_id")] = true
+		id := member.GetString("user_id")
+		memberIDs[id] = true
+		person := display(id)
+		if person.Redacted {
+			continue
+		}
+		person.CoreMember = member.GetBool("is_core_member")
+		person.SponsorMember = member.GetBool("is_sponsor")
+		if person.CoreMember {
+			card.CoreMembers = append(card.CoreMembers, person)
+		}
+		if person.SponsorMember {
+			card.SponsorMembers = append(card.SponsorMembers, person)
+		}
 	}
 	card.ParticipantCount = len(memberIDs)
 	if project.GetBool("allow_others_management") {
@@ -723,13 +742,6 @@ func projectHallCard(e *core.RequestEvent, project *core.Record, users map[strin
 				card.Managers = append(card.Managers, display(id))
 			}
 		}
-	}
-	if len(card.Managers) > 1 {
-		card.CoreMembers = card.Managers[1:]
-	}
-	if len(card.CoreMembers) > 4 {
-		card.CoreMembers = card.CoreMembers[:4]
-		card.CoreMembersHasMore = true
 	}
 	return card, nil
 }
