@@ -972,7 +972,7 @@
                 <div class="project-person-row"><span class="people-label">{$t('赞助商')}</span><span class="people-avatar" aria-hidden="true"></span><span class="people-name">{project.sponsor || $t('待加入')}</span></div>
               </div>
               <p class="project-owner">{$t('参与人数')}：{project.participantCount || 0} · {$t('关注度')}：{project.followCount || 0}</p>
-              <p class="project-owner">{$t('创建时间')}：{project.publishedAt ? formatDate(project.publishedAt) : '—'}{#if project.updated || project.publishedAt} · {$t('上次更新：{time}', { time: relativeUpdateTime(project.updated || project.publishedAt) })}{/if}</p>
+              <p class="project-owner">{$t('创建于：{date} · {time}', { date: project.publishedAt ? formatDate(project.publishedAt) : '—', time: relativeUpdateTime(project.updated || project.publishedAt) })}</p>
             </a>
           {/each}
         </div>
