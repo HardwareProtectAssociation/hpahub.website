@@ -64,7 +64,7 @@
       { at: '2026-01-13T10:30:00+08:00', title: '打印第一版外壳', comment: '准备检查卡扣和装配间隙。' },
       { at: '2026-01-20T16:10:00+08:00', title: '完成装配测试', comment: '调整卡扣后，结构方案定稿。' },
     ] },
-    { id: 3, side: 'left', lane: 28, name: '陈屿', initials: '屿', color: 'lilac', title: '固件基础功能', startedAt: '2026-01-12T08:50:00+08:00', endedAt: '2026-01-30T21:05:00+08:00', events: [
+    { id: 3, side: 'left', lane: 28, name: '陈屿', initials: '屿', color: 'lilac', title: '固件基础功能', startedAt: '2026-01-12T08:50:00+08:00', endedAt: '2026-01-30T21:05:00+08:00', collapsed: true, events: [
       { at: '2026-01-12T08:50:00+08:00', title: '搭建固件工程框架', comment: '基础构建流程已跑通。' },
       { at: '2026-01-19T20:15:00+08:00', title: '调通传感器驱动', comment: '采样数据已稳定输出。' },
       { at: '2026-01-27T09:40:00+08:00', title: '开始软硬件联调', comment: '等待主板样件到位。' },
@@ -104,6 +104,9 @@
   }
   function endDemoBranch(branchId) {
     demoTimelineBranches = demoTimelineBranches.map((branch) => branch.id === branchId ? { ...branch, endedAt: '2026-01-31T18:00:00+08:00' } : branch);
+  }
+  function toggleDemoBranch(branchId) {
+    demoTimelineBranches = demoTimelineBranches.map((branch) => branch.id === branchId ? { ...branch, collapsed: !branch.collapsed } : branch);
   }
   $: projectInfo = projectVersionSnapshot || data || {};
   $: relationshipMembers = (data?.members || []).filter((member) => !data?.ownerId || member.id !== data.ownerId);
@@ -926,16 +929,17 @@
                   <div class="timeline-major-point" style={`--point-y:${timelinePosition(tick)}`}><i></i><span>{timelineDate(tick)}</span></div>
                 {/each}
                 {#each demoTimelineBranches as branch (branch.id)}
-                  <div class={`timeline-branch ${branch.side} ${branch.color}`} style={`--start-y:${timelinePosition(branch.startedAt)};--end-y:${timelinePosition(branch.endedAt || '2026-02-01T00:00:00+08:00')};--lane:${branch.lane}%`}>
+                  <div class={`timeline-branch ${branch.side} ${branch.color} ${branch.collapsed ? 'collapsed' : ''}`} style={`--start-y:${timelinePosition(branch.startedAt)};--end-y:${timelinePosition(branch.endedAt || '2026-02-01T00:00:00+08:00')};--lane:${branch.lane}%`}>
                     <div class="timeline-branch-path"></div>
-                    <div class="timeline-branch-connector start"><i class="axis-node"></i><i class="lane-node"></i></div>
-                    {#if branch.endedAt}<div class="timeline-branch-connector end"><i class="axis-node"></i><i class="lane-node"></i></div>{/if}
+                    <div class="timeline-branch-connector start" role="img" aria-label={`${$t('分支开始')} ${timelineDate(branch.startedAt)}`} title={`${$t('分支开始')} ${timelineDate(branch.startedAt)}`}><i class="axis-node"></i><i class="lane-node"></i></div>
+                    {#if branch.endedAt}<div class="timeline-branch-connector end" role="img" aria-label={`${$t('分支结束')} ${timelineDate(branch.endedAt)}`} title={`${$t('分支结束')} ${timelineDate(branch.endedAt)}`}><i class="axis-node"></i><i class="lane-node"></i></div>{/if}
                     <div class="timeline-end-label head"><span class={`timeline-avatar ${branch.color}`} aria-hidden="true">{branch.initials}</span><strong>{$t(branch.title)}</strong><small>{branch.name} · {$t('分支开始')} {timelineDate(branch.startedAt)}</small></div>
                     {#if branch.endedAt}<div class="timeline-end-label tail"><strong>{$t('分支结束')}</strong><small>{timelineDate(branch.endedAt)}</small></div>{/if}
+                    <div class="timeline-branch-controls"><button type="button" aria-label={$t(branch.collapsed ? '展开分支' : '收起分支')} aria-expanded={!branch.collapsed} on:click={() => toggleDemoBranch(branch.id)}>{$t(branch.collapsed ? '展开' : '收起')}</button></div>
                     {#each branch.events as event, eventIndex (eventIndex)}
                       <div class="timeline-event-node" style={`--point-y:${timelinePosition(event.at)}`}>
                         <div class="timeline-event-guide"></div><i class="axis-node"></i><i class="lane-node"></i>
-                        <article class="timeline-event-card"><time>{timelineDate(event.at)}</time><strong>{$t(event.title)}</strong><p>{$t(event.comment)}</p><span class={`timeline-avatar timeline-avatar-small ${branch.color}`} aria-hidden="true">{branch.initials}</span></article>
+                        <article class="timeline-event-card"><time>{timelineDate(event.at)}</time><strong>{$t(event.title)}</strong><p>{$t(event.comment)}</p><span class={`timeline-avatar timeline-avatar-small ${branch.color}`} title={branch.name} aria-label={branch.name}>{branch.initials}</span></article>
                       </div>
                     {/each}
                     {#if !branch.endedAt}<div class="timeline-branch-actions"><button type="button" on:click={() => addDemoTimelineEvent(branch.id)}>＋ {$t('添加事件')}</button><button type="button" class="timeline-end-button" on:click={() => endDemoBranch(branch.id)}>{$t('结束分支')}</button></div>{/if}
@@ -1334,16 +1338,16 @@
   .timeline-avatar.peach { background: #f8e1d3; }
   .timeline-avatar.lilac { background: #e8e0f5; }
   .timeline-avatar.blue { background: #dceafa; }
-  .timeline-branch-title { display: grid; min-width: 0; flex: 1; gap: 3px; }
-  .timeline-branch-title strong { overflow-wrap: anywhere; font-size: 13px; }
-  .timeline-branch-title small { color: var(--ink-muted); font-size: 10px; }
-  .timeline-branch-status { flex: none; padding: 4px 7px; border-radius: 999px; background: var(--surface-tint); color: var(--accent-deep); font-size: 10px; }
-  .timeline-branch-status.timeline-open { background: #fff3dc; color: #8c5b0a; }
-  .timeline-events { display: grid; gap: 8px; margin: 13px 0 0 16px; padding-left: 15px; border-left: 1px solid var(--border-default); }
-  .timeline-event { position: relative; display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 2px 8px; align-items: start; }
-  .timeline-event-dot { position: absolute; top: 4px; left: -19px; width: 7px; height: 7px; border: 1px solid var(--surface-elevated); border-radius: 50%; background: var(--accent-bright); box-shadow: 0 0 0 1px var(--accent); }
-  .timeline-event time { padding-top: 1px; color: var(--ink-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
   .timeline-avatar-small { position: absolute; top: 7px; right: 6px; width: 17px; height: 17px; font-size: 8px; }
+  .timeline-branch-controls { position: absolute; top: calc(var(--start-y) + 10px); z-index: 3; }
+  .timeline-branch.left .timeline-branch-controls { left: calc(var(--lane) + 8px); right: calc(50% + 8px); }
+  .timeline-branch.right .timeline-branch-controls { left: calc(50% + 8px); right: calc(100% - var(--lane) + 8px); }
+  .timeline-branch-controls button { max-width: 100%; padding: 4px 7px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--surface-elevated); color: var(--accent-deep); font-size: 9px; cursor: pointer; }
+  .timeline-branch-controls button:hover { background: var(--surface-tint); }
+  .timeline-branch.collapsed .timeline-end-label { opacity: 0; pointer-events: none; }
+  .timeline-branch.collapsed .timeline-event-card { width: 112px; min-height: 0; padding: 4px 25px 4px 4px; border-color: transparent; background: transparent; box-shadow: none; }
+  .timeline-branch.collapsed .timeline-event-card strong, .timeline-branch.collapsed .timeline-event-card p { display: none; }
+  .timeline-branch.collapsed .timeline-event-card time { margin: 0; font-size: 9px; font-weight: 700; white-space: nowrap; }
   .timeline-branch-actions { position: absolute; top: calc(var(--start-y) + 16px); z-index: 3; display: flex; flex-wrap: wrap; gap: 5px; }
   .timeline-branch.left .timeline-branch-actions { left: calc(50% + 12px); }
   .timeline-branch.right .timeline-branch-actions { right: calc(50% + 12px); }
