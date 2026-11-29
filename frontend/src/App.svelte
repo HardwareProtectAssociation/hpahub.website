@@ -18,8 +18,39 @@
   if (pathname === '/gpu') location.replace('/hardware');
   if (pathname === '/manage/showcase') location.replace('/?console=1&section=official');
 
-  let token = sessionStorage.getItem('authToken') || '';
-  let collection = sessionStorage.getItem('authCollection') || '';
+  const authCookie = 'hpahub_auth_token';
+  const collectionCookie = 'hpahub_auth_collection';
+  function readCookie(name) {
+    const prefix = `${name}=`;
+    const entry = document.cookie.split(';').map((value) => value.trim()).find((value) => value.startsWith(prefix));
+    if (!entry) return '';
+    try { return decodeURIComponent(entry.slice(prefix.length)); } catch { return ''; }
+  }
+  function persistAuthSession() {
+    if (!token || !collection) return;
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      const maxAge = Math.floor(Number(payload.exp) - Date.now() / 1000);
+      if (!Number.isFinite(maxAge) || maxAge <= 0) return;
+      const secure = location.protocol === 'https:' ? '; Secure' : '';
+      const attributes = `Path=/; Max-Age=${maxAge}; SameSite=Lax${secure}`;
+      document.cookie = `${authCookie}=${encodeURIComponent(token)}; ${attributes}`;
+      document.cookie = `${collectionCookie}=${encodeURIComponent(collection)}; ${attributes}`;
+      sessionStorage.setItem('authToken', token);
+      sessionStorage.setItem('authCollection', collection);
+    } catch { /* Keep the in-memory session if browser storage is unavailable. */ }
+  }
+  function clearAuthSession() {
+    const secure = location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `${authCookie}=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
+    document.cookie = `${collectionCookie}=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
+    sessionStorage.removeItem('authToken');
+    sessionStorage.removeItem('authCollection');
+  }
+
+  let token = readCookie(authCookie) || sessionStorage.getItem('authToken') || '';
+  let collection = readCookie(collectionCookie) || sessionStorage.getItem('authCollection') || '';
+  if (token && collection) persistAuthSession();
   let checking = !!token;
   let page = 'home';
   let consoleSection = 'members';
@@ -123,8 +154,7 @@
       });
       collection = result.record.collectionName;
       token = result.token;
-      sessionStorage.setItem('authToken', token);
-      sessionStorage.setItem('authCollection', collection);
+      persistAuthSession();
       scheduleExpiry();
       checking = true;
       role = (await request('/api/hpahub/me')).role;
@@ -149,8 +179,7 @@
       });
       collection = result.record.collectionName;
       token = result.token;
-      sessionStorage.setItem('authToken', token);
-      sessionStorage.setItem('authCollection', collection);
+      persistAuthSession();
       scheduleExpiry();
       checking = true;
       role = (await request('/api/hpahub/me')).role;
@@ -220,8 +249,7 @@
     accountOpen = false; accountName = '';
     if (accountAvatar) URL.revokeObjectURL(accountAvatar);
     accountAvatar = '';
-    sessionStorage.removeItem('authToken');
-    sessionStorage.removeItem('authCollection');
+    clearAuthSession();
     sessionStorage.removeItem('adminToken');
     backups = [];
     password = '';
@@ -232,7 +260,7 @@
 
   function refreshAuthToken(event) {
     token = event.detail;
-    sessionStorage.setItem('authToken', token);
+    persistAuthSession();
     scheduleExpiry();
   }
 
@@ -308,7 +336,7 @@
     try {
       const result = await request(`/api/collections/${collection}/auth-refresh`, { method: 'POST' });
       token = result.token;
-      sessionStorage.setItem('authToken', token);
+      persistAuthSession();
       scheduleExpiry();
       const me = await request('/api/hpahub/me');
       role = me.role;
