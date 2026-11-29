@@ -1195,8 +1195,8 @@
   .owner-avatar { width: 22px; height: 22px; margin-right: 6px; border-radius: 50%; object-fit: cover; vertical-align: middle; background: var(--surface-tint); border: 1px solid var(--border-subtle); }
   .project-card-link { display: block; color: inherit; text-decoration: none; }
   .project-card-link::before { display: none; }
-  .project-card-link h2 { margin: 30px 0 10px; padding-right: 0; overflow: hidden; font-size: 14px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
-  .project-card-tabs { position: absolute; top: -12px; left: 22px; z-index: 2; display: flex; align-items: flex-end; gap: 0; }
+  .project-card-link h2 { margin: 12px 0 10px; padding-right: 0; overflow: hidden; font-size: 14px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+  .project-card-tabs { position: absolute; top: -30px; left: 22px; z-index: 2; display: flex; align-items: flex-end; gap: 0; }
   .project-card-tab { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; height: 30px; padding: 0 10px; border: 1px solid var(--border-default); border-bottom: 0; border-radius: var(--radius-sm) var(--radius-sm) 0 0; font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; }
   .project-card-tab + .project-card-tab { margin-left: -1px; }
   .project-card-tab.project-id-tab, .project-card-tab.project-level-tab, .project-card-tab.project-status { background: var(--surface); color: var(--ink-secondary); }
