@@ -746,7 +746,7 @@
       {:else}
       <a class="project-back-link" href="/showcase">{$t('返回项目列表')}</a>
       <header class="project-detail-head">
-        <div class="project-meta"><span class:done={data.status === 'completed'} class="project-status">{statusLabel(data.status)}</span>{#if data.difficulty}<span class="project-grade-tag">{$t('级别：')}<span class={`rank rank-text project-grade rank-${difficultyRank(data.difficulty)}`}>{data.difficulty}</span></span>{:else}<span class="rank-pending">{$t('级别：{level}', { level: $t('待定') })}</span>{/if}{#if data.currentStage}<span class="project-stage">{$t('当前阶段')}：{data.currentStage}</span>{/if}</div>
+        <div class="project-meta">{#if data.projectNumber}<span class="project-number">{data.projectNumber}</span>{/if}{#if data.difficulty}<span class="project-grade-tag">{$t('级别')}<span class={`rank rank-text project-grade rank-${difficultyRank(data.difficulty)}`}>{data.difficulty}</span></span>{:else}<span class="rank-pending">{$t('级别')} {$t('待定')}</span>{/if}<span class:done={data.status === 'completed'} class="project-status">{statusLabel(data.status)}</span>{#if data.currentStage}<span class="project-stage">{$t('当前阶段')}：{data.currentStage}</span>{/if}</div>
         <div class="project-title-row">
           <h1>{projectInfo.title || data.title}</h1>
           <div class="project-detail-actions">
@@ -760,7 +760,7 @@
             <a class="primary" href={'/showcase/' + encodeURIComponent(data.id) + '/content'} target="_blank" rel="noopener">{$t('进入项目内容')}</a>
           </div>
         </div>
-        <p class="project-title-meta">{#if data.projectNumber}<span class="project-number">{data.projectNumber}</span>{/if}<span>{$t('发起人')}：<RedactedText text={data.creatorName || $t('未填写')} hidden={!!data.creatorRedacted} /></span><span>{$t('发布时间')}：{data.publishedAt ? formatDate(data.publishedAt) : $t('未填写')}</span></p>
+        <p class="project-title-meta"><span>{$t('发起人')}：<RedactedText text={data.creatorName || $t('未填写')} hidden={!!data.creatorRedacted} /></span><span>{$t('发布时间：{date} · {time}更新', { date: data.publishedAt ? formatDate(data.publishedAt) : $t('未填写'), time: relativeUpdateTime(data.updated || data.publishedAt) })}</span></p>
         {#if data.coverUrl}<img class="project-detail-cover" src={data.coverUrl} alt={data.title} />{:else}<div class="project-cover-placeholder project-detail-cover" aria-hidden="true"><span>HPA HUB</span></div>{/if}
         <section class="project-section project-introduction" aria-labelledby="project-introduction-title">
           <h2 id="project-introduction-title">{$t('项目简介')}</h2>
@@ -1174,6 +1174,7 @@
     border-color: var(--border-strong);
   }
   .project-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .project-meta .project-number { margin: 0; }
   .project-status { display: inline-block; padding: 3px 10px; border: 1px solid var(--border-default); border-radius: 999px; background: var(--surface-soft); color: var(--ink-secondary); font-size: 12px; font-weight: 500; }
   .project-status.done { background: var(--surface-tint); border-color: var(--border-strong); color: var(--accent-deep); }
   .project-apply { max-width: 640px; margin: 18px 0; padding: 20px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-sm); }

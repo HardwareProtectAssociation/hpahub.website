@@ -7,6 +7,7 @@ export default {
   '返回项目信息': ['返回專案資訊', 'プロジェクト情報に戻る', 'Back to project information'],
   '项目内容': ['專案內容', 'プロジェクト内容', 'Project content'],
   '创建于：{date} · {time}更新': ['建立於：{date} · {time}更新', '作成日：{date} · {time}に更新', 'Created {date} · Updated {time}'],
+  '发布时间：{date} · {time}更新': ['發布時間：{date} · {time}更新', '公開日：{date} · {time}に更新', 'Published {date} · Updated {time}'],
   '刚刚': ['剛剛', 'たった今', 'Just now'],
   '{count} 分钟前': ['{count} 分鐘前', '{count}分前', '{count} minutes ago'],
   '{count} 小时前': ['{count} 小時前', '{count}時間前', '{count} hours ago'],
