@@ -49,6 +49,24 @@
   let relationBusy = '';
   let relationError = '';
   let projectContentTab = 'content';
+  let timelineSequence = 4;
+  let demoTimelineBranches = [
+    { id: 1, side: 'left', name: '林岚', initials: '岚', color: 'mint', title: '设计主控板', started: '01/03', ended: true, finished: '01/14', events: [
+      { date: '01/03', title: '拆分电路设计任务', comment: '先完成供电与接口方案。' },
+      { date: '01/08', title: '提交原理图初稿', comment: '接口定义已同步给固件组。' },
+      { date: '01/14', title: '完成设计评审', comment: '评审通过，进入打样。' },
+    ] },
+    { id: 2, side: 'right', name: '周禾', initials: '禾', color: 'peach', title: '机身结构打样', started: '01/06', ended: true, finished: '01/23', events: [
+      { date: '01/06', title: '建立三维结构模型', comment: '预留主板安装和走线空间。' },
+      { date: '01/13', title: '打印第一版外壳', comment: '准备检查卡扣和装配间隙。' },
+      { date: '01/20', title: '完成装配测试', comment: '调整卡扣后，结构方案定稿。' },
+    ] },
+    { id: 3, side: 'left', name: '陈屿', initials: '屿', color: 'lilac', title: '固件基础功能', started: '01/12', ended: false, finished: '', events: [
+      { date: '01/12', title: '搭建固件工程框架', comment: '基础构建流程已跑通。' },
+      { date: '01/19', title: '调通传感器驱动', comment: '采样数据已稳定输出。' },
+      { date: '01/27', title: '开始软硬件联调', comment: '等待主板样件到位。' },
+    ] },
+  ];
   let activeTab = 'completed';
   let loading = true;
   let errorParams = {};
@@ -64,6 +82,18 @@
   const id = parts[1];
   const pageAction = parts[2];
   const translate = (key, params = {}) => get(t)(key, params);
+  function startDemoBranch() {
+    timelineSequence += 1;
+    demoTimelineBranches = [...demoTimelineBranches, { id: timelineSequence, side: timelineSequence % 2 ? 'left' : 'right', name: '你', initials: '你', color: 'blue', title: '新建事项', started: '01/31', ended: false, finished: '', events: [{ date: '01/31', title: '开始记录', comment: '从这里记录这项工作的进展。' }] }];
+  }
+  function addDemoTimelineEvent(branchId) {
+    demoTimelineBranches = demoTimelineBranches.map((branch) => branch.id === branchId
+      ? { ...branch, events: [...branch.events, { date: '01/31', title: '进度更新', comment: '补充一条阶段进展。' }] }
+      : branch);
+  }
+  function endDemoBranch(branchId) {
+    demoTimelineBranches = demoTimelineBranches.map((branch) => branch.id === branchId ? { ...branch, ended: true, finished: '01/31' } : branch);
+  }
   $: projectInfo = projectVersionSnapshot || data || {};
   $: relationshipMembers = (data?.members || []).filter((member) => !data?.ownerId || member.id !== data.ownerId);
   $: projectVersionOptions = projectVersions.map((version) => ({
@@ -872,6 +902,42 @@
             <div><dt>{$t('预计周期')}</dt><dd>{#if data.longTerm}{$t('长期项目')}{:else if data.estimatedDurationDays}{data.estimatedDurationDays} {$t('天')}{:else}{$t('未填写')}{/if}</dd></div>
             <div><dt>{$t('时间安排')}</dt><dd>{data.scheduleNote || $t('未填写')}</dd></div>
           </dl>
+          <section class="timeline-preview" aria-labelledby="timeline-preview-title">
+            <div class="timeline-heading">
+              <div><p class="timeline-eyebrow">{$t('交互原型 · 示例数据')}</p><h3 id="timeline-preview-title">{$t('项目时间轴')}</h3><p>{$t('一个月 · 三位成员 · 每条分支可串联进展')}</p></div>
+              <button type="button" class="timeline-start-button" on:click={startDemoBranch}><span aria-hidden="true">＋</span>{$t('开始新分支')}</button>
+            </div>
+            <div class="timeline-month"><span>{$t('项目开始')}</span><strong>01/01</strong><span class="timeline-month-rule"></span><span>01/31</span><span>{$t('一个月后')}</span></div>
+            <div class="timeline-flow">
+              <div class="timeline-origin"><span class="timeline-origin-dot"></span><div><strong>{$t('项目启动')}</strong><small>01/01 · {$t('建立主时间线')}</small></div></div>
+              {#each demoTimelineBranches as branch (branch.id)}
+                <article class="timeline-row" class:timeline-right={branch.side === 'right'}>
+                  <div class="timeline-axis-point"><span>{branch.started}</span><i></i></div>
+                  <div class="timeline-branch-card">
+                    <header class="timeline-branch-head">
+                      <span class={`timeline-avatar ${branch.color}`} aria-label={branch.name}>{branch.initials}</span>
+                      <div class="timeline-branch-title"><strong>{$t(branch.title)}</strong><small>{branch.name} · {$t('分支开始')} {branch.started}</small></div>
+                      <span class:timeline-open={!branch.ended} class="timeline-branch-status">{branch.ended ? $t('已结束') : $t('进行中')}</span>
+                    </header>
+                    <div class="timeline-events">
+                      {#each branch.events as event, eventIndex (eventIndex)}
+                        <div class="timeline-event">
+                          <span class="timeline-event-dot" aria-hidden="true"></span>
+                          <time>{event.date}</time><div class="timeline-event-body"><strong>{$t(event.title)}</strong><p>{event.comment}</p><span class={`timeline-avatar timeline-avatar-small ${branch.color}`} aria-hidden="true">{branch.initials}</span></div>
+                        </div>
+                      {/each}
+                    </div>
+                    <footer class="timeline-branch-foot">
+                      {#if branch.ended}<span class="timeline-end-mark"><i></i>{$t('分支结束')} {branch.finished}</span>{:else}<span class="timeline-end-mark timeline-end-pending"><i></i>{$t('尚未结束')}</span>{/if}
+                      <div class="timeline-branch-actions">{#if !branch.ended}<button type="button" on:click={() => addDemoTimelineEvent(branch.id)}>＋ {$t('添加事件')}</button><button type="button" class="timeline-end-button" on:click={() => endDemoBranch(branch.id)}>{$t('结束分支')}</button>{/if}</div>
+                    </footer>
+                  </div>
+                </article>
+              {/each}
+              <div class="timeline-origin timeline-origin-end"><span class="timeline-origin-dot"></span><div><strong>{$t('本月回顾')}</strong><small>01/31 · {$t('一个月完成')}</small></div></div>
+            </div>
+            <p class="timeline-demo-note">{$t('这是可操作的界面预览，操作仅保存在当前页面。')}</p>
+          </section>
         </section>
       {/if}
       {#if projectContentTab === 'people' && management}
@@ -1208,6 +1274,61 @@
   .project-plan-list div { display: grid; grid-template-columns: minmax(130px, 200px) 1fr; gap: 12px; padding: 12px 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--surface); }
   .project-plan-list dt { color: var(--ink-muted); }
   .project-plan-list dd { margin: 0; color: var(--ink-primary); white-space: pre-wrap; }
+  .timeline-preview { margin-top: 28px; padding: 24px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: linear-gradient(145deg, var(--surface-elevated), var(--surface-soft)); box-shadow: var(--shadow-xs); }
+  .timeline-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .timeline-heading h3 { margin: 3px 0 4px; font-size: 20px; }
+  .timeline-heading p { margin: 0; color: var(--ink-muted); font-size: 13px; }
+  .timeline-heading .timeline-eyebrow { color: var(--accent-deep); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .timeline-start-button { display: inline-flex; min-height: 40px; align-items: center; gap: 7px; padding: 8px 13px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent); color: #fff; font-weight: 650; cursor: pointer; }
+  .timeline-start-button:hover { background: var(--accent-deep); }
+  .timeline-month { display: flex; align-items: center; gap: 10px; margin: 27px 0 12px; color: var(--ink-muted); font-size: 11px; }
+  .timeline-month strong { color: var(--ink-primary); font-variant-numeric: tabular-nums; }
+  .timeline-month-rule { height: 1px; flex: 1; background: linear-gradient(90deg, var(--accent), var(--border-subtle)); }
+  .timeline-flow { position: relative; }
+  .timeline-flow::before { position: absolute; top: 14px; bottom: 14px; left: 50%; width: 2px; background: linear-gradient(var(--accent), var(--border-strong)); content: ''; transform: translateX(-1px); }
+  .timeline-origin { position: relative; z-index: 1; display: flex; width: max-content; align-items: center; gap: 10px; margin: 18px auto 12px; padding: 7px 12px; border: 1px solid var(--border-default); border-radius: 999px; background: var(--surface-elevated); }
+  .timeline-origin-dot { width: 10px; height: 10px; flex: none; border: 2px solid var(--surface-elevated); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  .timeline-origin div { display: grid; gap: 2px; }
+  .timeline-origin strong { font-size: 12px; }
+  .timeline-origin small { color: var(--ink-muted); font-size: 10px; }
+  .timeline-origin-end { margin-top: 12px; margin-bottom: 4px; }
+  .timeline-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr); align-items: center; padding: 10px 0; }
+  .timeline-axis-point { position: relative; z-index: 1; grid-column: 2; grid-row: 1; display: grid; justify-items: center; gap: 5px; color: var(--accent-deep); font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .timeline-axis-point i { width: 11px; height: 11px; border: 2px solid var(--surface-elevated); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .timeline-branch-card { position: relative; grid-column: 1; grid-row: 1; min-width: 0; padding: 14px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--surface-elevated); box-shadow: var(--shadow-xs); }
+  .timeline-branch-card::after { position: absolute; top: 50%; right: -15px; width: 14px; height: 1px; background: var(--border-strong); content: ''; }
+  .timeline-branch-card::before { position: absolute; right: -15px; bottom: 24px; width: 14px; height: 1px; background: var(--border-strong); content: ''; }
+  .timeline-right .timeline-branch-card { grid-column: 3; }
+  .timeline-right .timeline-branch-card::after, .timeline-right .timeline-branch-card::before { right: auto; left: -15px; }
+  .timeline-branch-head { display: flex; align-items: center; gap: 9px; }
+  .timeline-avatar { display: inline-flex; width: 34px; height: 34px; flex: none; align-items: center; justify-content: center; border: 1px solid var(--border-subtle); border-radius: 50%; color: #20352a; font-size: 13px; font-weight: 700; }
+  .timeline-avatar.mint { background: #d9f1e2; }
+  .timeline-avatar.peach { background: #f8e1d3; }
+  .timeline-avatar.lilac { background: #e8e0f5; }
+  .timeline-avatar.blue { background: #dceafa; }
+  .timeline-branch-title { display: grid; min-width: 0; flex: 1; gap: 3px; }
+  .timeline-branch-title strong { overflow-wrap: anywhere; font-size: 13px; }
+  .timeline-branch-title small { color: var(--ink-muted); font-size: 10px; }
+  .timeline-branch-status { flex: none; padding: 4px 7px; border-radius: 999px; background: var(--surface-tint); color: var(--accent-deep); font-size: 10px; }
+  .timeline-branch-status.timeline-open { background: #fff3dc; color: #8c5b0a; }
+  .timeline-events { display: grid; gap: 8px; margin: 13px 0 0 16px; padding-left: 15px; border-left: 1px solid var(--border-default); }
+  .timeline-event { position: relative; display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 2px 8px; align-items: start; }
+  .timeline-event-dot { position: absolute; top: 4px; left: -19px; width: 7px; height: 7px; border: 1px solid var(--surface-elevated); border-radius: 50%; background: var(--accent-bright); box-shadow: 0 0 0 1px var(--accent); }
+  .timeline-event time { padding-top: 1px; color: var(--ink-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+  .timeline-event-body { position: relative; min-width: 0; padding: 8px 28px 8px 9px; border-radius: var(--radius-sm); background: var(--surface-soft); }
+  .timeline-event-body strong { font-size: 11px; }
+  .timeline-event-body p { margin: 3px 0 0; color: var(--ink-muted); font-size: 10px; line-height: 1.45; }
+  .timeline-avatar-small { position: absolute; top: 8px; right: 7px; width: 19px; height: 19px; font-size: 9px; }
+  .timeline-branch-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0 0 16px; padding-top: 10px; border-top: 1px dashed var(--border-subtle); }
+  .timeline-end-mark { display: inline-flex; align-items: center; gap: 6px; color: var(--accent-deep); font-size: 10px; font-weight: 650; white-space: nowrap; }
+  .timeline-end-mark i { width: 8px; height: 8px; border: 2px solid var(--accent); border-radius: 50%; }
+  .timeline-end-pending { color: #8c5b0a; }
+  .timeline-end-pending i { border-color: #d19631; }
+  .timeline-branch-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+  .timeline-branch-actions button { padding: 5px 7px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--surface-elevated); color: var(--accent-deep); font-size: 10px; cursor: pointer; }
+  .timeline-branch-actions button:hover { background: var(--surface-tint); }
+  .timeline-branch-actions .timeline-end-button { border-color: transparent; background: var(--surface-tint); }
+  .timeline-demo-note { margin: 15px 0 0; color: var(--ink-muted); font-size: 10px; text-align: right; }
   .project-detail-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
   .project-detail-actions .follow-row { margin: 0; }
   .project-detail-actions button { white-space: nowrap; }
@@ -1483,6 +1604,20 @@
     .project-info-table .info-tags { display: grid; gap: 5px; }
     .public-hero { padding: 30px 22px; margin-bottom: 28px; }
     .hero-orb { width: 180px; height: 180px; right: -40px; top: -40px; }
+    .timeline-preview { padding: 16px 12px; }
+    .timeline-heading { align-items: flex-start; flex-direction: column; }
+    .timeline-heading h3 { font-size: 18px; }
+    .timeline-flow::before { left: 25px; }
+    .timeline-origin { margin-left: 0; }
+    .timeline-row { grid-template-columns: 50px minmax(0, 1fr); align-items: start; padding: 7px 0; }
+    .timeline-axis-point, .timeline-right .timeline-axis-point { grid-column: 1; justify-items: start; padding-left: 13px; }
+    .timeline-axis-point i { position: absolute; top: 17px; left: 20px; }
+    .timeline-axis-point span { margin-top: 2px; }
+    .timeline-branch-card, .timeline-right .timeline-branch-card { grid-column: 2; }
+    .timeline-branch-card::after, .timeline-branch-card::before, .timeline-right .timeline-branch-card::after, .timeline-right .timeline-branch-card::before { right: auto; left: -14px; width: 13px; }
+    .timeline-branch-foot { align-items: flex-start; flex-direction: column; }
+    .timeline-branch-actions { justify-content: flex-start; }
+    .timeline-demo-note { text-align: left; }
   }
   @media (prefers-reduced-motion: reduce) {
     .hero-orb, .hero-badge i { animation: none !important; }
