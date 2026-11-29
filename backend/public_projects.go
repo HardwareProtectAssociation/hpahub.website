@@ -60,6 +60,7 @@ type publicProjectMember struct {
 	CoreMember    bool   `json:"coreMember,omitempty"`
 	SponsorMember bool   `json:"sponsorMember,omitempty"`
 	ID            string `json:"id"`
+	IdentityCode  string `json:"identityCode,omitempty"`
 	Name          string `json:"name"`
 	Duties        string `json:"duties"`
 	AvatarURL     string `json:"avatarUrl,omitempty"`
@@ -149,7 +150,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 	bindProjectManagementRoutes(e)
 	e.Router.GET("/api/hpahub/projects/{id}/cover", func(e *core.RequestEvent) error {
 		noCache(e)
-		project, err := e.App.FindRecordById("projects", e.Request.PathValue("id"))
+		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
 		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
 			return e.NotFoundError("Not found.", nil)
 		}
@@ -194,7 +195,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 	})
 	e.Router.GET("/api/hpahub/projects/{id}/versions", func(e *core.RequestEvent) error {
 		noCache(e)
-		project, err := e.App.FindRecordById("projects", e.Request.PathValue("id"))
+		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
 		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
 			return e.NotFoundError("Not found.", nil)
 		}
@@ -227,7 +228,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 	})
 	e.Router.GET("/api/hpahub/projects/{id}/versions/{version}", func(e *core.RequestEvent) error {
 		noCache(e)
-		project, err := e.App.FindRecordById("projects", e.Request.PathValue("id"))
+		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
 		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
 			return e.NotFoundError("Not found.", nil)
 		}
@@ -274,7 +275,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 	})
 	e.Router.GET("/api/hpahub/projects/{id}", func(e *core.RequestEvent) error {
 		noCache(e)
-		project, err := e.App.FindRecordById("projects", e.Request.PathValue("id"))
+		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
 		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
 			return e.NotFoundError("Not found.", nil)
 		}
@@ -379,7 +380,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 				avatarURL = contentURL("members", member.Id, "avatar")
 			}
 			detail.Members = append(detail.Members, publicProjectMember{
-				ID: member.Id, Name: publicPersonName(member), Duties: membership.GetString("duties"), AvatarURL: avatarURL,
+				ID: member.Id, IdentityCode: member.GetString("identity_code"), Name: publicPersonName(member), Duties: membership.GetString("duties"), AvatarURL: avatarURL,
 				CoreMember: membership.GetBool("is_core_member"), SponsorMember: membership.GetBool("is_sponsor"),
 			})
 		}
@@ -448,7 +449,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 		if !member {
 			return e.ForbiddenError("No member profile is linked to this account.", nil)
 		}
-		project, err := e.App.FindRecordById("projects", e.Request.PathValue("id"))
+		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
 		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
 			return e.NotFoundError("Not found.", nil)
 		}
@@ -554,7 +555,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 		if !member {
 			return e.ForbiddenError("No member profile is linked to this account.", nil)
 		}
-		project, err := e.App.FindRecordById("projects", e.Request.PathValue("id"))
+		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
 		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
 			return e.NotFoundError("Not found.", nil)
 		}
@@ -629,7 +630,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 			}
 			items = append(items, managedProject{
 				ID:                 project.Id,
-				ProjectNumber:      project.GetString("project_number"),
+				ProjectNumber:      project.GetString("identity_code"),
 				Title:              project.GetString("title"),
 				Summary:            project.GetString("summary"),
 				Status:             project.GetString("execution_status"),
@@ -697,6 +698,9 @@ func projectHallCard(e *core.RequestEvent, project *core.Record, users map[strin
 			name = maskedText(name)
 		}
 		member := publicProjectMember{Name: name, Redacted: hidden}
+		if !hidden {
+			member.IdentityCode = user.GetString("identity_code")
+		}
 		if !hidden && user.GetBool("profilePublic") && !profileSectionHidden(user, "avatar") && user.GetString("avatar") != "" {
 			member.AvatarURL = contentURL("members", user.Id, "avatar")
 		}
@@ -770,7 +774,7 @@ func projectSummary(e *core.RequestEvent, project *core.Record, owners map[strin
 	return publicProject{
 		OwnerRedacted:  ownerRedacted,
 		ID:             project.Id,
-		ProjectNumber:  project.GetString("project_number"),
+		ProjectNumber:  project.GetString("identity_code"),
 		Title:          project.GetString("title"),
 		Sponsor:        project.GetString("sponsor"),
 		Summary:        project.GetString("summary"),

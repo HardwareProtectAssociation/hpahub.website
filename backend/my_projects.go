@@ -401,15 +401,8 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if input.ProposedDifficulty != "" {
 			project.Set("owner_proposed_difficulty", input.ProposedDifficulty)
 		}
-		projectNumber := ""
 		err = e.App.RunInTransaction(func(tx core.App) error {
-			var err error
-			projectNumber, err = uniqueProjectNumber(tx)
-			if err != nil {
-				return err
-			}
-			project.Set("project_number", projectNumber)
-			if err := tx.Save(project); err != nil {
+			if err := saveNewIdentifiedRecord(tx, project); err != nil {
 				return err
 			}
 			versions, err := tx.FindCollectionByNameOrId("project_versions")
@@ -454,7 +447,7 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if err != nil {
 			return e.InternalServerError("Unable to create project.", err)
 		}
-		return e.JSON(200, map[string]any{"ok": true, "id": project.Id, "projectNumber": projectNumber})
+		return e.JSON(200, map[string]any{"ok": true, "id": project.Id, "projectNumber": project.GetString("identity_code")})
 	})
 	e.Router.POST("/api/hpahub/me/projects/{id}/cover", func(e *core.RequestEvent) error {
 		noCache(e)
@@ -468,7 +461,7 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if !ok {
 			return e.ForbiddenError("No member profile is linked to this account.", nil)
 		}
-		project, err := e.App.FindRecordById("projects", e.Request.PathValue("id"))
+		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
 		if err != nil || (project.GetString("owner_user_id") != member.Id && project.GetString("creator_user_id") != member.Id) {
 			return e.NotFoundError("Not found.", nil)
 		}
@@ -501,7 +494,7 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if !ok {
 			return nil, nil, e.ForbiddenError("No member profile is linked to this account.", nil)
 		}
-		project, err := e.App.FindRecordById("projects", e.Request.PathValue("id"))
+		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
 		if err != nil || project.GetString("deleted_at") != "" || (project.GetString("owner_user_id") != member.Id && project.GetString("creator_user_id") != member.Id) {
 			return nil, nil, e.NotFoundError("Not found.", nil)
 		}
@@ -532,7 +525,7 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		}
 		return e.JSON(200, map[string]any{
 			"id":                    project.Id,
-			"projectNumber":         project.GetString("project_number"),
+			"projectNumber":         project.GetString("identity_code"),
 			"title":                 project.GetString("title"),
 			"sponsor":               project.GetString("sponsor"),
 			"dangerLevel":           project.GetString("danger_level"),
@@ -831,7 +824,7 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 			return myProject{
 				OwnerRedacted:  ownerRedacted,
 				ID:             project.Id,
-				ProjectNumber:  project.GetString("project_number"),
+				ProjectNumber:  project.GetString("identity_code"),
 				Title:          project.GetString("title"),
 				Summary:        project.GetString("summary"),
 				Status:         project.GetString("execution_status"),
@@ -903,7 +896,7 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if !ok {
 			return e.ForbiddenError("No member profile is linked to this account.", nil)
 		}
-		project, err := e.App.FindRecordById("projects", e.Request.PathValue("id"))
+		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
 		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
 			return e.NotFoundError("Not found.", nil)
 		}

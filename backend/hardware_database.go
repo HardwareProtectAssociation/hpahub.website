@@ -203,7 +203,7 @@ func bindHardwareDatabaseRoutes(e *core.ServeEvent) {
 			params["kind"] = kind
 		}
 		if query := strings.TrimSpace(e.Request.URL.Query().Get("q")); query != "" {
-			filter += " && (name ~ {:query} || brand ~ {:query} || subtitle ~ {:query} || custom_kind ~ {:query})"
+			filter += " && (name ~ {:query} || brand ~ {:query} || subtitle ~ {:query} || custom_kind ~ {:query} || identity_code = {:query})"
 			params["query"] = query
 		}
 		page, parseErr := strconv.Atoi(e.Request.URL.Query().Get("page"))
@@ -227,7 +227,7 @@ func bindHardwareDatabaseRoutes(e *core.ServeEvent) {
 	})
 	e.Router.GET("/api/hardware/items/{id}", func(e *core.RequestEvent) error {
 		noCache(e)
-		r, err := e.App.FindRecordById("hardware", e.Request.PathValue("id"))
+		r, err := findRecordByIdentityCode(e.App, "hardware", e.Request.PathValue("id"))
 		if err != nil || (!r.GetBool("is_public") && !hardwareCanManage(e, r)) {
 			return e.NotFoundError("Not found.", nil)
 		}
@@ -247,7 +247,7 @@ func bindHardwareDatabaseRoutes(e *core.ServeEvent) {
 	})
 	e.Router.PATCH("/api/hardware/items/{id}", func(e *core.RequestEvent) error {
 		noCache(e)
-		r, err := e.App.FindRecordById("hardware", e.Request.PathValue("id"))
+		r, err := findRecordByIdentityCode(e.App, "hardware", e.Request.PathValue("id"))
 		if err != nil || !hardwareCanManage(e, r) {
 			return e.NotFoundError("Not found.", nil)
 		}
@@ -267,7 +267,7 @@ func bindHardwareDatabaseRoutes(e *core.ServeEvent) {
 	e.Router.GET("/api/hardware/items/{id}/articles", func(e *core.RequestEvent) error {
 		noCache(e)
 		id := e.Request.PathValue("id")
-		hw, err := e.App.FindRecordById("hardware", id)
+		hw, err := findRecordByIdentityCode(e.App, "hardware", id)
 		if err != nil || (!hw.GetBool("is_public") && !hardwareCanManage(e, hw)) {
 			return e.NotFoundError("Not found.", nil)
 		}
@@ -283,7 +283,7 @@ func bindHardwareDatabaseRoutes(e *core.ServeEvent) {
 	})
 	e.Router.GET("/api/hardware/articles/{id}", func(e *core.RequestEvent) error {
 		noCache(e)
-		r, err := e.App.FindRecordById("hardware_articles", e.Request.PathValue("id"))
+		r, err := findRecordByIdentityCode(e.App, "hardware_articles", e.Request.PathValue("id"))
 		if err != nil || !articleVisibleToViewer(e, r) {
 			return e.NotFoundError("Not found.", nil)
 		}
@@ -295,7 +295,7 @@ func bindHardwareDatabaseRoutes(e *core.ServeEvent) {
 	})
 	e.Router.GET("/api/hardware/articles/{id}/images/{file}", func(e *core.RequestEvent) error {
 		noCache(e)
-		r, err := e.App.FindRecordById("hardware_articles", e.Request.PathValue("id"))
+		r, err := findRecordByIdentityCode(e.App, "hardware_articles", e.Request.PathValue("id"))
 		if err != nil || !articleVisibleToViewer(e, r) {
 			return e.NotFoundError("Not found.", nil)
 		}
@@ -307,7 +307,7 @@ func bindHardwareDatabaseRoutes(e *core.ServeEvent) {
 	})
 }
 func hardwareRecordData(r *core.Record) map[string]any {
-	return map[string]any{"id": r.Id, "kind": r.GetString("kind"), "customKind": r.GetString("custom_kind"), "name": r.GetString("name"), "brand": r.GetString("brand"), "subtitle": r.GetString("subtitle"), "remark": r.GetString("remark"), "cover": r.GetString("cover"), "isPublic": r.GetBool("is_public"), "updated": r.GetString("updated"), "submittedBy": r.GetString("submitted_by")}
+	return map[string]any{"id": r.Id, "identityCode": r.GetString("identity_code"), "kind": r.GetString("kind"), "customKind": r.GetString("custom_kind"), "name": r.GetString("name"), "brand": r.GetString("brand"), "subtitle": r.GetString("subtitle"), "remark": r.GetString("remark"), "cover": r.GetString("cover"), "isPublic": r.GetBool("is_public"), "updated": r.GetString("updated"), "submittedBy": r.GetString("submitted_by")}
 }
 func hardwareArticleData(r *core.Record) map[string]any {
 	var body any
@@ -356,7 +356,13 @@ func saveHardwareRecord(e *core.RequestEvent, r *core.Record, owner *core.Record
 	if r.IsNew() {
 		r.Set("is_public", true)
 	}
-	if err := e.App.Save(r); err != nil {
+	var err error
+	if r.IsNew() {
+		err = e.App.RunInTransaction(func(tx core.App) error { return saveNewIdentifiedRecord(tx, r) })
+	} else {
+		err = e.App.Save(r)
+	}
+	if err != nil {
 		return e.BadRequestError("Unable to save hardware.", err)
 	}
 	return e.JSON(200, hardwareRecordData(r))

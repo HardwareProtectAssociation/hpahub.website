@@ -6,7 +6,7 @@
 
 | 领域 | 主记录 | 关联记录 | 保存方式 |
 | --- | --- | --- | --- |
-| 账号与个人资料 | `users` | `user_identities`、`user_skills`、`user_titles`、`user_collaboration_preferences` | 身份、技能和头衔通过关系关联；新注册账号从 `HAM-000021` 起获得唯一身份编码作为默认昵称，现存账号不回填 |
+| 账号与个人资料 | `users` | `user_identities`、`user_skills`、`user_titles`、`user_collaboration_preferences` | 身份、技能和头衔通过关系关联；成员共享全局 HAM 编号，注册时将其用作默认昵称 |
 | 个人卡片 | `member_cards` | `users` | 卡片归属用户；布局 JSON 保存位置、大小、旋转、字体和背景；历史个人简介迁移为个人简介卡片 |
 | 项目信息 | `projects` | `project_versions`、`project_stages` | 当前信息用于查询；版本快照用于追溯修改者和修改内容 |
 | 项目参与和权限 | `project_members` | `project_join_requests`、`project_permission_grants`、`project_member_departure_requests` | 成员关系记录核心成员/赞助商展示身份；申请、权限、退出/请离流程分开保存 |
@@ -18,6 +18,8 @@
 | 消息与成长 | `messages`、`career_xp_ledger` | 项目、用户、职业、任务 | 消息与经验账本保留独立的事件记录 |
 
 `projects.sponsor` 是展示用的赞助者姓名/组织文本；实际赞助承诺、履约和奖励数据仍属于 `project_sponsorships` 等关系表。两者用途不同，不用名称文字替代用户关系。
+
+项目、硬件物品、成员、项目文档、硬件评测文章和内容卡片共用 `entity_identifiers` 登记表分配 HAM 编号；每条记录同时保存只读 `identity_code` 并在所属集合建立唯一索引。编号不可经业务接口修改，删除记录后编号也不会重新分配。
 
 `warehouse_*`、`showcase_projects` 等已有集合的保留和下线应按具体功能单独处理；本次优化不删除这些集合或其中的记录。
 

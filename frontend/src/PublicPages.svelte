@@ -522,6 +522,7 @@
         <div class="member-profile-copy">
           {#if (data.earnedTitles || data.officialTitles || []).length}<div class="member-name-titles" aria-label={$t('头衔')}>{#each data.earnedTitles || data.officialTitles || [] as title}<span class={`member-name-title rank rank-text rank-${title.isOfficial ? 5 : 4}`}>{title.name}</span>{/each}</div>{/if}
           <h1>{data.name}</h1>
+          {#if data.identityCode}<small class="identity-code">{data.identityCode}</small>{/if}
             <div class="profile-badges" aria-label={$t('个人资料')}>
               {#if data.currentStatus}<span class={`profile-badge status-badge status-${data.statusRedacted ? 'redacted' : data.currentStatus}`}>{$t('当前状态')} · <RedactedText text={$t(currentStatusLabels[data.currentStatus] || data.currentStatus)} hidden={!!data.statusRedacted} /></span>{/if}
               {#if data.gender}<span class={`profile-badge gender-badge gender-${data.gender}`}>{$t('性别')} · {$t(genderLabels[data.gender] || data.gender)}</span>{/if}
@@ -554,7 +555,7 @@
           {#if !token}<p class="relation-hint">{$t('登录后可设置互动关系。')}</p>{/if}
         </div>
       {/if}
-      {#if data.cards?.length}<div class="public-grid">{#each data.cards as card}<article class="public-card"><h2><RedactedText text={card.title} hidden={!!card.redacted} /></h2>{#if card.redacted}<p><RedactedText text={card.text} hidden={true} /></p>{:else if card.layout?.version === 1}<CardCanvas layout={card.layout} images={card.imageUrls || []} />{:else}<MarkdownContent text={card.text} />{/if}{#if card.redacted || card.layout?.version !== 1}<div class="image-grid">{#if card.redacted}{#each Array(card.imageCount || 0) as _}<span class="redacted-image" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{/each}{/if}{#each card.imageUrls || [] as url}<a href={url} target="_blank" rel="noreferrer"><img src={url} alt={card.title} loading="lazy" /></a>{/each}</div>{/if}</article>{/each}</div>{:else}<p>{$t('暂无公开卡片。')}</p>{/if}
+      {#if data.cards?.length}<div class="public-grid">{#each data.cards as card}<article class="public-card">{#if !card.redacted && card.identityCode}<small class="identity-code">{card.identityCode}</small>{/if}<h2><RedactedText text={card.title} hidden={!!card.redacted} /></h2>{#if card.redacted}<p><RedactedText text={card.text} hidden={true} /></p>{:else if card.layout?.version === 1}<CardCanvas layout={card.layout} images={card.imageUrls || []} />{:else}<MarkdownContent text={card.text} />{/if}{#if card.redacted || card.layout?.version !== 1}<div class="image-grid">{#if card.redacted}{#each Array(card.imageCount || 0) as _}<span class="redacted-image" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{/each}{/if}{#each card.imageUrls || [] as url}<a href={url} target="_blank" rel="noreferrer"><img src={url} alt={card.title} loading="lazy" /></a>{/each}</div>{/if}</article>{/each}</div>{:else}<p>{$t('暂无公开卡片。')}</p>{/if}
       <nav class="profile-tabs" aria-label={$t('公开资料')}>
         <button type="button" class:active={activeTab === 'completed'} on:click={() => activeTab = 'completed'}>{$t('完成项目')}<span>{data.projectsCompleted?.length || 0}</span></button>
         <button type="button" class:active={activeTab === 'ongoing'} on:click={() => activeTab = 'ongoing'}>{$t('进行中项目')}<span>{data.projectsOngoing?.length || 0}</span></button>
@@ -1353,6 +1354,7 @@
   .member-name-titles { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 2px; }
   .member-name-title { font-size: 12px; font-weight: 700; line-height: 1.25; }
   .member-profile-copy h1 { margin: 0 0 8px; }
+  .identity-code { display: inline-block; margin: 0 0 8px; color: var(--ink-subtle); font: 600 12px/1.4 var(--font-mono); letter-spacing: .04em; }
   .member-profile-copy > p { margin: 0; }
   .member-profile-copy .profile-badges { margin-top: 12px; }
   .relation-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 0 0 22px; padding: 14px 16px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-xs); }

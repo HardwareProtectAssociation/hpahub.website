@@ -72,6 +72,7 @@ func main() {
 		if err := initInvitations(app); err != nil {
 			return err
 		}
+		bindIdentityCodeImmutability(app)
 		bindInvitationRoutes(e)
 		bindMembershipApplicationRoutes(e)
 		bindPublicRoutes(e)

@@ -488,6 +488,7 @@
       {/if}
       <div class="profile-copy">
         <h1 id="center-name">{data.profile.name || $t('未设置昵称')}</h1>
+        {#if data.profile.identityCode}<small class="identity-code">{data.profile.identityCode}</small>{/if}
         {#if data.profile.officialTitles?.length}<div class="profile-meta">{#each data.profile.officialTitles as title}<span class="profile-badge title-badge">{$t(title.isOfficial ? '官方头衔' : '项目头衔')} · {title.name}{#if !title.isOfficial && title.issuedByName} · {$t('授予者')}：{title.issuedByName}{/if}</span>{/each}</div>{/if}
         {#if data.profile.currentStatus || data.profile.gender || data.profile.age || data.profile.birthday || data.profile.profileTitle || data.profile.activityAreas?.length}
           <div class="profile-meta" aria-label={$t('个人资料')}>
@@ -873,6 +874,7 @@
   .center-profile { align-items: flex-start; border-bottom: 1px solid var(--border-subtle); padding-bottom: 28px; }
   .center-profile h1 { margin: 0 0 6px; font-size: clamp(28px, 3vw, 40px); line-height: 1.2; letter-spacing: -0.035em; font-weight: 700; }
   .profile-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 0 10px; font-size: 12px; }
+  .identity-code { display: inline-block; margin: 0 0 10px; color: var(--ink-subtle); font: 600 12px/1.4 var(--font-mono); letter-spacing: .04em; }
   .center-contacts { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 10px; color: var(--ink-muted); font-size: 13px; }
   .center-contacts strong { color: var(--accent-deep); }
   .project-categories { display: grid; gap: 10px; }

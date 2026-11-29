@@ -372,7 +372,7 @@ func departureViewer(e *core.RequestEvent) (*core.Record, error) {
 }
 
 func departureProject(app core.App, id string) (*core.Record, error) {
-	project, err := app.FindRecordById("projects", id)
+	project, err := findRecordByIdentityCode(app, "projects", id)
 	if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
 		return nil, sql.ErrNoRows
 	}

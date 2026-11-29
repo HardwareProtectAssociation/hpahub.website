@@ -21,6 +21,7 @@ type centerContact struct {
 
 type centerProfile struct {
 	ID                string          `json:"id"`
+	IdentityCode      string          `json:"identityCode"`
 	Name              string          `json:"name"`
 	CanEditProfile    bool            `json:"canEditProfile"`
 	NextProfileEditAt string          `json:"nextProfileEditAt,omitempty"`
@@ -1015,6 +1016,7 @@ func personalCenterData(app core.App, auth *core.Record) (centerResponse, error)
 	response := centerResponse{
 		Profile: centerProfile{
 			ID:             owner.Id,
+			IdentityCode:   owner.GetString("identity_code"),
 			Role:           siteRole(auth),
 			Member:         member,
 			OfficialTitles: []memberTitle{},
@@ -1173,7 +1175,7 @@ func personalCenterData(app core.App, auth *core.Record) (centerResponse, error)
 		seen[project.Id] = true
 		item := centerProject{
 			ID:             project.Id,
-			ProjectNumber:  project.GetString("project_number"),
+			ProjectNumber:  project.GetString("identity_code"),
 			Title:          project.GetString("title"),
 			Summary:        project.GetString("summary"),
 			Status:         project.GetString("execution_status"),
@@ -1229,7 +1231,7 @@ func personalCenterData(app core.App, auth *core.Record) (centerResponse, error)
 			continue
 		}
 		item := centerProject{
-			ID: project.Id, ProjectNumber: project.GetString("project_number"), Title: project.GetString("title"), Summary: project.GetString("summary"),
+			ID: project.Id, ProjectNumber: project.GetString("identity_code"), Title: project.GetString("title"), Summary: project.GetString("summary"),
 			Status: project.GetString("execution_status"), ReviewStatus: project.GetString("review_status"), Difficulty: project.GetString("difficulty"),
 			AdventureStyle: project.GetString("adventure_style"), Relation: "member", CompletionNumber: completion.GetInt("completion_number"), Updated: completion.GetString("created"),
 		}
@@ -1256,7 +1258,7 @@ func personalCenterData(app core.App, auth *core.Record) (centerResponse, error)
 		seen[project.Id] = true
 		item := centerProject{
 			ID:             project.Id,
-			ProjectNumber:  project.GetString("project_number"),
+			ProjectNumber:  project.GetString("identity_code"),
 			Title:          project.GetString("title"),
 			Summary:        project.GetString("summary"),
 			Status:         project.GetString("execution_status"),

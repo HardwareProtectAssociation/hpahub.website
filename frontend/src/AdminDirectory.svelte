@@ -226,7 +226,7 @@
           <tbody>
             {#each members as member}
               <tr>
-                <td><strong>{member.name || '—'}</strong>{#if member.profilePublic}<span class="tag">{$t('公开')}</span>{/if}</td>
+                <td><strong>{member.name || '—'}</strong>{#if member.identityCode}<small class="identity-code">{member.identityCode}</small>{/if}{#if member.profilePublic}<span class="tag">{$t('公开')}</span>{/if}</td>
                 <td>{member.email || '—'}</td>
                 <td>{$t(roleLabels[member.role] || member.role)}</td>
                 <td>{$t(statusLabels[member.accountStatus] || member.accountStatus || '正常')}</td>
@@ -351,6 +351,7 @@
   th, td { padding: 10px 12px; border-bottom: 1px solid var(--border-subtle); text-align: left; vertical-align: top; font-size: 13px; }
   th { color: var(--ink-muted); font-weight: 600; white-space: nowrap; background: var(--surface-soft); }
   .muted { color: var(--ink-subtle); font-size: 12px; }
+  .identity-code { display: block; margin-top: 3px; color: var(--ink-subtle); font: 600 11px/1.4 var(--font-mono); }
   .tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--surface-tint); color: var(--accent-deep); font-size: 11px; font-weight: 600; }
   .title-list, .title-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .title-tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border: 1px solid var(--border-default); border-radius: 999px; color: var(--accent-deep); white-space: nowrap; }

@@ -12,6 +12,7 @@ import (
 
 type managedMember struct {
 	ID                 string        `json:"id"`
+	IdentityCode       string        `json:"identityCode"`
 	Name               string        `json:"name"`
 	Email              string        `json:"email"`
 	Role               string        `json:"role"`
@@ -89,6 +90,7 @@ func bindAdminConsoleRoutes(e *core.ServeEvent) {
 			}
 			items = append(items, managedMember{
 				ID:                 member.Id,
+				IdentityCode:       member.GetString("identity_code"),
 				Name:               publicPersonName(member),
 				Email:              member.Email(),
 				Role:               siteRole(member),

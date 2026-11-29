@@ -67,7 +67,7 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 		if err != nil || !ok {
 			return e.ForbiddenError("Insufficient permissions.", nil)
 		}
-		project, err := e.App.FindRecordById("projects", e.Request.PathValue("id"))
+		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
 		if err != nil || project.GetString("deleted_at") != "" {
 			return e.NotFoundError("Not found.", nil)
 		}
@@ -180,7 +180,7 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 		}
 		var satisfiedNeeds []string
 		err = e.App.RunInTransaction(func(tx core.App) error {
-			project, err := tx.FindRecordById("projects", e.Request.PathValue("id"))
+			project, err := findRecordByIdentityCode(tx, "projects", e.Request.PathValue("id"))
 			if err != nil || project.GetString("deleted_at") != "" {
 				return e.NotFoundError("Not found.", nil)
 			}
@@ -237,7 +237,7 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 			return e.BadRequestError("Invalid project member roles.", err)
 		}
 		err = e.App.RunInTransaction(func(tx core.App) error {
-			project, err := tx.FindRecordById("projects", e.Request.PathValue("id"))
+			project, err := findRecordByIdentityCode(tx, "projects", e.Request.PathValue("id"))
 			if err != nil || project.GetString("deleted_at") != "" {
 				return e.NotFoundError("Not found.", nil)
 			}
@@ -278,7 +278,7 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 		}
 		var number int
 		err = e.App.RunInTransaction(func(tx core.App) error {
-			project, err := tx.FindRecordById("projects", e.Request.PathValue("id"))
+			project, err := findRecordByIdentityCode(tx, "projects", e.Request.PathValue("id"))
 			if err != nil || project.GetString("deleted_at") != "" || project.GetString("review_status") != "approved" {
 				return e.NotFoundError("Not found.", nil)
 			}
@@ -336,7 +336,7 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 		}
 		var status string
 		err = e.App.RunInTransaction(func(tx core.App) error {
-			project, err := tx.FindRecordById("projects", e.Request.PathValue("id"))
+			project, err := findRecordByIdentityCode(tx, "projects", e.Request.PathValue("id"))
 			if err != nil || !canManageProject(tx, project, viewer.Id) {
 				return e.ForbiddenError("Insufficient permissions.", nil)
 			}
@@ -387,7 +387,7 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 			return e.BadRequestError("Invalid permission.", err)
 		}
 		err = e.App.RunInTransaction(func(tx core.App) error {
-			project, err := tx.FindRecordById("projects", e.Request.PathValue("id"))
+			project, err := findRecordByIdentityCode(tx, "projects", e.Request.PathValue("id"))
 			if err != nil || project.GetString("deleted_at") != "" {
 				return e.NotFoundError("Not found.", nil)
 			}
@@ -447,7 +447,7 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 			return e.BadRequestError("Invalid application status.", nil)
 		}
 		err = e.App.RunInTransaction(func(tx core.App) error {
-			project, err := tx.FindRecordById("projects", e.Request.PathValue("id"))
+			project, err := findRecordByIdentityCode(tx, "projects", e.Request.PathValue("id"))
 			if err != nil || project.GetString("deleted_at") != "" {
 				return e.NotFoundError("Not found.", nil)
 			}

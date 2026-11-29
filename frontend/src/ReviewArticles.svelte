@@ -74,14 +74,14 @@
       </form></div>
     {/if}
   {:else if mode === 'detail'}
-    {#if loading}<p role="status">{$t('正在加载…')}</p>{:else if detail}<article class="review-detail"><a href="/articles">{$t('返回评测文章')}</a><header><p class="eyebrow">{$t('评测文章')} · {detail.visibility === 'internal' ? $t('仅内部成员可见') : $t('公开')}</p><h1>{detail.title}</h1><p>{detail.summary}</p><small>{articleDate}</small></header>
+    {#if loading}<p role="status">{$t('正在加载…')}</p>{:else if detail}<article class="review-detail"><a href="/articles">{$t('返回评测文章')}</a><header><p class="eyebrow">{detail.identityCode} · {$t('评测文章')} · {detail.visibility === 'internal' ? $t('仅内部成员可见') : $t('公开')}</p><h1>{detail.title}</h1><p>{detail.summary}</p><small>{articleDate}</small></header>
       {#if detail.hardware?.length}<div class="linked-hardware"><strong>{$t('关联硬件')}</strong>{#each detail.hardware as item (item.id)}<a href={`/hardware?item=${encodeURIComponent(item.id)}`}>{item.brand} {item.name}</a>{/each}</div>{/if}
       {#if detail.body?.markdown}<MarkdownContent text={detail.body.markdown} />{/if}{#each detail.images || [] as image}<img class="article-image" src={`/api/hpahub/review-articles/${encodeURIComponent(detail.id)}/images/${encodeURIComponent(image)}`} alt="" />{/each}
     </article>{:else}<p class="message error">{error || $t('文章不存在或不可见。')}</p>{/if}
   {:else}
     <header class="page-heading"><div><h1>{adminPanel ? $t('评测文章管理') : $t('评测文章')}<span class="heading-dot">.</span></h1><p>{$t('成员发布的硬件评测与体验。')}</p></div></header>
     {#if error}<p class="message error" role="alert">{error}</p>{/if}
-    {#if loading && !items.length}<p role="status">{$t('正在加载…')}</p>{:else if items.length}<div class="article-list">{#each items as item (item.id)}<article><p class="eyebrow">{$t('评测文章')}{#if item.visibility === 'internal'} · {$t('内部')}{/if}</p><a href={`/articles/${encodeURIComponent(item.id)}`}><h2>{item.title}</h2></a><p>{item.summary}</p>{#if item.hardware?.length}<small>{item.hardware.map((part) => `${part.brand} ${part.name}`).join(' · ')}</small>{/if}</article>{/each}</div>{:else}<p class="empty">{$t('暂无评测文章。')}</p>{/if}
+    {#if loading && !items.length}<p role="status">{$t('正在加载…')}</p>{:else if items.length}<div class="article-list">{#each items as item (item.id)}<article><p class="eyebrow">{item.identityCode} · {$t('评测文章')}{#if item.visibility === 'internal'} · {$t('内部')}{/if}</p><a href={`/articles/${encodeURIComponent(item.identityCode || item.id)}`}><h2>{item.title}</h2></a><p>{item.summary}</p>{#if item.hardware?.length}<small>{item.hardware.map((part) => `${part.brand} ${part.name}`).join(' · ')}</small>{/if}</article>{/each}</div>{:else}<p class="empty">{$t('暂无评测文章。')}</p>{/if}
     {#if hasMore}<InfiniteScroll hasMore={hasMore} loading={loadingMore} error={error} on:load={loadArticles} />{/if}
   {/if}
 </svelte:element>

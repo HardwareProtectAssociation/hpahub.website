@@ -72,7 +72,7 @@
         <div class="actions"><button class="primary" disabled={saving}>{saving ? $t('正在保存…') : $t('保存硬件')}</button><button type="button" on:click={() => view = selected ? 'detail' : 'browse'}>{$t('取消')}</button></div></form>
       </section>
     {:else if view === 'detail' && selected}
-      <section class="panel"><div class="panel-head"><div><p class="eyebrow">{$t(types.find((item) => item.key === selected.kind)?.label || selected.customKind)} · {selected.brand}</p><h2>{selected.name}</h2><p>{selected.subtitle}</p></div>{#if admin || selected.submittedBy === memberId}<button on:click={() => editHardware(selected)}>{$t('编辑硬件')}</button>{/if}</div>
+      <section class="panel"><div class="panel-head"><div><p class="eyebrow">{selected.identityCode} · {$t(types.find((item) => item.key === selected.kind)?.label || selected.customKind)} · {selected.brand}</p><h2>{selected.name}</h2><p>{selected.subtitle}</p></div>{#if admin || selected.submittedBy === memberId}<button on:click={() => editHardware(selected)}>{$t('编辑硬件')}</button>{/if}</div>
         {#if selected.remark}<section class="remark"><h3>{$t('备注')}</h3><p>{selected.remark}</p></section>{/if}
         <h3>{$t('相关评测文章')}</h3>{#if articles.length}{#each articles as article (article.id)}<article class="article"><a href={`/articles/${encodeURIComponent(article.id)}`}><h4>{article.title}</h4></a><p>{article.summary}</p><small>{article.hardware?.map((item) => item.name).join(' · ')}</small></article>{/each}{:else if !articleHasMore}<p class="empty">{$t('暂无关联评测文章。')}</p>{/if}
         {#if articleHasMore}<InfiniteScroll hasMore={articleHasMore} loading={articleLoading} error={error} on:load={loadArticles} />{/if}<button on:click={() => view = 'browse'}>{$t('返回列表')}</button>
@@ -80,7 +80,7 @@
     {:else}
       <nav class="types" aria-label={$t('硬件分类')}>{#each types as type}<button class:active={selectedType === type.key} on:click={() => selectedType = type.key}>{$t(type.label)}</button>{/each}</nav>
       <section class="catalog-head"><div><h2>{$t(activeType?.label || '硬件')}</h2><p>{$t('{count} 条记录', { count: visibleItems.length })}</p></div></section>
-      {#if visibleItems.length}<div class="hardware-grid">{#each visibleItems as item (item.id)}<button class="hardware-card" on:click={() => open(item)}>{#if item.cover}<img src={item.cover} alt="" />{:else}<div class="cover-placeholder">HPA / LAB</div>{/if}<span>{item.brand || item.customKind || $t(activeType?.label || '硬件')}</span><h3>{item.name}</h3><p>{item.subtitle}</p><small>{$t('查看硬件信息')}</small></button>{/each}</div>{:else}<p class="empty">{$t('暂无硬件记录。')}</p>{/if}
+      {#if visibleItems.length}<div class="hardware-grid">{#each visibleItems as item (item.id)}<button class="hardware-card" on:click={() => open(item)}>{#if item.cover}<img src={item.cover} alt="" />{:else}<div class="cover-placeholder">HPA / LAB</div>{/if}<span>{item.brand || item.customKind || $t(activeType?.label || '硬件')}</span><small>{item.identityCode}</small><h3>{item.name}</h3><p>{item.subtitle}</p><small>{$t('查看硬件信息')}</small></button>{/each}</div>{:else}<p class="empty">{$t('暂无硬件记录。')}</p>{/if}
       {#if hasMore}<InfiniteScroll hasMore={hasMore} loading={itemLoading} error={error} on:load={loadMoreItems} />{/if}
     {/if}
   {/if}

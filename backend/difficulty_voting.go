@@ -39,7 +39,7 @@ func bindDifficultyVotingRoutes(e *core.ServeEvent) {
 		role := siteRole(e.Auth)
 		if role != "admin" && role != "octopus" {
 			// Owner can also view their project's difficulty status.
-			project, err := e.App.FindRecordById("projects", e.Request.PathValue("id"))
+			project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
 			if err != nil {
 				return e.NotFoundError("Not found.", nil)
 			}
@@ -64,7 +64,7 @@ func bindDifficultyVotingRoutes(e *core.ServeEvent) {
 		if role != "admin" && role != "octopus" {
 			return e.ForbiddenError("Only administrators can vote on difficulty.", nil)
 		}
-		project, err := e.App.FindRecordById("projects", e.Request.PathValue("id"))
+		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
 		if err != nil || project.GetString("deleted_at") != "" {
 			return e.NotFoundError("Not found.", nil)
 		}
@@ -123,7 +123,7 @@ func bindDifficultyVotingRoutes(e *core.ServeEvent) {
 		if e.Auth == nil {
 			return e.UnauthorizedError("Authentication required.", nil)
 		}
-		project, err := e.App.FindRecordById("projects", e.Request.PathValue("id"))
+		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
 		if err != nil || project.GetString("deleted_at") != "" {
 			return e.NotFoundError("Not found.", nil)
 		}
@@ -169,7 +169,7 @@ func bindDifficultyVotingRoutes(e *core.ServeEvent) {
 		if e.Auth == nil {
 			return e.UnauthorizedError("Authentication required.", nil)
 		}
-		project, err := e.App.FindRecordById("projects", e.Request.PathValue("id"))
+		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
 		if err != nil || project.GetString("deleted_at") != "" {
 			return e.NotFoundError("Not found.", nil)
 		}

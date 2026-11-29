@@ -230,7 +230,7 @@ func profileData(r *core.Record, public bool) map[string]any {
 		}
 		status = maskedText(status)
 	}
-	return map[string]any{"id": r.Id, "name": r.GetString("name"), "gender": gender, "profilePublic": r.GetBool("profilePublic"), "avatarUrl": avatar, "currentStatus": status, "statusRedacted": statusHidden, "avatarRedacted": public && profileSectionHidden(r, "avatar")}
+	return map[string]any{"id": r.Id, "identityCode": r.GetString("identity_code"), "name": r.GetString("name"), "gender": gender, "profilePublic": r.GetBool("profilePublic"), "avatarUrl": avatar, "currentStatus": status, "statusRedacted": statusHidden, "avatarRedacted": public && profileSectionHidden(r, "avatar")}
 }
 func contentData(r *core.Record, base []string) map[string]any {
 	names := r.GetStringSlice("images")
@@ -242,7 +242,7 @@ func contentData(r *core.Record, base []string) map[string]any {
 		parts := append(append([]string{}, base...), "images", name)
 		urls = append(urls, contentURL(parts...))
 	}
-	result := map[string]any{"id": r.Id, "title": r.GetString("title"), "text": r.GetString("text"), "images": names, "imageUrls": urls, "created": r.GetString("created"), "updated": r.GetString("updated")}
+	result := map[string]any{"id": r.Id, "identityCode": r.GetString("identity_code"), "title": r.GetString("title"), "text": r.GetString("text"), "images": names, "imageUrls": urls, "created": r.GetString("created"), "updated": r.GetString("updated")}
 	if r.Collection().Name == "showcase_projects" {
 		result["published"] = r.GetBool("published")
 	} else {
@@ -256,7 +256,7 @@ func records(e *core.RequestEvent, collection, filter string, params dbx.Params)
 	return e.App.FindRecordsByFilter(collection, filter, "-created,-id", 0, 0, params)
 }
 func visibleMember(e *core.RequestEvent, id string) (*core.Record, error) {
-	r, err := e.App.FindRecordById("users", id)
+	r, err := findRecordByIdentityCode(e.App, "users", id)
 	if err != nil || !r.GetBool("profilePublic") || (siteRole(r) != "member" && siteRole(r) != "admin") {
 		return nil, e.NotFoundError("Not found.", nil)
 	}
@@ -742,8 +742,14 @@ func saveContent(e *core.RequestEvent, r *core.Record, project bool) error {
 			r.Set("layout", layout)
 		}
 	}
-	if err := e.App.Save(r); err != nil {
-		return e.BadRequestError("Unable to save content.", err)
+	var saveErr error
+	if r.IsNew() {
+		saveErr = e.App.RunInTransaction(func(tx core.App) error { return saveNewIdentifiedRecord(tx, r) })
+	} else {
+		saveErr = e.App.Save(r)
+	}
+	if saveErr != nil {
+		return e.BadRequestError("Unable to save content.", saveErr)
 	}
 	return nil
 }
@@ -956,7 +962,7 @@ func bindPublicRoutes(s *core.ServeEvent) {
 				items = append(items, map[string]any{"name": "匿名成员"})
 			} else {
 				p := profileData(r, true)
-				items = append(items, map[string]any{"id": r.Id, "name": r.GetString("name"), "avatarUrl": p["avatarUrl"], "smallCard": cards[r.Id]})
+				items = append(items, map[string]any{"id": r.Id, "identityCode": r.GetString("identity_code"), "name": r.GetString("name"), "avatarUrl": p["avatarUrl"], "smallCard": cards[r.Id]})
 			}
 		}
 		return e.JSON(200, map[string]any{"items": items, "hasMore": hasMore, "nextOffset": offset + pageSize})
@@ -1046,7 +1052,7 @@ func bindPublicRoutes(s *core.ServeEvent) {
 		if profileSectionHidden(r, "cards") {
 			return e.NotFoundError("Not found.", nil)
 		}
-		card, err := e.App.FindRecordById("member_cards", e.Request.PathValue("card"))
+		card, err := findRecordByIdentityCode(e.App, "member_cards", e.Request.PathValue("card"))
 		if err != nil || profileSectionHidden(r, "card:"+e.Request.PathValue("card")) || card.GetString("owner") != r.Id {
 			return e.NotFoundError("Not found.", nil)
 		}
@@ -1068,7 +1074,7 @@ func bindPublicRoutes(s *core.ServeEvent) {
 	})
 	s.Router.GET("/api/hpahub/showcase/{id}", func(e *core.RequestEvent) error {
 		noCache(e)
-		r, err := e.App.FindRecordById("showcase_projects", e.Request.PathValue("id"))
+		r, err := findRecordByIdentityCode(e.App, "showcase_projects", e.Request.PathValue("id"))
 		if err != nil || !r.GetBool("published") {
 			return e.NotFoundError("Not found.", nil)
 		}
@@ -1076,7 +1082,7 @@ func bindPublicRoutes(s *core.ServeEvent) {
 	})
 	s.Router.GET("/api/hpahub/showcase/{id}/images/{file}", func(e *core.RequestEvent) error {
 		noCache(e)
-		r, err := e.App.FindRecordById("showcase_projects", e.Request.PathValue("id"))
+		r, err := findRecordByIdentityCode(e.App, "showcase_projects", e.Request.PathValue("id"))
 		if err != nil || !r.GetBool("published") {
 			return e.NotFoundError("Not found.", nil)
 		}
@@ -1105,7 +1111,7 @@ func bindContentCollection(s *core.ServeEvent, project bool) {
 		return owner.Id, nil
 	}
 	find := func(e *core.RequestEvent) (*core.Record, error) {
-		r, err := e.App.FindRecordById(collection, e.Request.PathValue("id"))
+		r, err := findRecordByIdentityCode(e.App, collection, e.Request.PathValue("id"))
 		if err != nil {
 			return nil, e.NotFoundError("Not found.", nil)
 		}
