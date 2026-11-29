@@ -513,9 +513,9 @@
               {#if data.profile.canEditProfile}<button type="button" class="link-button" on:click={startEdit}>{$t('编辑资料')}</button>
               {:else}<span class="profile-edit-lock">{$t('个人资料每7天只能修改一次')} · {new Date(data.profile.nextProfileEditAt).toLocaleString()}</span>{/if}
             {/if}
-            <a class="text-link" href="/settings">{$t('修改个人名片')}</a>
+            <a class="link-button" href="/settings">{$t('修改个人名片')}</a>
             {#if data.profile.profilePublic}
-              <a class="text-link" href={`/community/${data.profile.id}`}>{$t('查看公开主页')}</a>
+              <a class="link-button" href={`/community/${data.profile.id}`}>{$t('查看公开主页')}</a>
             {/if}
           </div>
         {/if}
