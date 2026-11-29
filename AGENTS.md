@@ -6,9 +6,9 @@
 
 开发前先根据此索引定位相关代码，再按需阅读具体实现；本节是导航而非完整文件清单，实际代码为准。项目结构或职责发生变化时，agent 应在同一改动中更新本节，保持路径和说明准确；新增迁移目录或调整迁移方式时，也要同步更新下方数据库变更约束。
 
-- `frontend/`：Svelte 和 Vite 前端。`src/main.js` 为入口，`App.svelte` 管理应用和导航；`Hardware.svelte`、`PersonalCenter.svelte`、`SkillEditor.svelte`、`PublicPages.svelte`、`Editors.svelte`、`AdminDirectory.svelte`、`MyProjects.svelte`、`CreateProject.svelte`、`Messages.svelte` 分别实现硬件数据库空白页、个人中心、技能编辑、公共页面、编辑功能、管理控制台的成员/申请/项目目录、我的项目分类、项目创建和站内消息；`AvatarCrop.svelte` 和 `avatarCrop.js` 负责头像裁切、缩略图生成及裁切计算测试；`ProfileVisibility.svelte`、`VisibilityToggle.svelte` 和 `RedactedText.svelte` 负责名片展示设置与隐藏资料的等字数涂黑；`Warehouse.svelte` 为已下线的仓库页（保留代码）；`style.css` 为全局样式（含统一的等级/评分档位特效），`tiers.js` 为等级与难度到档位的映射及测试，`i18n*.js` 为多语言及对应测试。
-- `backend/`：Go 和 PocketBase 后端。`main.go` 注册应用、路由及备份策略；`invitations.go`、`roles.go` 处理邀请码和权限；`hardware_config.go`、`member_relations.go`、`warehouse*.go`、`public_content.go`、`public_projects.go`、`home.go`、`personal_center.go`、`admin_console.go`、`my_projects.go`、`project_management.go`、`messages.go`、`difficulty_voting.go` 分别处理个人硬件配置、成员互动关系、仓库内部逻辑、公共内容、公开项目、首页热门聚合、个人中心聚合、管理控制台目录/审批、我的项目/关注、项目管理和保密协议、站内消息和难度投票；`maintenance*.go` 负责维护操作，`*_test.go` 为测试。
-- `backend/migrations/`：版本化 PocketBase 迁移，由后端启动时注册；维护唯一生产部署的升级与恢复路径；`README.md` 记录共创平台表结构、PocketBase 适配和待服务层补齐的规则。
+- `frontend/`：Svelte 和 Vite 前端。`src/main.js` 为入口，`App.svelte` 管理应用和导航；`Hardware.svelte` 展示硬件基本信息和关联文章；`ReviewArticles.svelte` 实现评测文章列表、详情，以及通过“发布信息”类型标签发布评测或项目；`InfiniteScroll.svelte` 统一实现滚动哨兵分页；`PersonalCenter.svelte`、`SkillEditor.svelte`、`PublicPages.svelte`、`Editors.svelte`、`AdminDirectory.svelte`、`MyProjects.svelte`、`CreateProject.svelte`、`Messages.svelte` 分别实现个人中心、技能编辑、公共页面、编辑功能、管理控制台的成员/申请/项目目录、我的项目分类、项目发布表单（由发布信息页复用）和站内消息；`CardCanvas.svelte` 负责卡片画布的背景图、元素编辑和展示；`AvatarCrop.svelte` 和 `avatarCrop.js` 负责头像裁切、缩略图生成及裁切计算测试；`ProfileVisibility.svelte`、`VisibilityToggle.svelte` 和 `RedactedText.svelte` 负责名片展示设置与隐藏资料的等字数涂黑；`Warehouse.svelte` 为已下线的仓库页（保留代码）；`style.css` 为全局样式（含统一的等级/评分档位特效），`tiers.js` 为等级与难度到档位的映射及测试，`i18n*.js` 为多语言及对应测试。
+- `backend/`：Go 和 PocketBase 后端。`main.go` 注册应用、路由及备份策略；`invitations.go`、`membership_applications.go`、`roles.go` 处理邀请码、无邀请码入会申请和权限；`hardware_config.go`、`hardware_database.go`、`review_articles.go`、`member_relations.go`、`member_titles.go`、`member_departures.go`、`warehouse*.go`、`public_content.go`、`public_projects.go`、`home.go`、`personal_center.go`、`admin_console.go`、`my_projects.go`、`project_management.go`、`messages.go`、`difficulty_voting.go` 分别处理个人硬件配置、硬件数据库与评测文章、成员互动关系、官方头衔、项目成员退出/请离审批、仓库内部逻辑、公共内容、公开项目、首页热门聚合、个人中心聚合、管理控制台目录/审批、我的项目/关注、项目管理和保密协议、站内消息和难度投票；`card_layout.go` 校验卡片画布布局；`maintenance*.go` 负责维护操作，`*_test.go` 为测试。
+- `backend/migrations/`：版本化 PocketBase 迁移，由后端启动时注册；维护唯一生产部署的升级与恢复路径；`README.md` 记录共创平台表结构，`database-structure.md` 记录当前数据归属、索引和升级恢复约束；`backend/hardware-schema.md` 记录硬件数据库数据模型。
 - `scripts/`：隔离本地环境的 Compose 配置、启动、恢复和重置脚本，以及 Windows 开发服务器脚本。
 - `dev.ps1`：Windows 前后端开发服务器启动脚本；`Dockerfile`、`compose.yaml`：应用镜像和部署配置；`README.md`：部署、本地测试和备份说明。
 
@@ -24,6 +24,10 @@
 7. 将相互独立的功能、下线操作和有数据影响的迁移拆分为可独立审查、验证和回退的 PR；确有依赖时说明依赖关系和回退顺序。
 8. 一项业务操作涉及多个相互依赖的数据库写入时，使用事务保证全部成功或全部回滚，并验证失败及并发路径。
 9. 面向用户或管理员的列表不得静默截断：数据可能超过上限时提供分页或继续加载，并验证跨页访问。查询和聚合应限定在实际需要的数据范围内，避免每次请求扫描全部历史数据。
+10. 面向用户或管理员的分页列表使用滚动哨兵自动加载后续页，不要求用户点击“加载更多”等按钮；哨兵应复用 `frontend/src/InfiniteScroll.svelte`，并提供加载、空结果和错误状态。列表 API 必须返回明确的分页状态，避免前端为了填充列表一次取回全部数据。
+11. 单选下拉控件统一复用 `frontend/src/Select.svelte` 及其样式；仅在日期、原生多选、复选框等控件语义确实需要时使用原生表单控件。
+12. 新增或改造文章、成员、消息、管理目录等可增长列表时，必须使用有界分页接口和 `InfiniteScroll.svelte` 滚动哨兵；不要仅在主要列表分页后仍在下拉选项或筛选面板中一次加载全量记录。
+13. 所有面向用户的界面文案都必须接入现有 i18n（Svelte 模板用 `$t('简体中文原文')`，脚本用 `get(t)(...)`），包括导航、按钮、标题、表单标签、占位符、无障碍名称、空状态、错误和通知。新增或改写文案时，必须在对应 `i18n-*.js` 词典中补齐繁体中文、日文和英文，并验证四种语言显示；不要把中文或英文直接硬编码在界面中作为翻译缺失时的后备文本。用户撰写的内容和专有名称保持原样。
 
 ## Linux：测试与部署
 

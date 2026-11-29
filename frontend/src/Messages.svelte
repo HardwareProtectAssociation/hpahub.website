@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { t } from './i18n.js';
   import Select from './Select.svelte';
+  import InfiniteScroll from './InfiniteScroll.svelte';
 
   export let token;
 
@@ -39,7 +40,7 @@
     try {
       const [msgData, memberData, center] = await Promise.all([
         request(`/api/hpahub/me/messages?limit=51&offset=${append ? offset : 0}`),
-        request('/api/hpahub/members'),
+        members.length ? Promise.resolve(null) : request('/api/hpahub/members'),
         request('/api/hpahub/me/center'),
       ]);
       const page = msgData.items || [];
@@ -47,7 +48,7 @@
       messages = append ? [...messages, ...page.slice(0, 50)] : page.slice(0, 50);
       offset = messages.length;
       unreadCount = msgData.unreadCount || 0;
-      members = (memberData.items || []).filter((m) => m.id && m.id !== center.profile.id);
+      if (memberData) members = (memberData.items || []).filter((m) => m.id && m.id !== center.profile.id);
     } catch (err) {
       error = err.message || String(err);
     } finally {
@@ -175,7 +176,7 @@
           </article>
         {/each}
       </div>
-      {#if hasMore}<button type="button" class="secondary" on:click={() => load(true)} disabled={loading}>{$t('加载更多')}</button>{/if}
+      {#if hasMore}<InfiniteScroll hasMore={hasMore} loading={loading} error={error} on:load={() => load(true)} />{/if}
     {/if}
   {/if}
 </main>
