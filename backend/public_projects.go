@@ -14,32 +14,34 @@ import (
 )
 
 type publicProject struct {
-	CompletionNumber int                   `json:"completionNumber,omitempty"`
-	Redacted         bool                  `json:"redacted,omitempty"`
-	OwnerRedacted    bool                  `json:"ownerRedacted,omitempty"`
-	CreatorName      string                `json:"creatorName,omitempty"`
-	CreatorRedacted  bool                  `json:"creatorRedacted,omitempty"`
-	CreatorAvatarURL string                `json:"creatorAvatarUrl,omitempty"`
-	Managers         []publicProjectMember `json:"managers,omitempty"`
-	ParticipantCount int                   `json:"participantCount,omitempty"`
-	FollowCount      int                   `json:"followCount"`
-	ID               string                `json:"id"`
-	ProjectNumber    string                `json:"projectNumber"`
-	Title            string                `json:"title"`
-	Sponsor          string                `json:"sponsor"`
-	Summary          string                `json:"summary"`
-	Status           string                `json:"status"`
-	ProjectNature    string                `json:"projectNature,omitempty"`
-	Difficulty       string                `json:"difficulty"`
-	DangerLevel      string                `json:"dangerLevel"`
-	TaskDifficulty   string                `json:"taskDifficulty"`
-	AdventureStyle   string                `json:"adventureStyle"`
-	OwnerID          string                `json:"ownerId"`
-	OwnerName        string                `json:"ownerName"`
-	OwnerAvatarURL   string                `json:"ownerAvatarUrl"`
-	PublishedAt      string                `json:"publishedAt"`
-	CoverURL         string                `json:"coverUrl,omitempty"`
-	Updated          string                `json:"updated"`
+	CompletionNumber   int                   `json:"completionNumber,omitempty"`
+	Redacted           bool                  `json:"redacted,omitempty"`
+	OwnerRedacted      bool                  `json:"ownerRedacted,omitempty"`
+	CreatorName        string                `json:"creatorName,omitempty"`
+	CreatorRedacted    bool                  `json:"creatorRedacted,omitempty"`
+	CreatorAvatarURL   string                `json:"creatorAvatarUrl,omitempty"`
+	Managers           []publicProjectMember `json:"managers,omitempty"`
+	CoreMembers        []publicProjectMember `json:"coreMembers,omitempty"`
+	CoreMembersHasMore bool                  `json:"coreMembersHasMore,omitempty"`
+	ParticipantCount   int                   `json:"participantCount,omitempty"`
+	FollowCount        int                   `json:"followCount"`
+	ID                 string                `json:"id"`
+	ProjectNumber      string                `json:"projectNumber"`
+	Title              string                `json:"title"`
+	Sponsor            string                `json:"sponsor"`
+	Summary            string                `json:"summary"`
+	Status             string                `json:"status"`
+	ProjectNature      string                `json:"projectNature,omitempty"`
+	Difficulty         string                `json:"difficulty"`
+	DangerLevel        string                `json:"dangerLevel"`
+	TaskDifficulty     string                `json:"taskDifficulty"`
+	AdventureStyle     string                `json:"adventureStyle"`
+	OwnerID            string                `json:"ownerId"`
+	OwnerName          string                `json:"ownerName"`
+	OwnerAvatarURL     string                `json:"ownerAvatarUrl"`
+	PublishedAt        string                `json:"publishedAt"`
+	CoverURL           string                `json:"coverUrl,omitempty"`
+	Updated            string                `json:"updated"`
 }
 
 type publicProjectStage struct {
@@ -691,13 +693,24 @@ func projectHallCard(e *core.RequestEvent, project *core.Record, users map[strin
 	ownerID := project.GetString("owner_user_id")
 	owner := display(ownerID)
 	card.Managers = []publicProjectMember{owner}
-	members, err := e.App.FindRecordsByFilter("project_members", `project_id = {:project} && status = "active"`, "", 0, 0, dbx.Params{"project": project.Id})
+	card.CoreMembers = []publicProjectMember{owner}
+	coreMemberIDs := map[string]bool{ownerID: true}
+	members, err := e.App.FindRecordsByFilter("project_members", `project_id = {:project} && status = "active"`, "joined_at", 0, 0, dbx.Params{"project": project.Id})
 	if err != nil {
 		return card, err
 	}
 	memberIDs := map[string]bool{ownerID: true}
 	for _, member := range members {
-		memberIDs[member.GetString("user_id")] = true
+		memberID := member.GetString("user_id")
+		memberIDs[memberID] = true
+		if !coreMemberIDs[memberID] {
+			coreMemberIDs[memberID] = true
+			if len(card.CoreMembers) < 4 {
+				card.CoreMembers = append(card.CoreMembers, display(memberID))
+			} else {
+				card.CoreMembersHasMore = true
+			}
+		}
 	}
 	card.ParticipantCount = len(memberIDs)
 	if project.GetBool("allow_others_management") {

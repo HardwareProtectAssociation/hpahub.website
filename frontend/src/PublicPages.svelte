@@ -967,9 +967,9 @@
               <h2>{project.title}</h2>
               {#if project.coverUrl}<img class="project-card-cover" src={project.coverUrl} alt={project.title} loading="lazy" />{:else}<div class="project-cover-placeholder project-card-cover" aria-hidden="true"><span>HPA HUB</span></div>{/if}
               <div class="project-people">
-                <span class="people-block"><span class="people-label">{$t('发起人')}</span>{#if project.creatorRedacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if project.creatorAvatarUrl}<img class="people-avatar" src={project.creatorAvatarUrl} alt={project.creatorName || ''} title={project.creatorName || ''} loading="lazy" />{:else if project.creatorName}<span class="people-avatar" title={project.creatorName}></span>{:else}<span class="people-vacant">{$t('待加入')}</span>{/if}</span>
-                <span class="people-block"><span class="people-label">{$t('首席工程师')}</span>{#if project.ownerRedacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if project.ownerAvatarUrl}<img class="people-avatar" src={project.ownerAvatarUrl} alt={project.ownerName || ''} title={project.ownerName || ''} loading="lazy" />{:else if project.ownerName}<span class="people-avatar" title={project.ownerName}></span>{:else}<span class="people-vacant">{$t('待加入')}</span>{/if}</span>
-                <span class="people-block"><span class="people-label">{$t('赞助者')}</span>{#if project.sponsor}<span>{project.sponsor}</span>{:else}<span class="people-vacant">{$t('待加入')}</span>{/if}</span>
+                <div class="project-person-row"><span class="people-label">{$t('发起人')}</span>{#if project.creatorRedacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if project.creatorAvatarUrl}<img class="people-avatar" src={project.creatorAvatarUrl} alt={project.creatorName || ''} loading="lazy" />{:else}<span class="people-avatar" aria-hidden="true"></span>{/if}<span class="people-name">{project.creatorRedacted ? $t('资料隐藏') : project.creatorName || $t('待加入')}</span></div>
+                <div class="project-person-row"><span class="people-label">{$t('核心成员')}</span><span class="core-member-avatars">{#each project.coreMembers || [] as member}<span class="core-member-item">{#if member.redacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if member.avatarUrl}<img class="people-avatar" src={member.avatarUrl} alt={member.name} title={member.name} loading="lazy" />{:else}<span class="people-avatar" title={member.name} aria-label={member.name}></span>{/if}</span>{/each}{#if project.coreMembersHasMore}<span class="core-member-more" title={$t('还有更多核心成员')} aria-label={$t('还有更多核心成员')}>…</span>{/if}</span></div>
+                <div class="project-person-row"><span class="people-label">{$t('赞助商')}</span><span class="people-avatar" aria-hidden="true"></span><span class="people-name">{project.sponsor || $t('待加入')}</span></div>
               </div>
               <p class="project-owner">{$t('参与人数')}：{project.participantCount || 0} · {$t('关注度')}：{project.followCount || 0}</p>
               <p class="project-owner">{$t('创建时间')}：{project.publishedAt ? formatDate(project.publishedAt) : '—'}{#if project.updated || project.publishedAt} · {$t('上次更新：{time}', { time: relativeUpdateTime(project.updated || project.publishedAt) })}{/if}</p>
@@ -1195,12 +1195,18 @@
   .confirmed { color: var(--accent-deep); font-size: 12px; font-weight: 600; }
   .project-stage { color: var(--ink-muted); font-size: 12px; }
   .project-owner { margin: 0 0 10px; color: var(--ink-muted); font-size: 13px; }
-  .project-people { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 0 0 10px; }
-  .people-block { display: inline-flex; align-items: center; gap: 6px; }
+  .project-people { display: grid; gap: 8px; margin: 0 0 10px; }
+  .project-person-row { display: flex; min-width: 0; min-height: 26px; align-items: center; gap: 7px; }
   .people-label { color: var(--ink-muted); font-size: 12px; }
+  .project-person-row > .people-label { flex: 0 0 58px; }
   .people-avatar { display: inline-block; width: 26px; height: 26px; border-radius: 50%; object-fit: cover; background: var(--surface-tint); border: 1px solid var(--border-subtle); }
   .people-avatar.hidden { background: var(--ink-primary); }
-  .people-vacant { display: inline-flex; align-items: center; padding: 2px 10px; border: 1px dashed var(--border-default); border-radius: 999px; color: var(--ink-subtle); font-size: 12px; }
+  .people-name { min-width: 0; overflow: hidden; color: var(--ink-muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+  .core-member-avatars { display: flex; align-items: center; }
+  .core-member-item { display: inline-flex; margin-left: -6px; }
+  .core-member-item:first-child { margin-left: 0; }
+  .core-member-item .people-avatar { border: 2px solid var(--surface); }
+  .core-member-more { margin-left: 5px; color: var(--ink-muted); font-size: 17px; line-height: 1; }
   .people-avatar-slot { display: inline-flex; }
   .owner-avatar { width: 22px; height: 22px; margin-right: 6px; border-radius: 50%; object-fit: cover; vertical-align: middle; background: var(--surface-tint); border: 1px solid var(--border-subtle); }
   .project-card-link { display: block; padding-top: 8px; border-top-left-radius: 0; color: inherit; text-decoration: none; }
