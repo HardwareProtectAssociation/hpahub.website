@@ -382,7 +382,7 @@
               <div id="account-menu" class="account-popover">
                 <a href="/me">{$t('个人中心')}</a>
                 {#if ['member', 'admin', 'octopus'].includes(role)}<a href="/my-projects">{$t('我的项目')}</a>{/if}
-                {#if ['member', 'admin', 'octopus'].includes(role)}<a href="/publish">{$t('发布信息')}</a><a href="/messages">{$t('站内消息')}{#if unreadMessages > 0}<span class="nav-badge">{unreadMessages}</span>{/if}</a>{/if}
+                {#if ['member', 'admin', 'octopus'].includes(role)}<a href="/publish">{$t('新建项目')}</a><a href="/messages">{$t('站内消息')}{#if unreadMessages > 0}<span class="nav-badge">{unreadMessages}</span>{/if}</a>{/if}
                 <button type="button" on:click={logout}>{$t('退出登录')}</button>
               </div>
             {/if}
