@@ -731,7 +731,7 @@
           <button id="project-tab-progress" type="button" role="tab" aria-selected={projectContentTab === 'progress'} aria-controls="project-panel-progress" class:active={projectContentTab === 'progress'} on:click={() => projectContentTab = 'progress'}>{$t('项目进度')}</button>
         </nav>
       {:else}
-      <a href="/showcase">{$t('返回项目列表')}</a>
+      <a class="project-back-link" href="/showcase">{$t('返回项目列表')}</a>
       <header class="project-detail-head">
         <div class="project-meta"><span class:done={data.status === 'completed'} class="project-status">{statusLabel(data.status)}</span>{#if data.difficulty}<span class={`rank rank-pill difficulty-badge rank-${difficultyRank(data.difficulty)}`}>{$t('项目级别')} {data.difficulty}</span>{:else}<span class="rank-pending">{$t('项目级别')} {$t('待定')}</span>{/if}{#if data.currentStage}<span class="project-stage">{$t('当前阶段')}：{data.currentStage}</span>{/if}</div>
         <div class="project-title-row">
@@ -1240,6 +1240,7 @@
   .project-card p { margin: 0 0 10px; color: var(--ink-muted); }
   .project-card p.project-owner { margin-bottom: 0; }
   .project-description { margin-top: 16px; max-width: 70ch; white-space: pre-wrap; color: var(--ink-secondary); }
+  .project-back-link { text-decoration: none; }
   .project-detail-head { margin: 24px 0 32px; }
   .project-detail-head a { text-decoration: none; }
   .project-information { margin: 20px 0; }
