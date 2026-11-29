@@ -997,7 +997,6 @@
     display: grid;
     place-items: center;
     pointer-events: none;
-    animation: mint-spin 56s linear infinite;
   }
   .hero-orb span {
     position: absolute;
