@@ -275,7 +275,7 @@ func TestPersonalCenterProfileUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	response := request(memberToken, `{"name":"新昵称","bio":"新的个人简介","profilePublic":true}`)
+	response := request(memberToken, `{"name":"新昵称","profilePublic":true}`)
 	if response.Code != http.StatusOK {
 		t.Fatalf("member update status = %d: %s", response.Code, response.Body.String())
 	}
@@ -283,7 +283,7 @@ func TestPersonalCenterProfileUpdate(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &updated); err != nil {
 		t.Fatal(err)
 	}
-	if updated.Profile.Name != "新昵称" || updated.Profile.Bio != "新的个人简介" || !updated.Profile.ProfilePublic {
+	if updated.Profile.Name != "新昵称" || !updated.Profile.ProfilePublic {
 		t.Fatalf("unexpected updated profile: %+v", updated.Profile)
 	}
 	saved, err := app.FindRecordById("users", member.Id)
@@ -301,7 +301,7 @@ func TestPersonalCenterProfileUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	response = request(superuserToken, `{"name":"管理员昵称","bio":"管理员简介","profilePublic":false}`)
+	response = request(superuserToken, `{"name":"管理员昵称","profilePublic":false}`)
 	if response.Code != http.StatusOK {
 		t.Fatalf("superuser update status = %d: %s", response.Code, response.Body.String())
 	}

@@ -105,7 +105,6 @@ export default {
   '新头像预览': ['新頭像預覽', '新しいアバターのプレビュー', 'New avatar preview'],
   '当前头像': ['目前頭像', '現在のアバター', 'Current avatar'],
   '昵称': ['暱稱', 'ニックネーム', 'Display name'],
-  '简介': ['簡介', '自己紹介', 'Bio'],
   '头像（JPEG、PNG、WebP 或 GIF，最多 5 MiB）': ['頭像（JPEG、PNG、WebP 或 GIF，最多 5 MiB）', 'アバター（JPEG、PNG、WebP、GIF、最大 5 MiB）', 'Avatar (JPEG, PNG, WebP or GIF, up to 5 MiB)'],
   '删除头像': ['刪除頭像', 'アバターを削除', 'Remove avatar'],
   '公开我的资料和卡片': ['公開我的資料和卡片', 'プロフィールとカードを公開', 'Make my profile and cards public'],

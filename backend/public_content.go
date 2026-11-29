@@ -140,7 +140,7 @@ func contentURL(parts ...string) string {
 	return "/api/hpahub/" + strings.Join(parts, "/")
 }
 
-var profileSections = map[string]bool{"avatar": true, "bio": true, "status": true, "cards": true, "identities": true, "projects": true, "career": true, "skills": true}
+var profileSections = map[string]bool{"avatar": true, "status": true, "cards": true, "identities": true, "projects": true, "career": true, "skills": true}
 
 type profileProjectAccessRule struct {
 	Roles []string `json:"roles"`
@@ -217,14 +217,10 @@ func profileData(r *core.Record, public bool) map[string]any {
 			avatar = contentURL("me", "profile", "avatar")
 		}
 	}
-	bio, status, gender := r.GetString("bio"), r.GetString("current_status"), r.GetString("gender")
-	bioHidden := public && profileSectionHidden(r, "bio")
+	status, gender := r.GetString("current_status"), r.GetString("gender")
 	statusHidden := public && profileSectionHidden(r, "status")
 	if public && gender == "private" {
 		gender = ""
-	}
-	if bioHidden {
-		bio = maskedText(bio)
 	}
 	if statusHidden {
 		if status == "busy" {
@@ -234,7 +230,7 @@ func profileData(r *core.Record, public bool) map[string]any {
 		}
 		status = maskedText(status)
 	}
-	return map[string]any{"id": r.Id, "name": r.GetString("name"), "bio": bio, "gender": gender, "profilePublic": r.GetBool("profilePublic"), "avatarUrl": avatar, "currentStatus": status, "bioRedacted": bioHidden, "statusRedacted": statusHidden, "avatarRedacted": public && profileSectionHidden(r, "avatar")}
+	return map[string]any{"id": r.Id, "name": r.GetString("name"), "gender": gender, "profilePublic": r.GetBool("profilePublic"), "avatarUrl": avatar, "currentStatus": status, "statusRedacted": statusHidden, "avatarRedacted": public && profileSectionHidden(r, "avatar")}
 }
 func contentData(r *core.Record, base []string) map[string]any {
 	names := r.GetStringSlice("images")
@@ -884,7 +880,7 @@ func bindPublicRoutes(s *core.ServeEvent) {
 		if err := requireContentRole(e, false, true); err != nil {
 			return err
 		}
-		in, err := readContentInput(e, map[string]bool{"name": true, "bio": true, "profilePublic": true, "avatar": true, "avatarThumb": true, "removeAvatar": true})
+		in, err := readContentInput(e, map[string]bool{"name": true, "profilePublic": true, "avatar": true, "avatarThumb": true, "removeAvatar": true})
 		if e.Request.MultipartForm != nil {
 			defer e.Request.MultipartForm.RemoveAll()
 		}
@@ -892,17 +888,12 @@ func bindPublicRoutes(s *core.ServeEvent) {
 			return e.BadRequestError("Invalid profile.", err)
 		}
 		r := e.Auth
-		var name, bio string
+		var name string
 		var public, remove bool
 		if ok, err := in.get("name", &name); err != nil {
 			return e.BadRequestError("Invalid name.", err)
 		} else if ok {
 			r.Set("name", strings.TrimSpace(name))
-		}
-		if ok, err := in.get("bio", &bio); err != nil {
-			return e.BadRequestError("Invalid bio.", err)
-		} else if ok {
-			r.Set("bio", bio)
 		}
 		if ok, err := in.get("profilePublic", &public); err != nil {
 			return e.BadRequestError("Invalid visibility.", err)
@@ -915,7 +906,7 @@ func bindPublicRoutes(s *core.ServeEvent) {
 		if err := setAvatar(r, in, remove); err != nil {
 			return e.BadRequestError("Invalid avatar.", err)
 		}
-		if utf8.RuneCountInString(r.GetString("name")) > 80 || utf8.RuneCountInString(r.GetString("bio")) > 600 || (r.GetBool("profilePublic") && strings.TrimSpace(r.GetString("name")) == "") {
+		if utf8.RuneCountInString(r.GetString("name")) > 80 || (r.GetBool("profilePublic") && strings.TrimSpace(r.GetString("name")) == "") {
 			return e.BadRequestError("Invalid profile.", nil)
 		}
 		if err := e.App.Save(r); err != nil {

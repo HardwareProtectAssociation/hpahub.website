@@ -7,7 +7,6 @@ package migrations
 //	email              -> email
 //	password_hash      -> password
 //	avatar_url         -> avatar (file field added by migration 1760000002)
-//	bio                -> bio (added by migration 1760000002)
 //	platform_role      -> existing role select (member/user = user, admin = admin)
 //	account_status     -> account_status (backfilled to active)
 //	registration_source-> registration_source (existing accounts = seed)
