@@ -1165,10 +1165,11 @@
   .project-content-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 24px 0 32px; padding-bottom: 18px; border-bottom: 1px solid var(--border-subtle); }
   .project-content-heading h1 { margin: 8px 0 0; }
   .project-content-kicker { margin: 14px 0 0; color: var(--ink-muted); font-size: 12px; }
-  .project-content-tabs { display: flex; gap: 4px; margin: -12px 0 24px; padding: 4px; overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-soft); }
-  .project-content-tabs button { flex: 0 0 auto; padding: 7px 13px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-secondary); font-size: 13px; cursor: pointer; }
-  .project-content-tabs button:hover { background: var(--surface-tint); color: var(--accent-deep); }
-  .project-content-tabs button.active { background: var(--surface-elevated); color: var(--accent-deep); box-shadow: var(--shadow-sm); }
+  .project-content-tabs { display: flex; gap: 4px; margin: -12px 0 24px; overflow-x: auto; border-bottom: 1px solid var(--border-subtle); }
+  .project-content-tabs button { position: relative; flex: 0 0 auto; padding: 10px 12px 11px; border: 0; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: transparent; color: var(--ink-secondary); font-size: 13px; cursor: pointer; }
+  .project-content-tabs button:hover { background: var(--surface-tint); color: var(--ink-primary); }
+  .project-content-tabs button.active { color: var(--ink-primary); font-weight: 600; }
+  .project-content-tabs button.active::after { position: absolute; right: 8px; bottom: 0; left: 8px; height: 2px; border-radius: 2px 2px 0 0; background: var(--accent); content: ''; }
   .project-content-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .project-plan-list { display: grid; gap: 10px; margin: 0; }
   .project-plan-list div { display: grid; grid-template-columns: minmax(130px, 200px) 1fr; gap: 12px; padding: 12px 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--surface); }
