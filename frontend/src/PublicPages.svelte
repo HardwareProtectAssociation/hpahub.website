@@ -516,7 +516,7 @@
   {:else if error}<p class="message error" role="alert">{$t(error, errorParams)}</p>
   {:else if section === 'community'}
     {#if id}
-      <a href="/community">{$t('返回成员列表')}</a>
+      <a class="member-profile-back" href="/community">{$t('返回成员列表')}</a>
       <header class="profile-heading member-profile-heading">
         {#if data.avatarRedacted}<span class="avatar redacted-avatar" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if data.avatarUrl}<img class="avatar" src={data.avatarUrl} alt="" />{:else}<span class="avatar avatar-default" aria-hidden="true"></span>{/if}
         <div class="member-profile-copy">
@@ -1347,6 +1347,9 @@
   .public-skill-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
   .meta { color: var(--ink-subtle); font-size: 12px; }
   .member-profile-heading { align-items: flex-start; gap: 20px; }
+  .member-profile-back { display: inline-flex; align-items: center; min-height: 40px; margin-bottom: 8px; padding: 0 14px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--accent-deep); font-size: 13px; font-weight: 600; text-decoration: none; transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out); }
+  .member-profile-back:hover { background: var(--surface-tint); border-color: var(--border-strong); }
+  .member-profile-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .member-profile-copy { flex: 1; min-width: 0; }
   .member-name-titles { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 2px; }
   .member-name-title { font-size: 12px; font-weight: 700; line-height: 1.25; }
