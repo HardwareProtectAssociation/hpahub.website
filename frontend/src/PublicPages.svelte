@@ -115,7 +115,7 @@
         status: 'active',
         startedAt: endedAt,
         events: [
-          { at: endedAt, title: '联调主控板与固件', comment: '前置分支完成，连续任务已启动。' },
+          { at: endedAt, title: '联调主控板与固件', comment: '前置事件完成，连续任务已启动。' },
           { at: new Date(Date.parse(endedAt) + 60 * 60 * 1000).toISOString(), title: '完成整机验证', comment: '后续验证完成。' },
         ],
       };
@@ -134,7 +134,7 @@
     demoTimelineBranches = [...demoTimelineBranches, {
       id: timelineSequence, side, lane, name: '林岚', initials: '岚', color: 'mint', title: '后续整机联调', kind: 'continuous',
       status: startedAt ? 'active' : 'waiting', dependsOn: parent.id, startedAt: startedAt || '', endedAt: '', collapsed: false,
-      events: startedAt ? [{ at: startedAt, title: '联调主控板与固件', comment: '前置分支完成，连续任务已启动。' }] : [],
+      events: startedAt ? [{ at: startedAt, title: '联调主控板与固件', comment: '前置事件完成，连续任务已启动。' }] : [],
     }];
   }
   function toggleDemoBranch(branchId) {
@@ -950,8 +950,8 @@
           </dl>
           <section class="timeline-preview" aria-labelledby="timeline-preview-title">
             <div class="timeline-heading">
-              <div><p class="timeline-eyebrow">{$t('交互原型 · 示例数据')}</p><h3 id="timeline-preview-title">{$t('项目时间轴')}</h3><p>{$t('一个月 · 三位成员 · 每条分支可串联进展')}</p></div>
-              <button type="button" class="timeline-start-button" on:click={startDemoBranch}><span aria-hidden="true">＋</span>{$t('开始独立分支')}</button>
+              <div><p class="timeline-eyebrow">{$t('交互原型 · 示例数据')}</p><h3 id="timeline-preview-title">{$t('项目时间轴')}</h3><p>{$t('一个月 · 三位成员 · 每个事件可串联进展')}</p></div>
+              <button type="button" class="timeline-start-button" on:click={startDemoBranch}><span aria-hidden="true">＋</span>{$t('开始独立事件')}</button>
             </div>
             <div class="timeline-month"><span>{$t('项目开始')}</span><strong>{timelineDate(timelineTicks[0])}</strong><span class="timeline-month-rule"></span><strong>{timelineDate(timelineTicks[3])}</strong><span>{$t('一个月后')}</span></div>
             <div class="timeline-scroll">
@@ -963,11 +963,11 @@
                 {#each demoTimelineBranches.filter((item) => item.status !== 'waiting') as branch (branch.id)}
                   <div class={`timeline-branch ${branch.side} ${branch.color} ${branch.collapsed ? 'collapsed' : ''}`} style={`--start-y:${timelinePosition(branch.startedAt)};--end-y:${timelinePosition(branch.endedAt || '2026-02-01T00:00:00+08:00')};--lane:${branch.lane}%`}>
                     <div class="timeline-branch-path"></div>
-                    <div class="timeline-branch-connector start" role="img" aria-label={`${$t('分支开始')} ${timelineDate(branch.startedAt)}`} title={`${$t('分支开始')} ${timelineDate(branch.startedAt)}`}><i class="axis-node"></i><i class="lane-node"></i></div>
-                    {#if branch.endedAt}<div class="timeline-branch-connector end" role="img" aria-label={`${$t('分支结束')} ${timelineDate(branch.endedAt)}`} title={`${$t('分支结束')} ${timelineDate(branch.endedAt)}`}><i class="axis-node"></i><i class="lane-node"></i></div>{/if}
-                    <div class="timeline-end-label head"><span class={`timeline-avatar ${branch.color}`} aria-hidden="true">{branch.initials}</span><strong>{$t(branch.title)}</strong><small>{$t(branch.kind === 'continuous' ? '连续分支' : '独立分支')} · {branch.name} · {$t('分支开始')} {timelineDate(branch.startedAt)}</small></div>
-                    {#if branch.endedAt}<div class="timeline-end-label tail"><strong>{$t('分支结束')}</strong><small>{timelineDate(branch.endedAt)}</small></div>{/if}
-                    <div class="timeline-branch-controls"><button type="button" aria-label={$t(branch.collapsed ? '展开分支' : '收起分支')} aria-expanded={!branch.collapsed} on:click={() => toggleDemoBranch(branch.id)}>{$t(branch.collapsed ? '展开' : '收起')}</button></div>
+                    <div class="timeline-branch-connector start" role="img" aria-label={`${$t('事件开始')} ${timelineDate(branch.startedAt)}`} title={`${$t('事件开始')} ${timelineDate(branch.startedAt)}`}><i class="axis-node"></i><i class="lane-node"></i></div>
+                    {#if branch.endedAt}<div class="timeline-branch-connector end" role="img" aria-label={`${$t('事件结束')} ${timelineDate(branch.endedAt)}`} title={`${$t('事件结束')} ${timelineDate(branch.endedAt)}`}><i class="axis-node"></i><i class="lane-node"></i></div>{/if}
+                    <div class="timeline-end-label head"><span class={`timeline-avatar ${branch.color}`} aria-hidden="true">{branch.initials}</span><strong>{$t(branch.title)}</strong><small>{$t(branch.kind === 'continuous' ? '连续事件' : '独立事件')} · {branch.name} · {$t('事件开始')} {timelineDate(branch.startedAt)}</small></div>
+                    {#if branch.endedAt}<div class="timeline-end-label tail"><strong>{$t('事件结束')}</strong><small>{timelineDate(branch.endedAt)}</small></div>{/if}
+                    <div class="timeline-branch-controls"><button type="button" aria-label={$t(branch.collapsed ? '展开事件' : '收起事件')} aria-expanded={!branch.collapsed} on:click={() => toggleDemoBranch(branch.id)}>{$t(branch.collapsed ? '展开' : '收起')}</button></div>
                     {#each branch.events as event, eventIndex (eventIndex)}
                       <div class="timeline-event-node" style={`--point-y:${timelinePosition(event.at)}`}>
                         <div class="timeline-event-guide"></div><i class="axis-node"></i><i class="lane-node"></i>
@@ -977,19 +977,19 @@
                     {#each demoTimelineBranches.filter((child) => child.dependsOn === branch.id && child.status === 'waiting') as waitingBranch (waitingBranch.id)}
                       <div class={`timeline-waiting-node ${waitingBranch.side} ${waitingBranch.color}`} style={`--point-y:${timelinePosition(branch.events.at(-1)?.at || branch.startedAt)};--parent-lane:${branch.lane}%;--child-lane:${waitingBranch.lane}%;--line-left:${Math.min(branch.lane, waitingBranch.lane)}%;--line-width:${Math.abs(branch.lane - waitingBranch.lane)}%`}>
                         <div class="timeline-waiting-connector"></div><i class="timeline-waiting-parent"></i><i class="timeline-waiting-child"></i>
-                        <div class="timeline-waiting-label"><span class={`timeline-avatar timeline-waiting-avatar ${waitingBranch.color}`} title={waitingBranch.name} aria-label={waitingBranch.name}>{waitingBranch.initials}</span><strong>{$t(waitingBranch.title)}</strong><small>{$t('等待前置任务完成')}</small></div>
+                        <div class="timeline-waiting-label"><span class={`timeline-avatar timeline-waiting-avatar ${waitingBranch.color}`} title={waitingBranch.name} aria-label={waitingBranch.name}>{waitingBranch.initials}</span><strong>{$t(waitingBranch.title)}</strong><small>{$t('等待前置事件完成')}</small></div>
                       </div>
                     {/each}
                     <div class="timeline-branch-actions">
-                      <button type="button" on:click={() => addContinuousDemoBranch(branch.id)}>＋ {$t('添加连续分支')}</button>
-                      {#if branch.status === 'active'}<button type="button" on:click={() => addDemoTimelineEvent(branch.id)}>＋ {$t('添加事件')}</button><button type="button" class="timeline-end-button" on:click={() => endDemoBranch(branch.id)}>{$t('结束分支')}</button>{/if}
+                      <button type="button" on:click={() => addContinuousDemoBranch(branch.id)}>＋ {$t('添加连续事件')}</button>
+                      {#if branch.status === 'active'}<button type="button" on:click={() => addDemoTimelineEvent(branch.id)}>＋ {$t('添加事件')}</button><button type="button" class="timeline-end-button" on:click={() => endDemoBranch(branch.id)}>{$t('结束事件')}</button>{/if}
                     </div>
                   </div>
                 {/each}
               </div>
             </div>
             <p class="timeline-mobile-hint">{$t('横向滚动查看时间轴')}</p>
-            <p class="timeline-demo-note">{$t('节点使用同一时间刻度，分支端点及事件均精确到分钟。')} {$t('这是可操作的界面预览，操作仅保存在当前页面。')}</p>
+            <p class="timeline-demo-note">{$t('节点使用同一时间刻度，事件起止端点及时间点均精确到分钟。')} {$t('这是可操作的界面预览，操作仅保存在当前页面。')}</p>
           </section>
         </section>
       {/if}
