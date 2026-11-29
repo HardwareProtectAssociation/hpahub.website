@@ -389,6 +389,7 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		project.Set("adventure_style", input.AdventureStyle)
 		project.Set("project_nature", input.ProjectNature)
 		project.Set("project_needs", projectNeeds)
+		project.Set("satisfied_project_needs", []string{})
 		project.Set("provider_offers", providerOffers)
 		project.Set("project_need_details", needDetails)
 		project.Set("provider_offer_details", offerDetails)
@@ -727,6 +728,17 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 			project.Set("repeat_limit", input.RepeatLimit)
 			project.Set("status_reason", input.StatusReason)
 			project.Set("project_needs", needs)
+			selectedNeeds := make(map[string]bool, len(needs))
+			for _, need := range needs {
+				selectedNeeds[need] = true
+			}
+			satisfiedNeeds := make([]string, 0)
+			for _, need := range project.GetStringSlice("satisfied_project_needs") {
+				if selectedNeeds[need] {
+					satisfiedNeeds = append(satisfiedNeeds, need)
+				}
+			}
+			project.Set("satisfied_project_needs", satisfiedNeeds)
 			project.Set("provider_offers", offers)
 			project.Set("project_need_details", needDetails)
 			project.Set("provider_offer_details", offerDetails)

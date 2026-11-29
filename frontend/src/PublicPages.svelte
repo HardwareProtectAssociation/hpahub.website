@@ -314,6 +314,9 @@
         data = { ...data, departureRequest: result };
         if (result.status === 'approved') { window.location.reload(); return; }
       }
+      if (path.startsWith('needs/') && result) {
+        data = { ...data, satisfiedProjectNeeds: result.satisfiedProjectNeeds };
+      }
       await loadManagement();
     } catch (err) { managementError = err.message || '操作失败'; }
     finally { managementBusy = false; }
@@ -780,7 +783,7 @@
             <tr><th scope="row">{$t('危险性')}</th><td>{projectInfo.dangerLevel ? $t(({ low: '低', medium: '中', high: '高', extreme: '极高' })[projectInfo.dangerLevel] || projectInfo.dangerLevel) : $t('未填写')}</td></tr>
             <tr><th scope="row">{$t('难度')}</th><td>{projectInfo.taskDifficulty ? $t(({ easy: '简单', normal: '一般', hard: '困难', extreme: '极难' })[projectInfo.taskDifficulty] || projectInfo.taskDifficulty) : $t('未填写')}</td></tr>
             <tr><th scope="row">{$t('项目设置')}</th><td class="info-tags"><span>{$t('是否接受赞助')}：{$t(projectInfo.acceptsSponsorship ? '是' : '否')}</span><span>{$t('允许他人管理')}：{$t(projectInfo.allowOthersManagement ? '是' : '否')}</span><span>{$t('是否需要保密')}：{$t(projectInfo.confidentialityRequested ? '是' : '否')}</span></td></tr>
-            <tr><th scope="row">{$t('项目需要')}</th><td>{#if projectInfo.projectNeeds?.length}{projectInfo.projectNeeds.map((need) => $t(({ funding: '资金支持', technical: '技术支持', equipment: '设备支持', venue: '场地支持', manpower: '人手支持', promotion: '宣传支持', emotional: '情绪支持' })[need] || need) + (projectInfo.projectNeedDetails?.[need] ? '：' + projectInfo.projectNeedDetails[need] : '')).join(' · ')}{:else}{$t('未填写')}{/if}</td></tr>
+            <tr><th scope="row">{$t('项目需要')}</th><td>{#if projectInfo.projectNeeds?.length}{projectInfo.projectNeeds.map((need) => $t(({ funding: '资金支持', technical: '技术支持', equipment: '设备支持', venue: '场地支持', manpower: '人手支持', promotion: '宣传支持', emotional: '情绪支持' })[need] || need) + (projectInfo.projectNeedDetails?.[need] ? '：' + projectInfo.projectNeedDetails[need] : '') + (data.satisfiedProjectNeeds?.includes(need) ? ' · ' + $t('已满足') : '')).join(' · ')}{:else}{$t('未填写')}{/if}</td></tr>
             <tr><th scope="row">{$t('发起人可提供')}</th><td>{#if projectInfo.providerOffers?.length}{projectInfo.providerOffers.map((offer) => $t(({ technical: '技术', funding: '资金', equipment: '设备', venue: '场地', manpower: '人手', promotion: '宣传', title: '头衔认证' })[offer] || offer) + (projectInfo.providerOfferDetails?.[offer] ? '：' + projectInfo.providerOfferDetails[offer] : '')).join(' · ')}{:else}{$t('未填写')}{/if}</td></tr>
             <tr><th scope="row">{$t('协作方式')}</th><td>{projectInfo.collaborationMode ? $t(projectInfo.collaborationMode === 'independent' ? '独立项目' : '协作项目') : $t('未填写')}</td></tr>
             {#if projectInfo.collaborationMode === 'collaborative'}<tr><th scope="row">{$t('加入方式')}</th><td>{$t(projectInfo.joinMode === 'open' ? '自由加入' : '申请加入')}</td></tr>{/if}
@@ -876,6 +879,11 @@
         <section class="project-section">
           <h2>{$t('项目管理')}</h2>
           {#if managementError}<p class="message error" role="alert">{$t(managementError)}</p>{/if}
+          {#if management.projectNeeds?.length}<h3>{$t('项目需要')}</h3>
+            {#each management.projectNeeds as need}
+              <label class="management-row project-need-row"><span>{$t(({ funding: '资金支持', technical: '技术支持', equipment: '设备支持', venue: '场地支持', manpower: '人手支持', promotion: '宣传支持', emotional: '情绪支持' })[need] || need)}</span><span class="management-need-check"><input type="checkbox" checked={management.satisfiedProjectNeeds?.includes(need)} disabled={managementBusy} on:change={(event) => updateManagement('needs/' + encodeURIComponent(need) + '/satisfied', { satisfied: event.currentTarget.checked })} />{$t('已满足')}</span></label>
+            {/each}
+          {/if}
           {#if management.requests.length}<h3>{$t('加入申请')}</h3>
             {#each management.requests as request}
               <div class="management-row"><span>{request.name} · {$t(request.source === 'improvement' ? '申请改进' : '申请加入')} {request.profession} {request.ability} {request.time} {request.message}</span><button type="button" disabled={managementBusy} on:click={() => updateManagement('applications/' + encodeURIComponent(request.id), { status: 'accepted' })}>{$t('通过')}</button><button type="button" disabled={managementBusy} on:click={() => updateManagement('applications/' + encodeURIComponent(request.id), { status: 'rejected' })}>{$t('拒绝')}</button></div>
@@ -1304,6 +1312,8 @@
   .project-stages p { margin: 4px 0; color: var(--ink-muted); font-size: 13px; }
   .project-stage-state { color: var(--ink-subtle); font-size: 12px; }
   .management-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; }
+  .project-need-row { justify-content: space-between; }
+  .management-need-check { display: inline-flex; align-items: center; gap: 8px; }
   .relationship-map { max-width: 760px; padding: 16px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-soft); }
   .relationship-node { position: relative; display: flex; min-width: 0; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--surface); }
   .relationship-root { width: fit-content; max-width: 100%; border-color: var(--border-default); }

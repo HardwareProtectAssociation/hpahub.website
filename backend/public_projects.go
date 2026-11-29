@@ -76,6 +76,7 @@ type publicProjectDetail struct {
 	ProjectNature            string                `json:"projectNature"`
 	StatusReason             string                `json:"statusReason,omitempty"`
 	ProjectNeeds             []string              `json:"projectNeeds"`
+	SatisfiedProjectNeeds    []string              `json:"satisfiedProjectNeeds"`
 	ProviderOffers           []string              `json:"providerOffers"`
 	ProjectNeedDetails       map[string]string     `json:"projectNeedDetails"`
 	ProviderOfferDetails     map[string]string     `json:"providerOfferDetails"`
@@ -295,6 +296,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 			ProjectNature:            project.GetString("project_nature"),
 			StatusReason:             project.GetString("status_reason"),
 			ProjectNeeds:             project.GetStringSlice("project_needs"),
+			SatisfiedProjectNeeds:    project.GetStringSlice("satisfied_project_needs"),
 			ProviderOffers:           project.GetStringSlice("provider_offers"),
 			ProjectNeedDetails:       projectSelectionDetails(project, "project_need_details"),
 			ProviderOfferDetails:     projectSelectionDetails(project, "provider_offer_details"),

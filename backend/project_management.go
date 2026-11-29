@@ -157,7 +157,68 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 			completionItems = append(completionItems, map[string]any{"id": request.Id, "userId": user.Id, "name": name, "number": request.GetInt("completion_number"), "message": request.GetString("message")})
 		}
 		isOwner := project.GetString("owner_user_id") == viewer.Id
-		return e.JSON(200, map[string]any{"members": memberItems, "requests": requestItems, "completionRequests": completionItems, "departureRequests": departures, "canAssign": project.GetBool("allow_others_management") && isOwner, "isOwner": isOwner, "viewerId": viewer.Id, "titleAwardName": titleOffer, "titleAwardAvailable": titleOffer != "" && project.GetString("execution_status") == "completed" && project.GetString("review_status") == "approved"})
+		return e.JSON(200, map[string]any{"members": memberItems, "requests": requestItems, "completionRequests": completionItems, "departureRequests": departures, "projectNeeds": project.GetStringSlice("project_needs"), "satisfiedProjectNeeds": project.GetStringSlice("satisfied_project_needs"), "canAssign": project.GetBool("allow_others_management") && isOwner, "isOwner": isOwner, "viewerId": viewer.Id, "titleAwardName": titleOffer, "titleAwardAvailable": titleOffer != "" && project.GetString("execution_status") == "completed" && project.GetString("review_status") == "approved"})
+	})
+	e.Router.PATCH("/api/hpahub/projects/{id}/needs/{need}/satisfied", func(e *core.RequestEvent) error {
+		noCache(e)
+		if e.Auth == nil {
+			return e.UnauthorizedError("Authentication required.", nil)
+		}
+		viewer, ok, err := personalCenterOwner(e.App, e.Auth)
+		if err != nil || !ok {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
+		need := e.Request.PathValue("need")
+		if !validProjectNeeds[need] {
+			return e.BadRequestError("Invalid project need.", nil)
+		}
+		var input struct {
+			Satisfied bool `json:"satisfied"`
+		}
+		if err := e.BindBody(&input); err != nil {
+			return e.BadRequestError("Invalid project need status.", err)
+		}
+		var satisfiedNeeds []string
+		err = e.App.RunInTransaction(func(tx core.App) error {
+			project, err := tx.FindRecordById("projects", e.Request.PathValue("id"))
+			if err != nil || project.GetString("deleted_at") != "" {
+				return e.NotFoundError("Not found.", nil)
+			}
+			if !canManageProject(tx, project, viewer.Id) {
+				return e.ForbiddenError("Insufficient permissions.", nil)
+			}
+			needIsSelected := false
+			for _, selectedNeed := range project.GetStringSlice("project_needs") {
+				if selectedNeed == need {
+					needIsSelected = true
+					break
+				}
+			}
+			if !needIsSelected {
+				return e.BadRequestError("The project does not have this need.", nil)
+			}
+			satisfied := map[string]bool{}
+			for _, value := range project.GetStringSlice("satisfied_project_needs") {
+				satisfied[value] = true
+			}
+			if input.Satisfied {
+				satisfied[need] = true
+			} else {
+				delete(satisfied, need)
+			}
+			satisfiedNeeds = make([]string, 0, len(satisfied))
+			for _, value := range project.GetStringSlice("project_needs") {
+				if satisfied[value] {
+					satisfiedNeeds = append(satisfiedNeeds, value)
+				}
+			}
+			project.Set("satisfied_project_needs", satisfiedNeeds)
+			return tx.Save(project)
+		})
+		if err != nil {
+			return err
+		}
+		return e.JSON(200, map[string]any{"satisfiedProjectNeeds": satisfiedNeeds})
 	})
 	e.Router.POST("/api/hpahub/projects/{id}/completions", func(e *core.RequestEvent) error {
 		noCache(e)

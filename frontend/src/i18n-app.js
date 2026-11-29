@@ -603,6 +603,7 @@ export default {
   '人手支持': ['人手支持', '人員支援', 'Staffing support'],
   '宣传支持': ['宣傳支持', '広報支援', 'Promotion support'],
   '情绪支持': ['情緒支持', '精神面の支援', 'Emotional support'],
+  '已满足': ['已滿足', '充足済み', 'Satisfied'],
   '技术': ['技術', '技術', 'Technical'],
   '场地': ['場地', '会場', 'Venue'],
   '人手': ['人手', '人員', 'Staff'],
