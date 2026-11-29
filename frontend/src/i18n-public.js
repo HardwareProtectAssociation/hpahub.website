@@ -12,6 +12,7 @@ export default {
   '{count} 小时前': ['{count} 小時前', '{count}時間前', '{count} hours ago'],
   '{count} 天前': ['{count} 天前', '{count}日前', '{count} days ago'],
   '人员安排': ['人員安排', 'メンバー構成', 'People'],
+  '人物关系图': ['人物關係圖', '人物相関図', 'Relationship map'],
   '项目规划': ['專案規劃', 'プロジェクト計画', 'Planning'],
   '项目进度': ['專案進度', 'プロジェクトの進捗', 'Progress'],
   '项目页面分类': ['專案頁面分類', 'プロジェクトページの分類', 'Project page sections'],

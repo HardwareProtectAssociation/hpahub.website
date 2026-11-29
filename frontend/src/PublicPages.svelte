@@ -930,7 +930,7 @@
       {/if}
       {#if projectContentTab === 'people'}
       <section id="project-panel-people" class="project-section" role="tabpanel" aria-labelledby="project-tab-people">
-        <h2>{$t('协作成员')}</h2>
+        <h2>{$t('人物关系图')}</h2>
         {#if data.members?.length}
           <ul class="project-members">
             {#each data.members as member}
