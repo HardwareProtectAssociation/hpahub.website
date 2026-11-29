@@ -1287,7 +1287,6 @@
   .project-card p { margin: 0 0 10px; color: var(--ink-muted); }
   .project-card p.project-owner { margin-bottom: 0; }
   .project-description { margin-top: 16px; max-width: 70ch; white-space: pre-wrap; color: var(--ink-secondary); }
-  .project-back-link { text-decoration: none; }
   .project-detail-head { margin: 24px 0 32px; }
   .project-detail-head a { text-decoration: none; }
   .project-information { margin: 20px 0; }
@@ -1347,9 +1346,9 @@
   .public-skill-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
   .meta { color: var(--ink-subtle); font-size: 12px; }
   .member-profile-heading { align-items: flex-start; gap: 20px; }
-  .member-profile-back { display: inline-flex; align-items: center; min-height: 40px; margin-bottom: 8px; padding: 0 14px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--accent-deep); font-size: 13px; font-weight: 600; text-decoration: none; transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out); }
-  .member-profile-back:hover { background: var(--surface-tint); border-color: var(--border-strong); }
-  .member-profile-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .member-profile-back, .project-back-link { display: inline-flex; align-items: center; min-height: 40px; margin-bottom: 8px; padding: 0 14px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--accent-deep); font-size: 13px; font-weight: 600; text-decoration: none; transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out); }
+  .member-profile-back:hover, .project-back-link:hover { background: var(--surface-tint); border-color: var(--border-strong); }
+  .member-profile-back:focus-visible, .project-back-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .member-profile-copy { flex: 1; min-width: 0; }
   .member-name-titles { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 2px; }
   .member-name-title { font-size: 12px; font-weight: 700; line-height: 1.25; }
