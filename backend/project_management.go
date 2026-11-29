@@ -156,7 +156,8 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 			}
 			completionItems = append(completionItems, map[string]any{"id": request.Id, "userId": user.Id, "name": name, "number": request.GetInt("completion_number"), "message": request.GetString("message")})
 		}
-		return e.JSON(200, map[string]any{"members": memberItems, "requests": requestItems, "completionRequests": completionItems, "departureRequests": departures, "canAssign": project.GetBool("allow_others_management"), "isOwner": project.GetString("owner_user_id") == viewer.Id, "viewerId": viewer.Id, "titleAwardName": titleOffer, "titleAwardAvailable": titleOffer != "" && project.GetString("execution_status") == "completed" && project.GetString("review_status") == "approved"})
+		isOwner := project.GetString("owner_user_id") == viewer.Id
+		return e.JSON(200, map[string]any{"members": memberItems, "requests": requestItems, "completionRequests": completionItems, "departureRequests": departures, "canAssign": project.GetBool("allow_others_management") && isOwner, "isOwner": isOwner, "viewerId": viewer.Id, "titleAwardName": titleOffer, "titleAwardAvailable": titleOffer != "" && project.GetString("execution_status") == "completed" && project.GetString("review_status") == "approved"})
 	})
 	e.Router.POST("/api/hpahub/projects/{id}/completions", func(e *core.RequestEvent) error {
 		noCache(e)
@@ -292,7 +293,7 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 			if err != nil || project.GetString("deleted_at") != "" {
 				return e.NotFoundError("Not found.", nil)
 			}
-			if !project.GetBool("allow_others_management") || !canManageProject(tx, project, viewer.Id) {
+			if !project.GetBool("allow_others_management") || project.GetString("owner_user_id") != viewer.Id {
 				return e.ForbiddenError("Insufficient permissions.", nil)
 			}
 			target := e.Request.PathValue("user")

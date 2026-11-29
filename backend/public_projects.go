@@ -693,24 +693,13 @@ func projectHallCard(e *core.RequestEvent, project *core.Record, users map[strin
 	ownerID := project.GetString("owner_user_id")
 	owner := display(ownerID)
 	card.Managers = []publicProjectMember{owner}
-	card.CoreMembers = []publicProjectMember{owner}
-	coreMemberIDs := map[string]bool{ownerID: true}
 	members, err := e.App.FindRecordsByFilter("project_members", `project_id = {:project} && status = "active"`, "joined_at", 0, 0, dbx.Params{"project": project.Id})
 	if err != nil {
 		return card, err
 	}
 	memberIDs := map[string]bool{ownerID: true}
 	for _, member := range members {
-		memberID := member.GetString("user_id")
-		memberIDs[memberID] = true
-		if !coreMemberIDs[memberID] {
-			coreMemberIDs[memberID] = true
-			if len(card.CoreMembers) < 4 {
-				card.CoreMembers = append(card.CoreMembers, display(memberID))
-			} else {
-				card.CoreMembersHasMore = true
-			}
-		}
+		memberIDs[member.GetString("user_id")] = true
 	}
 	card.ParticipantCount = len(memberIDs)
 	if project.GetBool("allow_others_management") {
@@ -724,6 +713,11 @@ func projectHallCard(e *core.RequestEvent, project *core.Record, users map[strin
 				card.Managers = append(card.Managers, display(id))
 			}
 		}
+	}
+	card.CoreMembers = card.Managers
+	if len(card.CoreMembers) > 4 {
+		card.CoreMembers = card.CoreMembers[:4]
+		card.CoreMembersHasMore = true
 	}
 	return card, nil
 }
