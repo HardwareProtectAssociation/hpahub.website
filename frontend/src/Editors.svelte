@@ -12,7 +12,7 @@
   export let cardsOnly = false;
   export let votesOnly = false;
   const dispatch = createEventDispatcher();
-  let profile = { name: '', bio: '', profilePublic: false, avatarUrl: '', currentStatus: '' };
+  let profile = { name: '', profilePublic: false, avatarUrl: '', currentStatus: '' };
   let publicProfileId = '';
   let records = [];
   let current = null;
@@ -178,7 +178,7 @@
     busy = true; error = ''; notice = '';
     try {
       const body = new FormData();
-      body.set('name', profile.name); body.set('bio', profile.bio); body.set('profilePublic', String(profile.profilePublic)); body.set('currentStatus', profile.currentStatus || '');
+      body.set('name', profile.name); body.set('profilePublic', String(profile.profilePublic)); body.set('currentStatus', profile.currentStatus || '');
       if (avatar && !removeAvatar) { body.set('avatar', avatar); body.set('avatarThumb', avatarThumb); }
       if (removeAvatar) body.set('removeAvatar', 'true');
       const result = await request('/api/hpahub/me/center/profile', { method: 'PATCH', body });
@@ -306,7 +306,6 @@
       {#if profile.canEditProfile === false}<p class="message error" role="status">{$t('个人资料每7天只能修改一次')} · {new Date(profile.nextProfileEditAt).toLocaleString()}</p>{/if}
       {#if avatarPreview && !removeAvatar}<img class="avatar" src={avatarPreview} alt={$t('新头像预览')} />{:else if profile.avatarUrl && previews[profile.avatarUrl] && !removeAvatar}<img class="avatar" src={previews[profile.avatarUrl]} alt={$t('当前头像')} />{/if}
       <label>{$t('昵称')} <input bind:value={profile.name} maxlength="80" required /></label>
-      <label>{$t('简介')} <textarea bind:value={profile.bio} maxlength="600" rows="4"></textarea></label>
       <div class="select-field"><span>{$t('当前状态')}</span><Select bind:value={profile.currentStatus} ariaLabel={$t('当前状态')} options={[{ value: '', label: $t('未设置') }, { value: 'busy', label: $t('忙碌') }, { value: 'free', label: $t('空闲') }]} /></div>
       <AvatarCrop on:crop={selectAvatar} on:pending={(event) => cropPending = event.detail} />
       {#if profile.avatarUrl}<label class="check-label"><input type="checkbox" bind:checked={removeAvatar} on:change={() => { if (removeAvatar) { avatar = null; avatarThumb = null; } }} /> {$t('删除头像')}</label>{/if}

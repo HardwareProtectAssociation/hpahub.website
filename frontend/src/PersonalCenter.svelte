@@ -18,7 +18,6 @@
   let saving = false;
   let formError = '';
   let formName = '';
-  let formBio = '';
   let formPublic = false;
   let formGender = '';
   let formAge = '';
@@ -162,7 +161,6 @@
   function startEdit() {
     if (data?.profile?.canEditProfile === false) return;
     formName = data?.profile?.name || '';
-    formBio = data?.profile?.bio || '';
     formPublic = !!data?.profile?.profilePublic;
     formGender = data?.profile?.gender || '';
     formAge = data?.profile?.age || '';
@@ -253,7 +251,6 @@
     try {
       const body = new FormData();
       body.set('name', name);
-      body.set('bio', formBio);
       body.set('gender', formGender);
       body.set('age', String(formAge || 0));
       body.set('birthday', formBirthday);
@@ -458,7 +455,6 @@
       <div class="profile-copy">
         <h1 id="center-name">{data.profile.name || $t('未设置昵称')}</h1>
         {#if data.profile.officialTitles?.length}<div class="profile-meta">{#each data.profile.officialTitles as title}<span class="profile-badge title-badge">{$t(title.isOfficial ? '官方头衔' : '项目头衔')} · {title.name}{#if !title.isOfficial && title.issuedByName} · {$t('授予者')}：{title.issuedByName}{/if}</span>{/each}</div>{/if}
-        {#if data.profile.bio}<p class="center-bio">{data.profile.bio}</p>{/if}
         {#if data.profile.currentStatus || data.profile.gender || data.profile.age || data.profile.birthday || data.profile.profileTitle || data.profile.activityAreas?.length}
           <div class="profile-meta" aria-label={$t('个人资料')}>
             {#if data.profile.currentStatus}<span class={`profile-badge status-badge status-${data.profile.currentStatus}`}>{$t('当前状态')} · {$t(currentStatusLabels[data.profile.currentStatus] || data.profile.currentStatus)}</span>{/if}
@@ -518,7 +514,6 @@
           </div>
           <label class="edit-field">{$t('昵称')}<input bind:value={formName} maxlength="80" required /></label>
         </div>
-        <label class="edit-field">{$t('简介')}<textarea bind:value={formBio} maxlength="600" rows="4"></textarea></label>
         <div class="edit-grid">
           <div class="edit-field"><span>{$t('性别')}</span><Select bind:value={formGender} ariaLabel={$t('性别')} options={[{ value: '', label: $t('未填写') }, ...genderOptions.map(([value, label]) => ({ value, label: $t(label) }))]} /></div>
           <label class="edit-field">{$t('年龄')}<input type="number" min="1" max="120" bind:value={formAge} placeholder={$t('可不填')} /></label>
@@ -841,7 +836,6 @@
   .personal-center { width: min(1200px, 88%); }
   .center-profile { align-items: flex-start; border-bottom: 1px solid var(--border-subtle); padding-bottom: 28px; }
   .center-profile h1 { margin: 0 0 6px; font-size: clamp(28px, 3vw, 40px); line-height: 1.2; letter-spacing: -0.035em; font-weight: 700; }
-  .center-bio { margin: 0 0 14px; max-width: 70ch; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-secondary); }
   .profile-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 0 10px; font-size: 12px; }
   .center-contacts { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 10px; color: var(--ink-muted); font-size: 13px; }
   .center-contacts strong { color: var(--accent-deep); }
