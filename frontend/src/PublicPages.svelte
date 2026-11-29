@@ -1220,7 +1220,7 @@
   .project-card-tab.project-id-tab, .project-card-tab.project-level-tab, .project-card-tab.project-status { background: var(--surface); color: var(--ink-secondary); }
   .project-card-tab.project-id-tab { font-family: var(--font-mono); font-size: 11px; }
   .project-card-tab.project-level-tab .rank { margin-left: 6px; font-size: 14px; }
-  .project-card-tab.project-level-tab .rank-text.rank-4 { background-image: linear-gradient(90deg, #ffd75e, #fff3ad, #ffbd32, #fff8d4, #ffd75e); }
+  .project-card-tab.project-level-tab .rank-text.rank-4 { background-image: linear-gradient(112deg, transparent 20%, #ffffffd9 38%, transparent 48%), conic-gradient(from 0deg at 50% 50%, #71f2c8, #62cfff, #d8fff2, #41c8b0, #82e5ed, #71f2c8); background-size: 240% 100%, 180% 180%; background-position: 150% 50%, 0% 50%; animation: rank-iridescent 4s ease-in-out infinite alternate; filter: drop-shadow(0 0 3px #48e6ce99); }
   .project-card-tab.project-level-tab .rank-text.rank-3 { background-image: linear-gradient(90deg, #dce8f3, #fff, #b9c9d8, #f8fbff, #dce8f3); }
   .project-card-tab.project-level-tab .rank-text.rank-1,
   .project-card-tab.project-level-tab .rank-text.rank-2 { background-image: none; animation: none; color: #fff; -webkit-text-fill-color: #fff; }
