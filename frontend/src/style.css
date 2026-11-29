@@ -1641,7 +1641,7 @@ body { background-color: var(--bg-canvas); background-image: radial-gradient(100
 .project-card::before {
   position: absolute;
   top: -12px;
-  left: 16px;
+  right: 16px;
   width: 84px;
   height: 12px;
   border: 1px solid var(--border-subtle);
