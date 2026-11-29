@@ -908,7 +908,9 @@
   .profile-actions { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 16px; font-size: 13px; }
   .profile-edit-lock { color: var(--ink-subtle); font-size: 13px; }
   .text-link { color: var(--accent-deep); text-underline-offset: 3px; font-weight: 600; }
-  .link-button { padding: 0; border: 0; background: none; color: var(--accent-deep); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .link-button { display: inline-flex; align-items: center; justify-content: center; width: auto; min-height: 40px; padding: 0 14px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--accent-deep); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out); }
+  .link-button:hover:not(:disabled) { background: var(--surface-tint); border-color: var(--border-strong); }
+  .link-button:disabled { opacity: .55; cursor: not-allowed; }
   .profile-edit { display: grid; gap: 16px; max-width: 760px; margin: 0 0 26px; padding: 24px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-sm); }
   .profile-edit .section-head { margin-bottom: 0; }
   .profile-edit .message { margin: 0; }
