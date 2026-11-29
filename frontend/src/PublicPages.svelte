@@ -950,11 +950,11 @@
           {#each hallProjects as project}
             <a class="public-card project-card project-card-link" href={'/showcase/' + encodeURIComponent(project.id)}>
               <div class="project-card-tabs" aria-label={$t('项目信息')}>
-                {#if project.projectNumber}<span class="project-id-tab">{project.projectNumber}</span>{/if}
-                {#if project.difficulty}<span class={`difficulty-star star-${difficultyRank(project.difficulty)}`} title={$t('级别：{level}', { level: project.difficulty })} aria-label={$t('级别：{level}', { level: project.difficulty })}>{$t('级别：{level}', { level: project.difficulty })}</span>{:else}<span class="rank-pending">{$t('级别：{level}', { level: $t('待定') })}</span>{/if}
+                <span class="project-card-tab project-id-tab">{project.projectNumber || '—'}</span>
+                {#if project.difficulty}<span class={`project-card-tab difficulty-star star-${difficultyRank(project.difficulty)}`} title={$t('级别{level}', { level: project.difficulty })} aria-label={$t('级别{level}', { level: project.difficulty })}>{$t('级别{level}', { level: project.difficulty })}</span>{:else}<span class="project-card-tab rank-pending">{$t('级别{level}', { level: $t('待定') })}</span>{/if}
+                <span class="project-card-tab project-status" class:done={project.status === 'completed'}>{statusLabel(project.status)}</span>
               </div>
               <h2>{project.title}</h2>
-              <div class="project-meta"><span class:done={project.status === 'completed'} class="project-status">{statusLabel(project.status)}</span></div>
               {#if project.coverUrl}<img class="project-card-cover" src={project.coverUrl} alt={project.title} loading="lazy" />{:else}<div class="project-cover-placeholder project-card-cover" aria-hidden="true"><span>HPA HUB</span></div>{/if}
               <div class="project-people">
                 <span class="people-block"><span class="people-label">{$t('发起人')}</span>{#if project.creatorRedacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if project.creatorAvatarUrl}<img class="people-avatar" src={project.creatorAvatarUrl} alt={project.creatorName || ''} title={project.creatorName || ''} loading="lazy" />{:else if project.creatorName}<span class="people-avatar" title={project.creatorName}></span>{:else}<span class="people-vacant">{$t('待加入')}</span>{/if}</span>
@@ -1194,10 +1194,13 @@
   .people-avatar-slot { display: inline-flex; }
   .owner-avatar { width: 22px; height: 22px; margin-right: 6px; border-radius: 50%; object-fit: cover; vertical-align: middle; background: var(--surface-tint); border: 1px solid var(--border-subtle); }
   .project-card-link { display: block; color: inherit; text-decoration: none; }
+  .project-card-link::before { display: none; }
   .project-card-link h2 { margin: 30px 0 10px; padding-right: 0; overflow: hidden; font-size: 14px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
-  .project-card-tabs { position: absolute; top: 14px; right: -12px; z-index: 2; display: flex; align-items: center; gap: 6px; }
-  .project-id-tab, .project-card-tabs .rank-pending { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; height: 28px; padding: 0 10px; border: 1px solid var(--border-default); border-radius: var(--radius-sm) 0 0 var(--radius-sm); background: var(--surface-elevated); color: var(--ink-secondary); font-family: var(--font-mono); font-size: 11px; font-weight: 700; line-height: 1; white-space: nowrap; }
-  .project-card-tabs .difficulty-star { position: static; min-width: 0; height: 28px; padding: 0 10px; border-radius: var(--radius-sm) 0 0 var(--radius-sm); font-family: inherit; font-size: 12px; white-space: nowrap; }
+  .project-card-tabs { position: absolute; top: -12px; left: 22px; z-index: 2; display: flex; align-items: flex-end; gap: 6px; }
+  .project-card-tab { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; height: 30px; padding: 0 10px; border: 1px solid var(--border-default); border-bottom: 0; border-radius: var(--radius-sm) var(--radius-sm) 0 0; font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; }
+  .project-card-tab.project-id-tab, .project-card-tab.project-status, .project-card-tab.rank-pending { background: var(--surface); color: var(--ink-secondary); }
+  .project-card-tab.project-id-tab { font-family: var(--font-mono); font-size: 11px; }
+  .project-card-tabs .difficulty-star { position: static; min-width: 0; height: 30px; padding: 0 10px; border-color: var(--border-default); border-radius: var(--radius-sm) var(--radius-sm) 0 0; font-family: inherit; font-size: 12px; white-space: nowrap; }
   .hall-toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 12px; }
   .hall-toolbar input { flex: 1 1 260px; min-width: 0; padding: 9px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--ink-primary); font: inherit; }
   .hall-sort { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-secondary); font-size: 13px; }
