@@ -711,7 +711,7 @@
     {:else if id}
       {#if pageAction === 'content'}
         <header class="project-content-heading">
-          <div><a href={'/showcase/' + encodeURIComponent(data.id)}>{$t('返回项目信息')}</a><p class="project-content-kicker">{$t('项目内容')}</p><h1>{data.title}</h1>{#if data.projectNumber}<small class="project-number">{data.projectNumber}</small>{/if}</div>
+          <div><p class="project-content-kicker">{$t('项目内容')}</p><h1>{data.title}</h1>{#if data.projectNumber}<small class="project-number">{data.projectNumber}</small>{/if}</div>
           {#if data.canFollow || data.canApply}<div class="project-detail-actions">
             {#if data.canFollow}<div class="follow-row">
               <button type="button" class:following={data.following} class="follow-button" on:click={toggleFollow} disabled={followBusy}>
