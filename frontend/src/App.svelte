@@ -16,13 +16,13 @@
 
   const pathname = location.pathname.replace(/\/+$/, '') || '/';
   if (pathname === '/gpu') location.replace('/hardware');
-  if (pathname === '/manage/showcase') location.replace('/?console=1&section=projects');
+  if (pathname === '/manage/showcase') location.replace('/?console=1&section=official');
 
   let token = sessionStorage.getItem('authToken') || '';
   let collection = sessionStorage.getItem('authCollection') || '';
   let checking = !!token;
   let page = 'home';
-  let consoleSection = 'directory';
+  let consoleSection = 'members';
   let menuOpen = false;
   let menuButton;
   let mainNavigation;
@@ -192,17 +192,22 @@
     menuOpen = false;
     page = 'console';
     error = '';
-    const defaultSection = isOctopus ? 'backup' : 'directory';
-    consoleSection = ['directory', 'projects', 'backup'].includes(section) ? section : defaultSection;
-    if (consoleSection === 'backup' && !isOctopus) consoleSection = 'directory';
+    const aliases = { directory: 'members', backup: 'settings' };
+    const requestedSection = aliases[section] || section;
+    const defaultSection = isOctopus ? 'settings' : 'members';
+    consoleSection = ['settings', 'members', 'projects', 'database', 'reviews', 'votes', 'official'].includes(requestedSection) ? requestedSection : defaultSection;
+    if (consoleSection === 'settings' && !isOctopus) consoleSection = 'members';
     history.replaceState(null, '', `/?console=1&section=${encodeURIComponent(consoleSection)}`);
-    if (role === 'octopus') await refresh();
+    if (consoleSection === 'settings' && isOctopus) await refresh();
   }
 
   function selectConsoleSection(section) {
-    if (section === 'backup' && !isOctopus) return;
+    if (section === 'settings' && !isOctopus) return;
     consoleSection = section;
+    error = '';
+    notice = '';
     history.replaceState(null, '', `/?console=1&section=${encodeURIComponent(section)}`);
+    if (section === 'settings') refresh();
   }
 
   function logout() {
@@ -480,20 +485,20 @@
     <PublicPages {pathname} {token} />
   {:else}
     <main class="dashboard">
-      <div class="breadcrumb">{$t('管理控制台')} <span>/</span> {$t(consoleSection === 'backup' ? '备份管理' : consoleSection === 'projects' ? '项目大厅管理' : '成员与项目')}</div>
-      {#if consoleSection === 'backup' && isOctopus}
-        <div class="page-heading"><div><h1>{$t('备份管理')}<span class="heading-dot">.</span></h1><p>{$t('管理自动备份策略，或随时创建一份备份。')}</p></div><button class="primary" on:click={createBackup} disabled={creating || loading}><span class="plus" aria-hidden="true">＋</span> {creating ? $t('正在创建…') : $t('立即备份')}</button></div>
-      {:else if consoleSection === 'directory'}
-        <div class="page-heading"><div><h1>{$t('管理控制台')}<span class="heading-dot">.</span></h1><p>{$t('查看成员信息、审批加入申请和项目状态。')}</p></div></div>
-      {/if}
+      <div class="breadcrumb">{$t('管理控制台')} <span>/</span> {$t(consoleSection === 'settings' ? '设置' : consoleSection === 'members' ? '成员管理' : consoleSection === 'projects' ? '项目管理' : consoleSection === 'database' ? '数据库管理' : consoleSection === 'reviews' ? '评测文章管理' : consoleSection === 'votes' ? '投票' : '官方发布')}</div>
+      <div class="page-heading"><div><h1>{$t(consoleSection === 'settings' ? '设置' : consoleSection === 'members' ? '成员管理' : consoleSection === 'projects' ? '项目管理' : consoleSection === 'database' ? '数据库管理' : consoleSection === 'reviews' ? '评测文章管理' : consoleSection === 'votes' ? '投票' : '官方发布')}<span class="heading-dot">.</span></h1>{#if consoleSection === 'settings'}<p>{$t('管理自动备份策略，或随时创建一份备份。')}</p>{/if}</div>{#if consoleSection === 'settings' && isOctopus}<button class="primary" on:click={createBackup} disabled={creating || loading}><span class="plus" aria-hidden="true">＋</span> {creating ? $t('正在创建…') : $t('立即备份')}</button>{/if}</div>
       <nav class="console-tabs" aria-label={$t('管理控制台')}>
-        <button type="button" class:primary={consoleSection === 'directory'} class:secondary={consoleSection !== 'directory'} aria-pressed={consoleSection === 'directory'} on:click={() => selectConsoleSection('directory')}>{$t('成员与项目')}</button>
-        <button type="button" class:primary={consoleSection === 'projects'} class:secondary={consoleSection !== 'projects'} aria-pressed={consoleSection === 'projects'} on:click={() => selectConsoleSection('projects')}>{$t('项目大厅管理')}</button>
-        {#if isOctopus}<button type="button" class:primary={consoleSection === 'backup'} class:secondary={consoleSection !== 'backup'} aria-pressed={consoleSection === 'backup'} on:click={() => selectConsoleSection('backup')}>{$t('备份管理')}</button>{/if}
+        {#if isOctopus}<button type="button" class:primary={consoleSection === 'settings'} class:secondary={consoleSection !== 'settings'} aria-pressed={consoleSection === 'settings'} on:click={() => selectConsoleSection('settings')}>{$t('设置')}</button>{/if}
+        <button type="button" class:primary={consoleSection === 'members'} class:secondary={consoleSection !== 'members'} aria-pressed={consoleSection === 'members'} on:click={() => selectConsoleSection('members')}>{$t('成员管理')}</button>
+        <button type="button" class:primary={consoleSection === 'projects'} class:secondary={consoleSection !== 'projects'} aria-pressed={consoleSection === 'projects'} on:click={() => selectConsoleSection('projects')}>{$t('项目管理')}</button>
+        <button type="button" class:primary={consoleSection === 'database'} class:secondary={consoleSection !== 'database'} aria-pressed={consoleSection === 'database'} on:click={() => selectConsoleSection('database')}>{$t('数据库管理')}</button>
+        <button type="button" class:primary={consoleSection === 'reviews'} class:secondary={consoleSection !== 'reviews'} aria-pressed={consoleSection === 'reviews'} on:click={() => selectConsoleSection('reviews')}>{$t('评测文章管理')}</button>
+        <button type="button" class:primary={consoleSection === 'votes'} class:secondary={consoleSection !== 'votes'} aria-pressed={consoleSection === 'votes'} on:click={() => selectConsoleSection('votes')}>{$t('投票')}</button>
+        <button type="button" class:primary={consoleSection === 'official'} class:secondary={consoleSection !== 'official'} aria-pressed={consoleSection === 'official'} on:click={() => selectConsoleSection('official')}>{$t('官方发布')}</button>
       </nav>
       {#if error}<div class="message error" role="alert">{$t(error)}</div>{/if}
       {#if notice}<div class="message success" role="status">{notice}</div>{/if}
-      {#if consoleSection === 'backup' && isOctopus}
+      {#if consoleSection === 'settings' && isOctopus}
       <div class="content-grid">
         <section class="policy-section" aria-labelledby="policy-title">
           <div class="section-head"><div><div class="section-icon" aria-hidden="true">◷</div><h2 id="policy-title">{$t('自动备份')}</h2><p>{$t('设置备份频率与保留数量。')}</p></div><span class:enabled={Number(policy.intervalHours) > 0} class="status"><span></span>{Number(policy.intervalHours) > 0 ? $t('已启用') : $t('未启用')}</span></div>
@@ -517,10 +522,20 @@
           <div class="archive-footer"><span>{$t('备份文件存储于服务器')}</span><span>HPA HUB / ARCHIVE</span></div>
         </section>
       </div>
+      {:else if consoleSection === 'members'}
+        <AdminDirectory {token} view="members" />
       {:else if consoleSection === 'projects'}
+        <AdminDirectory {token} view="projects" />
+      {:else if consoleSection === 'database'}
+        <Hardware {token} admin={true} embedded={true} />
+      {:else if consoleSection === 'reviews'}
+        <ReviewArticles {token} pathname="/articles" adminPanel={true} />
+      {:else if consoleSection === 'votes'}
+        <Editors {token} manage={true} votesOnly={true} />
+      {:else if consoleSection === 'official'}
         <Editors {token} manage={true} />
       {:else}
-        <AdminDirectory {token} />
+        <AdminDirectory {token} view="members" />
       {/if}
     </main>
   {/if}

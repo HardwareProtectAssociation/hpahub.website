@@ -10,6 +10,7 @@
   export let token;
   export let manage = false;
   export let cardsOnly = false;
+  export let votesOnly = false;
   const dispatch = createEventDispatcher();
   let profile = { name: '', bio: '', profilePublic: false, avatarUrl: '', currentStatus: '' };
   let publicProfileId = '';
@@ -126,7 +127,7 @@
   async function load() {
     clearPreviews();
     const [list, nextProfile, managed] = await Promise.all([
-      request(base),
+      manage && votesOnly ? Promise.resolve({ items: [] }) : request(base),
       manage || cardsOnly ? null : request('/api/hpahub/me/center'),
       manage ? request('/api/hpahub/manage/projects') : null,
     ]);
@@ -259,9 +260,9 @@
 
 <svelte:window on:paste={pasteCanvas} />
 <div class:dashboard={!cardsOnly} class="public-page editor-page">
-  {#if !cardsOnly}<h1>{manage ? $t('项目大厅管理') : $t('修改个人名片')}</h1>{/if}
+  {#if !cardsOnly}<h1>{manage ? (votesOnly ? $t('投票') : $t('官方发布')) : $t('修改个人名片')}</h1>{/if}
   {#if error}<p class="message error" role="alert">{$t(error, errorParams)}</p>{/if}{#if notice}<p class="message success" role="status">{$t(notice)}</p>{/if}
-  {#if manage}
+  {#if manage && votesOnly}
     <section class="difficulty-section">
       <h2>{$t('项目级别')}</h2>
       <p>{$t('由管理员判定，等级从 D（最低）到 S（最高）。')}</p>
@@ -315,10 +316,11 @@
       <a href="/me/skills">{$t('技能管理')}</a>
     </form></section>
   {/if}
-  <section><h2>{manage ? $t('项目') : $t('自定义卡片')}</h2>
+  {#if !votesOnly}<section><h2>{manage ? $t('项目') : $t('自定义卡片')}</h2>
     {#if !manage}<div class="editor-toolbar"><button type="button" class="primary" on:click={() => edit()}>{$t('新建卡片')}</button></div>{/if}
     {#if records.length}<div class="editor-list">{#each records as record}<article><h3>{record.title} {#if manage}<small>{record.published ? $t('已发布') : $t('草稿')}</small>{/if}</h3>{#if manage}<p>{record.text}</p>{:else if record.layout?.version === 1}<CardCanvas layout={record.layout} images={(record.imageUrls || []).map(url => previews[url])} />{:else}<MarkdownContent text={record.text} />{/if}{#if manage || record.layout?.version !== 1}<div class="image-grid">{#each record.imageUrls || [] as url}{#if previews[url]}<a href={previews[url]} target="_blank" rel="noreferrer"><img src={previews[url]} alt={record.title} /></a>{/if}{/each}</div>{/if}<div class="editor-actions"><button type="button" on:click={() => edit(record)}>{$t('编辑')}</button><button type="button" on:click={() => remove(record)} disabled={busy}>{$t('删除')}</button></div></article>{/each}</div>{:else}<p>{manage ? $t('暂无项目。') : $t('暂无卡片。')}</p>{/if}
   </section>
+  {/if}
 </div>
 
 {#if showEditor}

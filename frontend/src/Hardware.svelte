@@ -7,6 +7,7 @@
 
   export let token = '';
   export let admin = false;
+  export let embedded = false;
   let memberId = '', types = [], items = [], selectedType = 'cpu', selected = null;
   let articles = [], articleOffset = 0, articleHasMore = false, articleLoading = false, itemLoading = false;
   let page = 1, hasMore = false, loading = true, saving = false, error = '', notice = '', view = 'browse';
@@ -58,7 +59,7 @@
   onMount(load);
 </script>
 
-<main class="hardware-page dashboard">
+<svelte:element this={embedded ? 'section' : 'main'} class="hardware-page dashboard">
   <header class="page-head"><div><p class="eyebrow">HPA LAB</p><h1>{$t('硬件数据库')}</h1><p>{$t('硬件基本信息及其关联的评测文章。')}</p></div>{#if canPublish}<button class="primary" on:click={newHardware}>{$t('添加硬件')}</button>{/if}</header>
   {#if error}<p class="message error" role="alert">{error}</p>{/if}{#if notice}<p class="message success" role="status">{notice}</p>{/if}
   {#if loading}<p role="status">{$t('正在加载…')}</p>{:else}
@@ -83,7 +84,7 @@
       {#if hasMore}<InfiniteScroll hasMore={hasMore} loading={itemLoading} error={error} on:load={loadMoreItems} />{/if}
     {/if}
   {/if}
-</main>
+</svelte:element>
 <style>
   .hardware-page{max-width:1100px}.page-head,.panel-head,.catalog-head{display:flex;justify-content:space-between;align-items:center;gap:18px}.page-head{margin-bottom:24px}.eyebrow{font-size:11px;letter-spacing:.14em;color:var(--accent-deep)}.types{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 24px}.types button,.panel button{padding:8px 14px;border:1px solid var(--border-default);border-radius:8px;background:var(--surface);color:var(--ink-secondary);cursor:pointer}.types button.active{background:var(--accent-soft);color:var(--accent-deep);border-color:var(--accent)}button.primary{background:var(--accent);color:#062414;border:0}.panel{padding:22px;border:1px solid var(--border-subtle);border-radius:14px;background:var(--surface);margin:16px 0}.panel label,.select-field{display:grid;gap:6px;margin:10px 0;color:var(--ink-secondary)}.panel input,.panel textarea{width:100%;padding:9px 11px;border:1px solid var(--border-default);border-radius:7px;background:var(--surface-elevated);color:var(--ink-primary);font:inherit}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.actions{display:flex;gap:10px;margin-top:18px}.hardware-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}.hardware-card{overflow:hidden;text-align:left;border:1px solid var(--border-subtle);border-radius:12px;background:var(--surface);color:var(--ink-primary);padding:0 0 16px;cursor:pointer}.hardware-card img,.cover-placeholder{display:grid;width:100%;height:150px;object-fit:cover;background:var(--surface-tint);place-items:center;color:var(--ink-subtle)}.hardware-card span,.hardware-card h3,.hardware-card p,.hardware-card small{display:block;margin:10px 14px}.hardware-card p,.article p,.remark p{color:var(--ink-muted)}.article{padding:16px 0;border-top:1px solid var(--border-subtle)}.article a{color:var(--ink-primary);text-decoration:none}.remark{padding:12px 0}.empty{padding:30px;text-align:center;color:var(--ink-muted)}@media(max-width:680px){.fields{grid-template-columns:1fr}.page-head,.catalog-head{align-items:flex-start;flex-direction:column}}
 </style>

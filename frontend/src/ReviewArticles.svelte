@@ -7,6 +7,7 @@
   import CreateProject from './CreateProject.svelte';
   export let pathname = '/articles';
   export let token = '';
+  export let adminPanel = false;
   const headers = () => token ? { Authorization: `Bearer ${token}` } : {};
   let items = [], offset = 0, hasMore = false, loading = true, loadingMore = false, error = '', detail = null;
   let hardware = [], hwPage = 1, hwHasMore = true, hwLoading = false, selectedHardware = [];
@@ -52,7 +53,7 @@
   });
 </script>
 
-<main class="dashboard article-page">
+<svelte:element this={adminPanel ? 'section' : 'main'} class="dashboard article-page">
   {#if mode === 'publish'}
     <header class="page-heading"><div><h1>{$t('发布信息')}<span class="heading-dot">.</span></h1><p>{$t('选择要发布的信息类型。')}</p></div></header>
     <div class="publish-tabs" role="tablist" aria-label={$t('发布类型')} tabindex="-1">
@@ -78,12 +79,12 @@
       {#if detail.body?.markdown}<MarkdownContent text={detail.body.markdown} />{/if}{#each detail.images || [] as image}<img class="article-image" src={`/api/hpahub/review-articles/${encodeURIComponent(detail.id)}/images/${encodeURIComponent(image)}`} alt="" />{/each}
     </article>{:else}<p class="message error">{error || $t('文章不存在或不可见。')}</p>{/if}
   {:else}
-    <header class="page-heading"><div><h1>{$t('评测文章')}<span class="heading-dot">.</span></h1><p>{$t('成员发布的硬件评测与体验。')}</p></div></header>
+    <header class="page-heading"><div><h1>{adminPanel ? $t('评测文章管理') : $t('评测文章')}<span class="heading-dot">.</span></h1><p>{$t('成员发布的硬件评测与体验。')}</p></div></header>
     {#if error}<p class="message error" role="alert">{error}</p>{/if}
     {#if loading && !items.length}<p role="status">{$t('正在加载…')}</p>{:else if items.length}<div class="article-list">{#each items as item (item.id)}<article><p class="eyebrow">{$t('评测文章')}{#if item.visibility === 'internal'} · {$t('内部')}{/if}</p><a href={`/articles/${encodeURIComponent(item.id)}`}><h2>{item.title}</h2></a><p>{item.summary}</p>{#if item.hardware?.length}<small>{item.hardware.map((part) => `${part.brand} ${part.name}`).join(' · ')}</small>{/if}</article>{/each}</div>{:else}<p class="empty">{$t('暂无评测文章。')}</p>{/if}
     {#if hasMore}<InfiniteScroll hasMore={hasMore} loading={loadingMore} error={error} on:load={loadArticles} />{/if}
   {/if}
-</main>
+</svelte:element>
 <style>
   .article-page{max-width:900px}.article-list article{padding:22px 0;border-bottom:1px solid var(--border-subtle)}.article-list a{color:var(--ink-primary);text-decoration:none}.article-list h2{margin:8px 0}.article-list p,.review-detail header p{color:var(--ink-secondary)}.eyebrow{font-size:11px;letter-spacing:.12em;color:var(--accent-deep)}.publish-tabs{display:flex;gap:8px;margin:0 0 20px;border-bottom:1px solid var(--border-subtle)}.publish-tabs button{padding:10px 16px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--ink-secondary);font:inherit;cursor:pointer}.publish-tabs button.active{border-color:var(--accent);color:var(--accent-deep);font-weight:600}.article-form{display:grid;gap:16px;padding:22px;border:1px solid var(--border-subtle);border-radius:14px;background:var(--surface)}.article-form>label{display:grid;gap:7px;color:var(--ink-secondary)}.article-form input:not([type=checkbox]),.article-form textarea{width:100%;padding:10px 12px;border:1px solid var(--border-default);border-radius:8px;background:var(--surface-elevated);color:var(--ink-primary);font:inherit}.article-form fieldset{max-height:330px;overflow:auto;border:1px solid var(--border-default);border-radius:8px;padding:12px}.hardware-option{display:flex;align-items:center;gap:8px;padding:7px}.visibility-option{display:flex;gap:8px;align-items:center}.review-detail header{padding:28px 0}.review-detail header h1{font-size:clamp(30px,5vw,48px)}.linked-hardware{display:flex;gap:12px;flex-wrap:wrap;padding:14px;background:var(--surface-tint);border-radius:8px}.article-image{display:block;max-width:100%;max-height:700px;margin:20px auto}.empty{padding:50px;text-align:center;color:var(--ink-muted)}
 </style>
