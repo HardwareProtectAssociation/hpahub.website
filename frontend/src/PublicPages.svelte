@@ -520,6 +520,7 @@
       <header class="profile-heading member-profile-heading">
         {#if data.avatarRedacted}<span class="avatar redacted-avatar" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if data.avatarUrl}<img class="avatar" src={data.avatarUrl} alt="" />{:else}<span class="avatar avatar-default" aria-hidden="true"></span>{/if}
         <div class="member-profile-copy">
+          {#if (data.earnedTitles || data.officialTitles || []).length}<div class="member-name-titles" aria-label={$t('头衔')}>{#each data.earnedTitles || data.officialTitles || [] as title}<span class={`member-name-title rank rank-text rank-${title.isOfficial ? 5 : 4}`}>{title.name}</span>{/each}</div>{/if}
           <h1>{data.name}</h1>
             <div class="profile-badges" aria-label={$t('个人资料')}>
               {#if data.currentStatus}<span class={`profile-badge status-badge status-${data.statusRedacted ? 'redacted' : data.currentStatus}`}>{$t('当前状态')} · <RedactedText text={$t(currentStatusLabels[data.currentStatus] || data.currentStatus)} hidden={!!data.statusRedacted} /></span>{/if}
@@ -531,10 +532,6 @@
                   </span>
                 {/each}
               {:else}<span class="profile-badge role-badge">{$t('职业')} · {$t('未填写')}</span>{/if}
-              {#if (data.earnedTitles || data.officialTitles || []).length}
-                {#each data.earnedTitles || data.officialTitles || [] as title}<span class="profile-badge title-badge">{$t(title.isOfficial ? '官方头衔' : '项目头衔')} · {title.name}{#if !title.isOfficial && title.issuedByName} · {$t('授予者')}：{title.issuedByName}{/if}</span>{/each}
-              {:else if data.wornTitle}<span class="profile-badge profile-fact">{$t('佩戴头衔')} · {data.wornTitle}</span>
-              {/if}
             </div>
         </div>
       </header>
@@ -1350,6 +1347,8 @@
   .meta { color: var(--ink-subtle); font-size: 12px; }
   .member-profile-heading { align-items: flex-start; gap: 20px; }
   .member-profile-copy { flex: 1; min-width: 0; }
+  .member-name-titles { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 2px; }
+  .member-name-title { font-size: 12px; font-weight: 700; line-height: 1.25; }
   .member-profile-copy h1 { margin: 0 0 8px; }
   .member-profile-copy > p { margin: 0; }
   .member-profile-copy .profile-badges { margin-top: 12px; }
