@@ -300,6 +300,26 @@ func TestCreateProjectDetails(t *testing.T) {
 	terminatedEdit.Header.Set("Content-Type", "application/json")
 	terminatedResponse := httptest.NewRecorder()
 	mux.ServeHTTP(terminatedResponse, terminatedEdit)
+	var cooldown struct {
+		NextProjectEditAt string `json:"nextProjectEditAt"`
+	}
+	if err := json.Unmarshal(terminatedResponse.Body.Bytes(), &cooldown); err != nil || terminatedResponse.Code != http.StatusTooManyRequests || cooldown.NextProjectEditAt == "" {
+		t.Fatalf("project cooldown = %d: %s", terminatedResponse.Code, terminatedResponse.Body.String())
+	}
+	superusers := publicProjectTestCollection(t, app, core.CollectionNameSuperusers)
+	superAdmin := core.NewRecord(superusers)
+	superAdmin.SetEmail(member.Email())
+	superAdmin.SetPassword("valid-password-123")
+	publicProjectTestSave(t, app, superAdmin)
+	superToken, err := superAdmin.NewAuthToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	terminatedEdit = httptest.NewRequest("PATCH", "/api/hpahub/me/projects/"+project.Id, strings.NewReader(`{"title":"更新后的项目","summary":"新简介","description":"新详情","projectNature":"learning","executionStatus":"terminated","statusReason":"合作方退出","projectNeeds":[],"providerOffers":[]}`))
+	terminatedEdit.Header.Set("Authorization", "Bearer "+superToken)
+	terminatedEdit.Header.Set("Content-Type", "application/json")
+	terminatedResponse = httptest.NewRecorder()
+	mux.ServeHTTP(terminatedResponse, terminatedEdit)
 	if terminatedResponse.Code != http.StatusOK {
 		t.Fatalf("edit terminated with reason = %d: %s", terminatedResponse.Code, terminatedResponse.Body.String())
 	}

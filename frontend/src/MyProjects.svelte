@@ -24,6 +24,8 @@
   let satisfiedNeedBusy = '';
   let manageError = '';
   let manageNotice = '';
+  let canEditProject = true;
+  let nextProjectEditAt = '';
   let coverFile = null;
   let coverPreview = '';
   let removeCover = false;
@@ -112,6 +114,8 @@
       };
       versions = versionList.items || [];
       manageProject = project;
+      canEditProject = detail.canEdit !== false;
+      nextProjectEditAt = detail.nextEditAt || '';
     } catch (err) {
       error = err.message || String(err);
     }
@@ -130,6 +134,8 @@
     versionDetail = null;
     versionError = '';
     versionBusy = '';
+    canEditProject = true;
+    nextProjectEditAt = '';
   }
 
   function selectCover(event) {
@@ -221,12 +227,20 @@
       };
       manageNotice = coverError ? '' : $t('项目已保存为版本 {version}。', { version: result.version });
       manageError = coverError;
+      canEditProject = result.canEdit !== false;
+      nextProjectEditAt = result.nextEditAt || '';
       manageProject = { ...manageProject, title: editForm.title, version: result.version };
       const versionList = await request(`/api/hpahub/me/projects/${encodeURIComponent(manageProject.id)}/versions`);
       versions = versionList.items || [];
       load();
     } catch (err) {
-      manageError = err.message || String(err);
+      if (err.status === 429) {
+        canEditProject = false;
+        nextProjectEditAt = err.body?.nextProjectEditAt || '';
+        manageError = '项目信息每天只能修改一次';
+      } else {
+        manageError = err.message || String(err);
+      }
     } finally {
       manageBusy = false;
     }
@@ -312,6 +326,7 @@
       </div>
       {#if manageError}<p class="message error" role="alert">{$t(manageError)}</p>{/if}
       {#if manageNotice}<p class="message success" role="status">{$t(manageNotice)}</p>{/if}
+      {#if !canEditProject}<p class="message">{$t('项目信息每天只能修改一次')}{#if nextProjectEditAt} · {$t('下次可修改：{time}', { time: new Date(nextProjectEditAt).toLocaleString() })}{/if}</p>{/if}
       <form on:submit|preventDefault={saveManage}>
         <label>{$t('项目名称')}<input bind:value={editForm.title} maxlength="160" required /></label>
         <label>{$t('项目简介')}<textarea bind:value={editForm.summary} maxlength="2000" rows="4" placeholder={$t('介绍项目目标、内容或参与方式')} /></label>
@@ -337,7 +352,7 @@
         {#if ['paused', 'terminated'].includes(editForm.executionStatus)}<label>{$t('暂停或中止原因')}<textarea bind:value={editForm.statusReason} maxlength="2000" rows="3" required></textarea></label>{/if}
         <fieldset class="manage-options"><legend>{$t('项目需要')}</legend>{#each needOptions as [value, label]}<div class="manage-option"><label><input type="checkbox" bind:group={editForm.projectNeeds} value={value} />{$t(label)}</label>{#if editForm.projectNeeds.includes(value)}{#if editForm.savedProjectNeeds.includes(value)}<label class="satisfied-need-option"><input type="checkbox" checked={editForm.satisfiedProjectNeeds.includes(value)} disabled={satisfiedNeedBusy === value} on:change={(event) => toggleSatisfiedNeed(value, event.currentTarget.checked)} />{$t('已满足')}</label>{/if}<label class="detail-input">{$t(label)} · {$t('具体补充（可选）')}<textarea rows="2" maxlength="500" bind:value={editForm.projectNeedDetails[value]}></textarea></label>{/if}</div>{/each}</fieldset>
         <fieldset class="manage-options"><legend>{$t('发起人可提供')}</legend>{#each offerOptions as [value, label]}<div class="manage-option"><label><input type="checkbox" bind:group={editForm.providerOffers} value={value} />{$t(label)}</label>{#if editForm.providerOffers.includes(value)}<label class="detail-input">{#if value === 'title'}{$t('头衔名称')}<input bind:value={editForm.providerOfferDetails[value]} maxlength="10" required placeholder="最多10个字" />{:else}{$t(label)} · {$t('具体补充（可选）')}<textarea rows="2" maxlength="500" bind:value={editForm.providerOfferDetails[value]}></textarea>{/if}</label>{/if}</div>{/each}</fieldset>
-        <div class="manage-actions"><button class="primary" type="submit" disabled={manageBusy}>{manageBusy ? $t('正在保存…') : $t('保存修改')}</button><button type="button" class="secondary" on:click={closeManage}>{$t('取消')}</button></div>
+        <div class="manage-actions"><button class="primary" type="submit" disabled={manageBusy || !canEditProject}>{manageBusy ? $t('正在保存…') : $t('保存修改')}</button><button type="button" class="secondary" on:click={closeManage}>{$t('取消')}</button></div>
       </form>
       <section class="version-history">
         <h3>{$t('版本历史')}</h3>
