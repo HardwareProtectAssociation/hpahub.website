@@ -1204,17 +1204,17 @@
                     {#each timelineEventGroups(branch) as eventGroup (eventGroup.day)}
                       <div class={`timeline-event-node state-${timelineEventGroupStatus(eventGroup)} ${timelineEventGroupPlanned(eventGroup) ? 'planned' : ''} ${eventGroup.events.some((event) => event.completion) ? 'completion' : ''}`} style={`--point-y:${timelinePosition(eventGroup.at)}`}>
                         <div class="timeline-event-guide"></div><i class="axis-node" title={eventGroup.events.map((event) => timelineDate(event.at)).join('\n')}></i><i class="lane-node"></i>
+                        <span class={`timeline-avatar timeline-avatar-small timeline-event-avatar ${branch.color}`} title={branch.name} aria-label={branch.name}>{branch.initials}</span>
                         <article class={`timeline-event-card state-${timelineEventGroupStatus(eventGroup)} ${timelineEventGroupPlanned(eventGroup) ? 'planned' : ''} ${eventGroup.events.some((event) => event.completion) ? 'completion' : ''}`}>
                           {#if timelineEventGroupPlanned(eventGroup)}<span class="timeline-event-status">{$t(eventGroup.events.some((event) => event.completion) ? '预计完成事件' : '预计事件')}</span>{/if}
                           <div class="timeline-event-list">
                             {#each eventGroup.events as event (event.at)}
                               <div class={`timeline-event-entry state-${event.status || 'smooth'} ${event.planned ? 'planned' : ''}`}>
                                 <time datetime={event.at} title={timelineDate(event.at)}>{timelineTime(event.at)}</time>
-                                <div><strong>{event.custom ? event.title : $t(event.title)}</strong><p>{event.custom ? event.comment : $t(event.comment)}</p></div>
+                                <div title={event.custom ? event.comment : $t(event.comment)}><strong>{event.custom ? event.title : $t(event.title)}</strong></div>
                               </div>
                             {/each}
                           </div>
-                          <span class={`timeline-avatar timeline-avatar-small ${branch.color}`} title={branch.name} aria-label={branch.name}>{branch.initials}</span>
                         </article>
                       </div>
                     {/each}
@@ -1601,7 +1601,7 @@
   .timeline-month strong { color: var(--ink-primary); font-variant-numeric: tabular-nums; }
   .timeline-month-rule { height: 1px; flex: 1; background: linear-gradient(90deg, var(--accent), var(--border-subtle)); }
   .timeline-scroll { overflow-x: auto; overflow-y: clip; overscroll-behavior-x: contain; }
-  .timeline-chart { --axis-x: 9%; position: relative; min-width: 1500px; height: 2100px; margin: 14px 0 8px; }
+  .timeline-chart { --axis-x: 9%; position: relative; min-width: 1500px; height: 1760px; margin: 14px 0 8px; }
   .timeline-main-axis { position: absolute; top: 0; bottom: 0; left: var(--axis-x); width: 2px; background: linear-gradient(var(--accent-bright), var(--accent-deep)); transform: translateX(-1px); }
   .timeline-major-point { position: absolute; top: var(--point-y); right: 0; left: 0; z-index: 1; height: 0; }
   .timeline-major-point::before { position: absolute; top: 0; right: 0; left: var(--axis-x); border-top: 1px solid var(--border-subtle); content: ''; }
@@ -1636,13 +1636,12 @@
   .timeline-end-label .timeline-avatar { margin-bottom: 2px; }
   .timeline-event-node { position: absolute; top: var(--point-y); right: 0; left: 0; height: 0; }
   .timeline-event-guide { position: absolute; top: 0; left: var(--axis-x); width: calc(var(--lane) - var(--axis-x)); border-top: 1px dashed var(--branch-color); }
-  .timeline-event-card { position: absolute; top: 0; width: 240px; min-height: 48px; padding: 7px 30px 7px 9px; border: 1px solid color-mix(in srgb, var(--branch-color) 40%, transparent); border-radius: 8px; background: var(--surface-elevated); box-shadow: var(--shadow-xs); transform: translateY(-50%); }
-  .timeline-event-list { display: grid; gap: 7px; }
-  .timeline-event-entry { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 6px; align-items: start; }
-  .timeline-event-entry + .timeline-event-entry { padding-top: 6px; border-top: 1px solid var(--border-subtle); }
-  .timeline-event-entry time { padding-top: 1px; color: var(--branch-color); font-size: 9px; font-variant-numeric: tabular-nums; }
-  .timeline-event-entry strong { display: block; font-size: 10px; }
-  .timeline-event-entry p { margin: 2px 0 0; color: var(--ink-muted); font-size: 9px; line-height: 1.35; }
+  .timeline-event-card { position: absolute; top: 0; width: 200px; min-height: 0; padding: 4px 6px; border: 1px solid color-mix(in srgb, var(--branch-color) 40%, transparent); border-radius: 8px; background: var(--surface-elevated); box-shadow: var(--shadow-xs); }
+  .timeline-event-list { display: grid; gap: 2px; }
+  .timeline-event-entry { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 5px; align-items: center; min-height: 16px; }
+  .timeline-event-entry + .timeline-event-entry { padding-top: 2px; border-top: 1px solid var(--border-subtle); }
+  .timeline-event-entry time { color: var(--branch-color); font-size: 9px; font-variant-numeric: tabular-nums; }
+  .timeline-event-entry strong { display: block; overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
   .timeline-event-node.planned .timeline-event-guide { border-top-style: dashed; }
   .timeline-event-node.planned > i { border-style: dashed; background: var(--surface-elevated); }
   .timeline-event-card.planned { border-style: dashed; background: color-mix(in srgb, var(--surface-elevated) 88%, var(--branch-color)); }
@@ -1664,6 +1663,7 @@
   @keyframes timeline-help-dot { 0%, 100% { opacity: .55; box-shadow: 0 0 0 1px var(--event-state-color); } 50% { opacity: 1; box-shadow: 0 0 0 1px var(--event-state-color), 0 0 0 5px color-mix(in srgb, var(--event-state-color) 24%, transparent); } }
   @media (prefers-reduced-motion: reduce) { .timeline-event-node.state-smooth > i, .timeline-event-card.state-smooth, .timeline-event-node.state-help > i, .timeline-event-card.state-help { animation: none; } }
   .timeline-event-card { left: calc(var(--lane) + 12px); }
+  .timeline-event-node .timeline-event-avatar { top: -22px; right: auto; left: calc(var(--lane) + 112px); z-index: 3; width: 18px; height: 18px; font-size: 8px; transform: translateX(-50%); }
   .timeline-event-status { display: inline-block; margin: 0 0 3px; padding: 1px 4px; border: 1px dashed color-mix(in srgb, var(--branch-color) 55%, transparent); border-radius: 4px; color: var(--branch-color); font-size: 8px; }
   .timeline-event-card strong { display: block; font-size: 10px; }
   .timeline-event-card p { margin: 2px 0 0; color: var(--ink-muted); font-size: 9px; line-height: 1.35; }
@@ -1980,7 +1980,7 @@
     .timeline-heading h3 { font-size: 18px; }
     .timeline-cycle-mode { gap: 4px; }
     .timeline-cycle-mode button { padding: 5px 6px; }
-    .timeline-chart { min-width: 1500px; height: 2100px; }
+    .timeline-chart { min-width: 1500px; height: 1760px; }
     .timeline-mobile-hint { display: block; }
     .timeline-demo-note { text-align: left; }
   }
