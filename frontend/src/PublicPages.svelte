@@ -162,9 +162,8 @@
   ];
   let timelineLayout = { positions: new Map(), height: 1760 };
   let timelineZoneLanes = { technical: new Set(), auxiliary: new Set() };
-  let timelineDaySpacing = 32;
   $: timelineZoneLanes = timelineVisibleZoneLanes(demoTimelineBranches);
-  $: timelineLayout = timelineDayLayout(demoTimelineBranches, timelineDaySpacing);
+  $: timelineLayout = timelineDayLayout(demoTimelineBranches, 32);
   $: timelineParticipantItems = [...new Map(demoTimelineBranches.map((branch) => [branch.name, { name: branch.name, initials: branch.initials, color: timelineBranchColor(branch) }])).values()];
   let activeTab = 'completed';
   let loading = true;
@@ -1476,16 +1475,11 @@
               <button type="button" class:active={timelineCycleMode === 'long-term'} aria-pressed={timelineCycleMode === 'long-term'} on:click={() => timelineCycleMode = 'long-term'}>{$t('长期项目')}</button>
             </div>
             <div class="timeline-month"><span>{$t('项目开始')}</span><strong title={timelineDate(timelineTicks[0])}>{timelineDay(timelineTicks[0])}</strong><span class="timeline-month-rule"></span><strong title={timelineDate(timelineTicks[3])}>{timelineDay(timelineTicks[3])}</strong><span>{#if timelineCycleMode === 'fixed'}{$t('项目周期结束')} · {timelineDay(timelineTicks[3])}{:else}{$t('当前显示范围末端')} · {$t(timelineCycleMode === 'long-term' ? '长期项目' : '周期未定')}{/if}</span></div>
-            <div class="timeline-with-spacing">
-              <div class="timeline-spacing-rail">
-                <label class="timeline-spacing-control">
-                  <span>{$t('每日间距')}</span>
-                  <input type="range" min="20" max="88" step="4" value={timelineDaySpacing} aria-label={$t('调整每日时间间距')} on:input={(event) => timelineDaySpacing = Number(event.currentTarget.value)} />
-                  <output>{timelineDaySpacing}px</output>
-                </label>
+            <div class="timeline-with-participants">
+              <div class="timeline-participant-rail">
                 <div class="timeline-participant-list" role="group" aria-label={$t('项目参与者')}>
                   {#each timelineParticipantItems as participant (participant.name)}
-                    <span class="timeline-participant-marker" style={`--participant-color:${participant.color}`} role="img" aria-label={participant.name}><span class="timeline-avatar">{participant.initials}</span></span>
+                    <span class="timeline-participant-marker" style={`--participant-color:${participant.color}`}><span class="timeline-avatar" aria-hidden="true">{participant.initials}</span><span class="timeline-participant-name">{participant.name}</span></span>
                   {/each}
                 </div>
               </div>
@@ -1924,13 +1918,8 @@
   .timeline-month { display: flex; align-items: center; gap: 10px; margin: 27px 0 12px; color: var(--ink-muted); font-size: 11px; }
   .timeline-month strong { color: var(--ink-primary); font-variant-numeric: tabular-nums; }
   .timeline-month-rule { height: 1px; flex: 1; background: linear-gradient(90deg, var(--accent), var(--border-subtle)); }
-  .timeline-with-spacing { display: flex; min-width: 0; align-items: stretch; gap: 8px; }
-  .timeline-spacing-rail { position: sticky; top: 72px; z-index: 6; display: flex; width: 78px; min-height: 170px; box-sizing: border-box; flex: none; align-items: center; justify-content: center; align-self: flex-start; gap: 7px; margin-top: 76px; padding: 8px 4px; border: 1px solid var(--border-subtle); border-radius: 8px; background: color-mix(in srgb, var(--surface-elevated) 92%, var(--accent)); }
-  .timeline-spacing-control { display: flex; height: 100%; align-items: center; justify-content: space-around; gap: 5px; color: var(--ink-muted); font-size: 9px; }
-  .timeline-spacing-control > span { writing-mode: vertical-rl; }
-  .timeline-spacing-control input { width: 14px; height: 112px; margin: 0; accent-color: var(--accent-bright); direction: rtl; writing-mode: vertical-lr; cursor: ns-resize; }
-  .timeline-spacing-control output { writing-mode: vertical-rl; font-size: 8px; font-variant-numeric: tabular-nums; }
-  .timeline-spacing-control input:focus-visible { outline: 1px solid var(--accent-bright); outline-offset: 2px; }
+  .timeline-with-participants { display: flex; min-width: 0; align-items: stretch; gap: 8px; }
+  .timeline-participant-rail { position: sticky; top: 72px; z-index: 6; display: flex; width: 126px; min-height: 170px; box-sizing: border-box; flex: none; align-items: flex-start; align-self: flex-start; margin-top: 76px; padding: 10px 8px; border: 1px solid var(--border-subtle); border-radius: 8px; background: color-mix(in srgb, var(--surface-elevated) 92%, var(--accent)); }
   .timeline-scroll-group { min-width: 0; }
   .timeline-scroll-top { position: sticky; top: 72px; z-index: 8; box-sizing: border-box; height: 44px; margin-bottom: 4px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; border: 1px solid var(--border-subtle); border-radius: 7px; background: var(--surface-elevated); scrollbar-color: var(--border-strong) var(--surface-elevated); scrollbar-width: thin; }
   .timeline-zone-scroll-content { position: relative; height: 31px; }
@@ -2015,10 +2004,10 @@
   .timeline-avatar.lilac { background: #e8e0f5; }
   .timeline-avatar.blue { background: #dceafa; }
   .timeline-avatar.custom { background: color-mix(in srgb, var(--branch-color) 22%, white); }
-  .timeline-participant-list { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-  .timeline-participant-marker { position: relative; display: flex; align-items: center; padding-left: 5px; }
-  .timeline-participant-marker::before { position: absolute; top: 9px; left: 0; width: 18px; height: 12px; border-radius: 5px; background: var(--participant-color); content: ''; }
-  .timeline-participant-marker .timeline-avatar { position: relative; width: 26px; height: 26px; border-color: var(--participant-color); background: color-mix(in srgb, var(--participant-color) 28%, white); font-size: 10px; }
+  .timeline-participant-list { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; }
+  .timeline-participant-marker { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .timeline-participant-marker .timeline-avatar { width: 28px; height: 28px; border: 2px solid var(--participant-color); background: color-mix(in srgb, var(--participant-color) 22%, white); box-shadow: 0 0 0 2px color-mix(in srgb, var(--participant-color) 28%, transparent); font-size: 10px; }
+  .timeline-participant-name { min-width: 0; overflow: hidden; color: var(--ink-primary); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
   .timeline-waiting-node { position: absolute; top: var(--point-y); right: 0; left: 0; z-index: 2; height: 0; }
   .timeline-waiting-node.mint { --waiting-color: #57a77a; }
   .timeline-waiting-node.peach { --waiting-color: #d47e51; }
