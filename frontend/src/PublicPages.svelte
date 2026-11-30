@@ -351,12 +351,29 @@
     const chartScroll = node.querySelector('.timeline-scroll');
     const chart = chartScroll.querySelector('.timeline-chart');
     const spacer = topScroll.firstElementChild;
+    let pendingSyncTarget = null;
+    let pendingSyncLeft = 0;
+    let axisFrame = 0;
     const syncScroll = (source, target) => {
-      if (target.scrollLeft !== source.scrollLeft) target.scrollLeft = source.scrollLeft;
+      if (pendingSyncTarget === source) {
+        const isEcho = Math.abs(source.scrollLeft - pendingSyncLeft) < 0.5;
+        pendingSyncTarget = null;
+        if (isEcho) return;
+      }
+      if (Math.abs(target.scrollLeft - source.scrollLeft) < 0.5) return;
+      pendingSyncTarget = target;
+      pendingSyncLeft = source.scrollLeft;
+      target.scrollLeft = pendingSyncLeft;
     };
     const syncFromTop = () => syncScroll(topScroll, chartScroll);
     const syncFromChart = () => syncScroll(chartScroll, topScroll);
-    const keepAxisVisible = () => chart.style.setProperty('--scroll-left', `${chartScroll.scrollLeft}px`);
+    const keepAxisVisible = () => {
+      if (axisFrame) return;
+      axisFrame = requestAnimationFrame(() => {
+        axisFrame = 0;
+        chart.style.setProperty('--scroll-left', `${chartScroll.scrollLeft}px`);
+      });
+    };
     const updateWidth = () => { spacer.style.width = `${chart.scrollWidth}px`; };
     const resizeObserver = new ResizeObserver(updateWidth);
     resizeObserver.observe(chart);
@@ -369,6 +386,7 @@
     return {
       destroy() {
         resizeObserver.disconnect();
+        cancelAnimationFrame(axisFrame);
         topScroll.removeEventListener('scroll', syncFromTop);
         chartScroll.removeEventListener('scroll', syncFromChart);
         chartScroll.removeEventListener('scroll', keepAxisVisible);
