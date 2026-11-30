@@ -242,7 +242,7 @@
     return ['help', 'blocked', 'smooth', 'completed'].find((status) => group.events.some((event) => event.status === status)) || 'smooth';
   }
   function timelineEventGroupPlanned(group) { return group.events.every((event) => event.planned); }
-  function timelineEventGroupPlannedCompletion(group) { return timelineEventGroupPlanned(group) && group.events.some((event) => event.completion); }
+  function timelineEventGroupPlannedCompletion(group) { return group.events.some((event) => event.planned && event.completion); }
   function timelineMainAxisSegments(branches) {
     const rows = new Map();
     const addEndpoint = (branch, at) => {
@@ -252,9 +252,14 @@
       rows.get(day).set(String(branch.id), { id: branch.id, lane: timelineDisplayLane(branch), color: timelineBranchColor(branch) });
     };
     branches.filter((branch) => branch.status !== 'waiting').forEach((branch) => {
-      addEndpoint(branch, branch.startedAt);
-      addEndpoint(branch, branch.endedAt);
-      if (!branch.collapsed) timelineEventGroups(branch).filter((group) => !timelineEventGroupPlannedCompletion(group)).forEach((group) => addEndpoint(branch, group.at));
+      const eventGroups = timelineEventGroups(branch);
+      const plannedCompletionDays = new Set(eventGroups.filter(timelineEventGroupPlannedCompletion).map((group) => group.day));
+      const addBranchEndpoint = (at) => {
+        if (at && !plannedCompletionDays.has(timelineDayKey(at))) addEndpoint(branch, at);
+      };
+      addBranchEndpoint(branch.startedAt);
+      addBranchEndpoint(branch.endedAt);
+      if (!branch.collapsed) eventGroups.filter((group) => !timelineEventGroupPlannedCompletion(group)).forEach((group) => addBranchEndpoint(group.at));
     });
     return [...rows].flatMap(([day, endpoints]) => {
       let previousLane = null;
