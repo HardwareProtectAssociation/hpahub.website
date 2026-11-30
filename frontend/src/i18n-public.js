@@ -20,6 +20,8 @@ export default {
   '今天': ['今天', '今日', 'Today'],
   '三位成员 · 预计 {date} 完成 · 每个事件可串联进展': ['三位成員 · 預計 {date} 完成 · 每個事件可串連進度', '3人のメンバー · {date}完了予定 · 各イベントに進捗を追加', 'Three members · Expected completion {date} · Link progress to each event'],
   'JSON 导入 · 本地测试数据': ['JSON 匯入 · 本機測試資料', 'JSONインポート · ローカルテストデータ', 'JSON import · Local test data'],
+  '技术区': ['技術區', '技術エリア', 'Technical area'],
+  '辅助区': ['輔助區', 'サポートエリア', 'Support area'],
   '17个任务 · 计划 {date} 完成': ['17 個任務 · 預計 {date} 完成', '17件のタスク · {date}完了予定', '17 tasks · Planned completion {date}'],
   'JSON只提供日期和进度；日内时间按09:00和17:00演示，成员按任务类别映射。': ['JSON 只提供日期和進度；日內時間按 09:00 和 17:00 演示，成員按任務類別對應。', 'JSONには日付と進捗のみ含まれます。時刻は09:00と17:00、担当者はタスク分類に基づくデモ設定です。', 'The JSON contains dates and progress only; 09:00/17:00 and category-based assignees are demo defaults.'],
   '完成传感器采样稳定性测试': ['完成感測器取樣穩定性測試', 'センサーサンプリングの安定性テストを完了', 'Complete sensor sampling stability test'],
