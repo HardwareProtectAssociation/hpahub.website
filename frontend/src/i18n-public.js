@@ -31,6 +31,7 @@ export default {
   '更新状态': ['更新狀態', '状態を更新', 'Update status'],
   '选择事件卡片': ['選擇事件卡片', 'イベントカードを選択', 'Select an event card'],
   '管理事件': ['管理事件', 'イベントを管理', 'Manage events'],
+  '预计开始': ['預計開始', '開始予定', 'Expected start'],
   '管理操作': ['管理操作', '管理操作', 'Management action'],
   '选择事件': ['選擇事件', 'イベントを選択', 'Select an event'],
   '更新进度': ['更新進度', '進捗を更新', 'Update progress'],

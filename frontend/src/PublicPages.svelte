@@ -125,7 +125,7 @@
         return `${predecessor?.name || dependency.id} (${dependency.type}${dependency.lag ? ` +${dependency.lag}d` : ''})`;
       }).join('、');
       const comment = `${timelineTestCategoryNames[task.category] || task.category} · 进度 ${progress}%${dependencyText ? ` · 前置：${dependencyText}` : ''}`;
-      const events = [{ at: startAt, title: progress > 0 ? '开始任务' : '计划开始', comment, custom: true, planned: progress === 0, status: progress > 0 ? 'completed' : 'smooth' }];
+      const events = status === 'waiting' ? [] : [{ at: startAt, title: progress > 0 ? '开始任务' : '预计开始', comment, custom: true, titleKey: progress === 0, planned: progress === 0, status: progress > 0 ? 'completed' : 'smooth' }];
       if (status === 'active') events.push({ at: timelineSampleTime(0, 12), title: `当前进度 ${progress}%`, comment, custom: true, status: 'smooth' });
       if (status === 'completed') events.push({ at: endAt, title: '任务完成', comment, custom: true, status: 'completed', completion: true });
       else events.push({ at: endAt, title: '预计完成', comment, custom: true, planned: true, completion: true, status: 'smooth' });
@@ -1439,7 +1439,7 @@
                             {#each eventGroup.events as event (event.at)}
                               <div class={`timeline-event-entry state-${event.status || 'smooth'} ${event.planned ? 'planned' : ''}`}>
                                 <time datetime={event.at} title={timelineDate(event.at)}>{timelineTime(event.at)}</time>
-                                <div title={event.custom ? event.comment : $t(event.comment)}><strong>{event.custom ? event.title : $t(event.title)}</strong></div>
+                                <div title={event.custom ? event.comment : $t(event.comment)}><strong>{event.titleKey ? $t(event.title) : event.custom ? event.title : $t(event.title)}</strong></div>
                               </div>
                             {/each}
                           </div>
@@ -1449,7 +1449,7 @@
                     {#each demoTimelineBranches.filter((child) => child.dependsOn === branch.id && child.status === 'waiting') as waitingBranch (waitingBranch.id)}
                       <div class={`timeline-waiting-node ${waitingBranch.color}`} style={`--branch-color:${timelineBranchColor(waitingBranch)};--waiting-color:${timelineBranchColor(waitingBranch)};--point-y:${timelinePosition(timelineActualEnd(branch))};--waiting-offset:calc(${timelinePosition(timelineWaitingPoint(branch, waitingBranch))} - ${timelinePosition(timelineActualEnd(branch))});--lane:${timelineDisplayLane(waitingBranch)}px`}>
                         <div class="timeline-waiting-connector"></div><i class="timeline-waiting-axis" title={timelineDate(timelineWaitingPoint(branch, waitingBranch))}></i><i class="timeline-waiting-child" title={timelineDate(timelineWaitingPoint(branch, waitingBranch))}></i>
-                        <div class="timeline-waiting-label"><span class={`timeline-avatar timeline-waiting-avatar ${waitingBranch.color}`} title={waitingBranch.name} aria-label={waitingBranch.name}>{waitingBranch.initials}</span><strong>{waitingBranch.customTitle ? waitingBranch.title : $t(waitingBranch.title)}</strong><small>{$t('等待前置事件完成')}</small></div>
+                        <div class="timeline-waiting-label"><small>{$t('等待前置事件完成')}</small></div>
                       </div>
                     {/each}
                   </div>
@@ -1940,10 +1940,8 @@
   .timeline-waiting-node > i { position: absolute; top: var(--waiting-offset); width: 8px; height: 8px; border: 2px solid var(--surface-elevated); border-radius: 50%; background: var(--waiting-color); box-shadow: 0 0 0 1px var(--waiting-color); transform: translate(-50%, -50%); }
   .timeline-waiting-axis { left: var(--axis-x); }
   .timeline-waiting-child { left: var(--lane); }
-  .timeline-waiting-label { position: absolute; top: var(--waiting-offset); left: calc(var(--lane) + 12px); display: grid; width: 180px; grid-template-columns: 20px minmax(0, 1fr); gap: 2px 5px; align-items: center; padding: 5px; border: 1px dashed var(--waiting-color); border-radius: 7px; background: var(--surface-elevated); transform: translateY(-50%); }
-  .timeline-waiting-avatar { grid-row: 1 / span 2; width: 20px; height: 20px; font-size: 9px; }
-  .timeline-waiting-label strong { color: var(--ink-primary); font-size: 9px; }
-  .timeline-waiting-label small { grid-column: 2; color: var(--ink-muted); font-size: 8px; }
+  .timeline-waiting-label { position: absolute; top: var(--waiting-offset); left: calc(var(--lane) + 12px); width: max-content; max-width: 180px; padding: 5px; border: 1px dashed var(--waiting-color); border-radius: 7px; background: var(--surface-elevated); transform: translateY(-50%); }
+  .timeline-waiting-label small { color: var(--ink-muted); font-size: 8px; }
   .timeline-branch-controls { position: absolute; top: var(--start-y); right: calc(100% - var(--lane) + 8px); z-index: 3; transform: translateY(-50%); }
   .timeline-branch-controls button { max-width: 100%; padding: 4px 7px; border: 1px solid var(--branch-color); border-radius: 6px; background: var(--branch-color); color: #07130b; font-size: 9px; cursor: pointer; }
   .timeline-branch-controls button:hover { filter: brightness(1.08); }
