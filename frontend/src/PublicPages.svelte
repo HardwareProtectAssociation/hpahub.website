@@ -320,7 +320,7 @@
   }
   function timelineDisplayLane(branch) {
     const zone = timelineBranchZone(branch);
-    const zoneStart = zone === 'technical' ? 320 : timelineZoneStart('auxiliary');
+    const zoneStart = zone === 'technical' ? 184 : timelineZoneStart('auxiliary');
     if (branch.collapsed) {
       const collapsedBefore = demoTimelineBranches
         .filter((item) => timelineBranchZone(item) === zone && item.collapsed)
@@ -354,7 +354,7 @@
     return timelineBranchStart(left).localeCompare(timelineBranchStart(right)) || left.lane - right.lane || String(left.id).localeCompare(String(right.id));
   }
   function timelineZoneStart(zone) {
-    return zone === 'technical' ? 320 : 400 + Math.max(1, timelineZoneLanes.technical.size) * timelineLaneStep;
+    return zone === 'technical' ? 184 : 400 + Math.max(1, timelineZoneLanes.technical.size) * timelineLaneStep;
   }
   function timelineZoneWidth(zone) {
     return Math.max(timelineLaneStep, timelineZoneLanes[zone].size * timelineLaneStep);
@@ -1443,7 +1443,7 @@
               <div class="timeline-scroll-group" use:timelineHorizontalScroll>
               <div class="timeline-scroll-top" role="region" aria-label={$t('时间轴横向滚动')} tabindex="0">
                 <div class="timeline-zone-scroll-content">
-                  <div class="timeline-zone-heading technical" style={`left:320px;width:${timelineZoneWidth('technical')}px`}>{$t('技术区')}</div>
+                  <div class="timeline-zone-heading technical" style={`left:184px;width:${timelineZoneWidth('technical')}px`}>{$t('技术区')}</div>
                   <div class="timeline-zone-heading auxiliary" style={`left:${timelineZoneStart('auxiliary')}px;width:${timelineZoneWidth('auxiliary')}px`}>{$t('辅助区')}</div>
                 </div>
               </div>
