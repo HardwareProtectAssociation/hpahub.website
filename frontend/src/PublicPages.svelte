@@ -65,7 +65,7 @@
   const timelineTicks = [timelineStart, timelineStart + (timelineEnd - timelineStart) / 3, timelineStart + (timelineEnd - timelineStart) * 2 / 3, timelineEnd].map((time) => new Date(time).toISOString());
   const timelineDayTicks = Array.from({ length: Math.round((timelineEnd - timelineStart) / timelineDayMs) + 1 }, (_, day) => new Date(timelineStart + day * timelineDayMs).toISOString());
   const timelineBranchColors = ['#6D28D9', '#7C3AED', '#8B5CF6', '#A78BFA', '#4338CA', '#4F46E5', '#6366F1', '#1E40AF', '#1D4ED8', '#2563EB', '#3B82F6', '#60A5FA', '#075985', '#0284C7', '#0EA5E9', '#06B6D4', '#D97706', '#F59E0B', '#EAB308', '#FBBF24'];
-  const timelineLaneStep = 152;
+  const timelineLaneStep = 136;
   const timelineLegacyColors = { mint: '#57a77a', peach: '#d47e51', lilac: '#9271bd', blue: '#5485c0' };
   let timelineCycleMode = 'fixed';
   let timelineSequence = 5;
@@ -125,7 +125,7 @@
         return `${predecessor?.name || dependency.id} (${dependency.type}${dependency.lag ? ` +${dependency.lag}d` : ''})`;
       }).join('、');
       const comment = `${timelineTestCategoryNames[task.category] || task.category} · 进度 ${progress}%${dependencyText ? ` · 前置：${dependencyText}` : ''}`;
-      const events = status === 'waiting' ? [] : [{ at: startAt, title: progress > 0 ? '开始任务' : '预计开始', comment, custom: true, titleKey: progress === 0, planned: progress === 0, status: progress > 0 ? 'completed' : 'smooth' }];
+      const events = status === 'waiting' ? [] : [{ at: startAt, title: progress > 0 ? '开始任务' : '预计开始', comment, custom: true, titleKey: progress === 0, planned: progress === 0, status: progress > 0 ? 'completed' : 'smooth', startMarker: true }];
       if (status === 'completed') events.push({ at: endAt, title: '任务完成', comment, custom: true, status: 'completed', completion: true });
       else events.push({ at: endAt, title: '预计完成', comment, custom: true, planned: true, completion: true, status: 'smooth' });
       const unresolvedDependency = unresolvedDependencies[0] || finishToStartDependencies[0];
@@ -228,7 +228,7 @@
   }
   function timelineEventGroups(branch) {
     const groups = new Map();
-    branch.events.forEach((event) => {
+    branch.events.filter((event) => !event.startMarker).forEach((event) => {
       const day = timelineDayKey(event.at);
       if (!groups.has(day)) groups.set(day, { day, at: event.at, events: [] });
       groups.get(day).events.push(event);
@@ -444,7 +444,7 @@
           status: 'active',
           startedAt: nextStartedAt,
           events: [
-            { at: nextStartedAt, title: translate('开始记录'), comment: translate('前置事件完成，连续任务已启动。'), status: 'smooth' },
+            { at: nextStartedAt, title: translate('开始记录'), comment: translate('前置事件完成，连续任务已启动。'), status: 'smooth', startMarker: true },
           ],
         };
       }
@@ -478,7 +478,7 @@
       branch = {
         id, side, zone, lane: timelineLane(zone), name: '你', initials: '你', color: 'custom', colorHex: timelineBranchColor(parent), title, customTitle: true, kind: 'continuous',
         status: activeStartAt ? 'active' : 'waiting', dependsOn: parent.id, plannedStartAt, startedAt: activeStartAt, expectedEndAt, endedAt: '', collapsed: false,
-        events: activeStartAt ? [{ at: activeStartAt, title: translate('开始记录'), comment: translate('从这里记录这项工作的进展。'), status: 'smooth' }] : [],
+        events: activeStartAt ? [{ at: activeStartAt, title: translate('开始记录'), comment: translate('从这里记录这项工作的进展。'), status: 'smooth', startMarker: true }] : [],
       };
     } else {
       const side = 'right';
@@ -486,7 +486,7 @@
       branch = {
         id, side, zone, lane: timelineLane(zone), name: '你', initials: '你', color: 'custom', colorHex: timelineEventColor, title, customTitle: true, kind: 'independent', status: 'active',
         startedAt, expectedEndAt, endedAt: '', collapsed: false,
-        events: [{ at: startedAt, title: translate('开始记录'), comment: translate('从这里记录这项工作的进展。'), status: 'smooth' }],
+        events: [{ at: startedAt, title: translate('开始记录'), comment: translate('从这里记录这项工作的进展。'), status: 'smooth', startMarker: true }],
       };
     }
     demoTimelineBranches = [...demoTimelineBranches, branch];
@@ -1925,7 +1925,7 @@
   .timeline-branch-connector .axis-node, .timeline-event-node .axis-node { left: var(--axis-x); }
   .timeline-branch-connector .lane-node, .timeline-event-node .lane-node { left: var(--lane); }
   .timeline-end-label { position: absolute; z-index: 2; display: grid; gap: 3px; color: var(--ink-primary); font-size: 10px; line-height: 1.3; }
-  .timeline-end-label.head { top: var(--start-y); left: var(--lane); width: 144px; justify-items: center; text-align: center; transform: translate(-50%, -100%); padding-bottom: 32px; }
+  .timeline-end-label.head { top: var(--start-y); left: var(--lane); width: 128px; justify-items: center; text-align: center; transform: translate(-50%, -100%); padding-bottom: 32px; }
   .timeline-end-label.tail { top: var(--end-y); padding-top: 6px; }
   .timeline-end-label.forecast-tail { top: var(--forecast-end-y); }
   .timeline-end-label { left: calc(var(--lane) + 12px); width: 240px; }
