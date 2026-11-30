@@ -286,15 +286,14 @@
     return `${parts.month}/${parts.day} ${parts.hour}:${parts.minute}`;
   }
   function timelineDay(timestamp) { return timelineDate(timestamp).slice(0, 5); }
-  function timelineActualEnd(branch) {
-    return branch.endedAt || branch.events.filter((event) => !event.planned).at(-1)?.at || branch.expectedEndAt || branch.startedAt;
+  function timelineWaitingParentPoint(branch, waitingBranch) {
+    const dependency = waitingBranch.dependencies?.find((item) => String(item.id) === String(branch.id));
+    if (dependency?.type === 'SS') return new Date(Date.parse(branch.startedAt) + Number(dependency.lag || 0) * timelineDayMs).toISOString();
+    return branch.endedAt || timelineForecastCompletion(branch)?.at || branch.events.filter((event) => !event.planned).at(-1)?.at || branch.startedAt || branch.expectedEndAt;
   }
   function timelineWaitingPoint(branch, waitingBranch) {
-    const dependency = waitingBranch.dependencies?.find((item) => String(item.id) === String(branch.id));
-    const parentPoint = dependency?.type === 'SS'
-      ? Date.parse(branch.startedAt) + Number(dependency.lag || 0) * timelineDayMs
-      : Date.parse(timelineActualEnd(branch));
-    const parentPointAt = new Date(parentPoint).toISOString();
+    const parentPointAt = timelineWaitingParentPoint(branch, waitingBranch) || waitingBranch.plannedStartAt || timelineTodayAt;
+    const parentPoint = Date.parse(parentPointAt);
     return Date.parse(waitingBranch.plannedStartAt || parentPointAt) > parentPoint ? waitingBranch.plannedStartAt : parentPointAt;
   }
   function timelineForecastCompletion(branch) {
@@ -1490,7 +1489,7 @@
                       </div>
                     {/each}
                     {#each demoTimelineBranches.filter((child) => child.dependsOn === branch.id && child.status === 'waiting') as waitingBranch (waitingBranch.id)}
-                      <div class={`timeline-waiting-node ${waitingBranch.color}`} style={`--branch-color:${timelineBranchColor(waitingBranch)};--waiting-color:${timelineBranchColor(waitingBranch)};--point-y:${timelinePosition(timelineActualEnd(branch))};--waiting-offset:calc(${timelinePosition(timelineWaitingPoint(branch, waitingBranch))} - ${timelinePosition(timelineActualEnd(branch))});--parent-lane:${timelineDisplayLane(branch)}px;--lane:${timelineDisplayLane(waitingBranch)}px`}>
+                      <div class={`timeline-waiting-node ${waitingBranch.color}`} style={`--branch-color:${timelineBranchColor(waitingBranch)};--waiting-color:${timelineBranchColor(waitingBranch)};--point-y:${timelinePosition(timelineWaitingParentPoint(branch, waitingBranch))};--waiting-offset:calc(${timelinePosition(timelineWaitingPoint(branch, waitingBranch))} - ${timelinePosition(timelineWaitingParentPoint(branch, waitingBranch))});--parent-lane:${timelineDisplayLane(branch)}px;--lane:${timelineDisplayLane(waitingBranch)}px`}>
                         <div class="timeline-waiting-connector"></div><i class="timeline-waiting-child" title={timelineDate(timelineWaitingPoint(branch, waitingBranch))}></i>
                         <div class="timeline-waiting-label"><small>{$t('等待前置事件完成')}</small></div>
                       </div>
