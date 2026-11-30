@@ -72,7 +72,7 @@ export default {
   '完成整机验证': ['完成整機驗證', '本体の検証を完了', 'Complete system validation'],
   '后续验证完成。': ['後續驗證完成。', '後続の検証が完了しました。', 'Follow-up validation completed.'],
   '一个月 · 三位成员 · 每个事件可串联进展': ['一個月 · 三位成員 · 每個事件可串連進展', '1か月 · 3人のメンバー · 各イベントに進捗を追加', 'One month · Three members · Link progress to each event'],
-  '节点使用同一时间刻度，事件起止端点及时间点均精确到分钟。': ['節點使用相同時間刻度，事件起止端點及時間點均精確到分鐘。', 'ノードは同じ時間目盛りに配置され、イベントの始点・終点と日時は分単位で表示されます。', 'Nodes share one time scale; event endpoints and timestamps show minute-level precision.'],
+  '时间轴按天排列，具体时间显示在事件卡片中。': ['時間軸按天排列，具體時間顯示在事件卡片中。', 'タイムラインは日単位で並び、詳しい時刻はイベントカードに表示されます。', 'The timeline is arranged by day; exact times appear in event cards.'],
   '横向滚动查看时间轴': ['橫向捲動查看時間軸', '横にスクロールしてタイムラインを表示', 'Scroll horizontally to view the timeline'],
   '开始新事件': ['開始新事件', '新しいイベントを開始', 'Start an event'],
   '项目开始': ['專案開始', 'プロジェクト開始', 'Project start'],

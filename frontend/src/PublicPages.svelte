@@ -76,6 +76,7 @@
     { id: 1, side: 'right', lane: 20, name: '林岚', initials: '岚', color: 'mint', title: '设计主控板', kind: 'independent', status: 'completed', startedAt: '2026-01-03T09:15:00+08:00', endedAt: '2026-01-14T18:00:00+08:00', events: [
       { at: '2026-01-03T09:15:00+08:00', title: '拆分电路设计任务', comment: '先完成供电与接口方案。', status: 'completed' },
       { at: '2026-01-08T16:40:00+08:00', title: '提交原理图初稿', comment: '接口定义已同步给固件组。', status: 'completed' },
+      { at: '2026-01-08T19:20:00+08:00', title: '确认接口封装清单', comment: '和结构组核对了连接器规格。', status: 'completed' },
       { at: '2026-01-14T11:30:00+08:00', title: '完成设计评审', comment: '评审通过，进入打样。', status: 'completed' },
     ] },
     { id: 2, side: 'right', lane: 41, name: '周禾', initials: '禾', color: 'peach', title: '机身结构打样', kind: 'independent', status: 'completed', startedAt: '2026-01-06T14:20:00+08:00', endedAt: '2026-01-23T17:45:00+08:00', events: [
@@ -108,8 +109,30 @@
   const pageAction = parts[2];
   const translate = (key, params = {}) => get(t)(key, params);
   function timelinePosition(timestamp) {
-    const time = Date.parse(timestamp);
+    const time = Date.parse(`${timelineDayKey(timestamp)}T00:00:00+08:00`);
     return `${Math.max(0, Math.min(100, (time - timelineStart) / (timelineEnd - timelineStart) * 100)).toFixed(3)}%`;
+  }
+  function timelineDayKey(timestamp) {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(timestamp)).map((part) => [part.type, part.value]));
+    return `${parts.year}-${parts.month}-${parts.day}`;
+  }
+  function timelineEventGroups(branch) {
+    const groups = new Map();
+    branch.events.forEach((event) => {
+      const day = timelineDayKey(event.at);
+      if (!groups.has(day)) groups.set(day, { day, at: event.at, events: [] });
+      groups.get(day).events.push(event);
+    });
+    return [...groups.values()]
+      .map((group) => ({ ...group, events: group.events.sort((left, right) => Date.parse(left.at) - Date.parse(right.at)) }))
+      .sort((left, right) => left.day.localeCompare(right.day));
+  }
+  function timelineEventGroupStatus(group) {
+    return ['help', 'blocked', 'smooth', 'completed'].find((status) => group.events.some((event) => event.status === status)) || 'smooth';
+  }
+  function timelineEventGroupPlanned(group) { return group.events.every((event) => event.planned); }
+  function timelineTime(timestamp) {
+    return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(timestamp));
   }
   function timelineDate(timestamp) {
     const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(timestamp)).map((part) => [part.type, part.value]));
@@ -1178,10 +1201,21 @@
                     {/if}
                     <div class="timeline-end-label head"><span class={`timeline-avatar ${branch.color}`} role="img" aria-label={branch.name}>{branch.initials}</span><strong>{branch.customTitle ? branch.title : $t(branch.title)}</strong></div>
                     <div class="timeline-branch-controls"><button type="button" aria-label={$t(branch.collapsed ? '展开事件' : '收起事件')} aria-expanded={!branch.collapsed} on:click={() => toggleDemoBranch(branch.id)}>{$t(branch.collapsed ? '展开' : '收起')}</button></div>
-                    {#each branch.events as event, eventIndex (eventIndex)}
-                      <div class={`timeline-event-node state-${event.status || 'smooth'} ${event.planned ? 'planned' : ''} ${event.completion ? 'completion' : ''}`} style={`--point-y:${timelinePosition(event.at)}`}>
-                        <div class="timeline-event-guide"></div><i class="axis-node" title={timelineDate(event.at)}></i><i class="lane-node"></i>
-                        <article class={`timeline-event-card state-${event.status || 'smooth'} ${event.planned ? 'planned' : ''} ${event.completion ? 'completion' : ''}`}>{#if event.planned}<span class="timeline-event-status">{$t(event.completion ? '预计完成事件' : '预计事件')}</span>{/if}<strong>{event.custom ? event.title : $t(event.title)}</strong><p>{event.custom ? event.comment : $t(event.comment)}</p><span class={`timeline-avatar timeline-avatar-small ${branch.color}`} title={branch.name} aria-label={branch.name}>{branch.initials}</span></article>
+                    {#each timelineEventGroups(branch) as eventGroup (eventGroup.day)}
+                      <div class={`timeline-event-node state-${timelineEventGroupStatus(eventGroup)} ${timelineEventGroupPlanned(eventGroup) ? 'planned' : ''} ${eventGroup.events.some((event) => event.completion) ? 'completion' : ''}`} style={`--point-y:${timelinePosition(eventGroup.at)}`}>
+                        <div class="timeline-event-guide"></div><i class="axis-node" title={eventGroup.events.map((event) => timelineDate(event.at)).join('\n')}></i><i class="lane-node"></i>
+                        <article class={`timeline-event-card state-${timelineEventGroupStatus(eventGroup)} ${timelineEventGroupPlanned(eventGroup) ? 'planned' : ''} ${eventGroup.events.some((event) => event.completion) ? 'completion' : ''}`}>
+                          {#if timelineEventGroupPlanned(eventGroup)}<span class="timeline-event-status">{$t(eventGroup.events.some((event) => event.completion) ? '预计完成事件' : '预计事件')}</span>{/if}
+                          <div class="timeline-event-list">
+                            {#each eventGroup.events as event (event.at)}
+                              <div class={`timeline-event-entry state-${event.status || 'smooth'} ${event.planned ? 'planned' : ''}`}>
+                                <time datetime={event.at} title={timelineDate(event.at)}>{timelineTime(event.at)}</time>
+                                <div><strong>{event.custom ? event.title : $t(event.title)}</strong><p>{event.custom ? event.comment : $t(event.comment)}</p></div>
+                              </div>
+                            {/each}
+                          </div>
+                          <span class={`timeline-avatar timeline-avatar-small ${branch.color}`} title={branch.name} aria-label={branch.name}>{branch.initials}</span>
+                        </article>
                       </div>
                     {/each}
                     {#each demoTimelineBranches.filter((child) => child.dependsOn === branch.id && child.status === 'waiting') as waitingBranch (waitingBranch.id)}
@@ -1195,7 +1229,7 @@
               </div>
             </div>
             <p class="timeline-mobile-hint">{$t('横向滚动查看时间轴')}</p>
-            <p class="timeline-demo-note">{$t('节点使用同一时间刻度，事件起止端点及时间点均精确到分钟。')} {$t('这是可操作的界面预览，操作仅保存在当前页面。')}</p>
+            <p class="timeline-demo-note">{$t('时间轴按天排列，具体时间显示在事件卡片中。')} {$t('这是可操作的界面预览，操作仅保存在当前页面。')}</p>
           </section>
         </section>
       {/if}
@@ -1567,7 +1601,7 @@
   .timeline-month strong { color: var(--ink-primary); font-variant-numeric: tabular-nums; }
   .timeline-month-rule { height: 1px; flex: 1; background: linear-gradient(90deg, var(--accent), var(--border-subtle)); }
   .timeline-scroll { overflow-x: auto; overflow-y: clip; overscroll-behavior-x: contain; }
-  .timeline-chart { --axis-x: 9%; position: relative; min-width: 1500px; height: 1560px; margin: 14px 0 8px; }
+  .timeline-chart { --axis-x: 9%; position: relative; min-width: 1500px; height: 2100px; margin: 14px 0 8px; }
   .timeline-main-axis { position: absolute; top: 0; bottom: 0; left: var(--axis-x); width: 2px; background: linear-gradient(var(--accent-bright), var(--accent-deep)); transform: translateX(-1px); }
   .timeline-major-point { position: absolute; top: var(--point-y); right: 0; left: 0; z-index: 1; height: 0; }
   .timeline-major-point::before { position: absolute; top: 0; right: 0; left: var(--axis-x); border-top: 1px solid var(--border-subtle); content: ''; }
@@ -1603,6 +1637,12 @@
   .timeline-event-node { position: absolute; top: var(--point-y); right: 0; left: 0; height: 0; }
   .timeline-event-guide { position: absolute; top: 0; left: var(--axis-x); width: calc(var(--lane) - var(--axis-x)); border-top: 1px dashed var(--branch-color); }
   .timeline-event-card { position: absolute; top: 0; width: 240px; min-height: 48px; padding: 7px 30px 7px 9px; border: 1px solid color-mix(in srgb, var(--branch-color) 40%, transparent); border-radius: 8px; background: var(--surface-elevated); box-shadow: var(--shadow-xs); transform: translateY(-50%); }
+  .timeline-event-list { display: grid; gap: 7px; }
+  .timeline-event-entry { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 6px; align-items: start; }
+  .timeline-event-entry + .timeline-event-entry { padding-top: 6px; border-top: 1px solid var(--border-subtle); }
+  .timeline-event-entry time { padding-top: 1px; color: var(--branch-color); font-size: 9px; font-variant-numeric: tabular-nums; }
+  .timeline-event-entry strong { display: block; font-size: 10px; }
+  .timeline-event-entry p { margin: 2px 0 0; color: var(--ink-muted); font-size: 9px; line-height: 1.35; }
   .timeline-event-node.planned .timeline-event-guide { border-top-style: dashed; }
   .timeline-event-node.planned > i { border-style: dashed; background: var(--surface-elevated); }
   .timeline-event-card.planned { border-style: dashed; background: color-mix(in srgb, var(--surface-elevated) 88%, var(--branch-color)); }
@@ -1940,7 +1980,7 @@
     .timeline-heading h3 { font-size: 18px; }
     .timeline-cycle-mode { gap: 4px; }
     .timeline-cycle-mode button { padding: 5px 6px; }
-    .timeline-chart { min-width: 1500px; height: 1560px; }
+    .timeline-chart { min-width: 1500px; height: 2100px; }
     .timeline-mobile-hint { display: block; }
     .timeline-demo-note { text-align: left; }
   }
