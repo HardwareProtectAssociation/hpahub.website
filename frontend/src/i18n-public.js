@@ -38,6 +38,8 @@ export default {
   '分支颜色': ['分支顏色', 'イベントの色', 'Branch color'],
   '与前置事件一致': ['與前置事件一致', '先行イベントと同じ', 'Same as the preceding event'],
   '时间轴横向滚动': ['時間軸水平捲動', 'タイムラインの横スクロール', 'Timeline horizontal scrolling'],
+  '每日间距': ['每日間距', '日ごとの間隔', 'Daily spacing'],
+  '调整每日时间间距': ['調整每日時間間距', '日ごとの時間間隔を調整', 'Adjust daily timeline spacing'],
   '选择第 {number} 个分支颜色': ['選擇第 {number} 個分支顏色', 'イベントカラー {number} を選択', 'Choose branch color {number}'],
   '事件名称': ['事件名稱', 'イベント名', 'Event name'],
   '开始时间': ['開始時間', '開始日時', 'Start time'],

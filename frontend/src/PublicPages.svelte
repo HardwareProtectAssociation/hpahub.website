@@ -184,8 +184,9 @@
   ];
   let timelineLayout = { positions: new Map(), height: 1760 };
   let timelineZoneLanes = { technical: new Set(), auxiliary: new Set() };
+  let timelineDaySpacing = 32;
   $: timelineZoneLanes = timelineVisibleZoneLanes(demoTimelineBranches);
-  $: timelineLayout = timelineDayLayout(demoTimelineBranches);
+  $: timelineLayout = timelineDayLayout(demoTimelineBranches, timelineDaySpacing);
   let activeTab = 'completed';
   let loading = true;
   let errorParams = {};
@@ -227,7 +228,7 @@
     const index = Number.isFinite(time) ? Math.max(0, Math.min(timelineDayTicks.length - 1, Math.round((time - timelineStart) / timelineDayMs))) : 0;
     return `${timelineLayout.positions.get(timelineDayKey(timelineDayTicks[index])) || 0}px`;
   }
-  function timelineDayLayout(branches) {
+  function timelineDayLayout(branches, daySpacing) {
     const positions = new Map();
     let height = 100;
     timelineDayTicks.forEach((tick) => {
@@ -238,7 +239,7 @@
         return start <= day && end >= day;
       }).length;
       positions.set(day, height);
-      height += 32 + Math.min(24, Math.max(0, concurrentEvents - 2) * 6);
+      height += daySpacing + Math.min(24, Math.max(0, concurrentEvents - 2) * 6);
     });
     return { positions, height };
   }
@@ -1394,7 +1395,15 @@
               <button type="button" class:active={timelineCycleMode === 'long-term'} aria-pressed={timelineCycleMode === 'long-term'} on:click={() => timelineCycleMode = 'long-term'}>{$t('长期项目')}</button>
             </div>
             <div class="timeline-month"><span>{$t('项目开始')}</span><strong title={timelineDate(timelineTicks[0])}>{timelineDay(timelineTicks[0])}</strong><span class="timeline-month-rule"></span><strong title={timelineDate(timelineTicks[3])}>{timelineDay(timelineTicks[3])}</strong><span>{#if timelineCycleMode === 'fixed'}{$t('项目周期结束')} · {timelineDay(timelineTicks[3])}{:else}{$t('当前显示范围末端')} · {$t(timelineCycleMode === 'long-term' ? '长期项目' : '周期未定')}{/if}</span></div>
-            <div class="timeline-scroll-group" use:timelineHorizontalScroll>
+            <div class="timeline-with-spacing">
+              <div class="timeline-spacing-rail">
+                <label class="timeline-spacing-control">
+                  <span>{$t('每日间距')}</span>
+                  <input type="range" min="20" max="88" step="4" value={timelineDaySpacing} aria-label={$t('调整每日时间间距')} on:input={(event) => timelineDaySpacing = Number(event.currentTarget.value)} />
+                  <output>{timelineDaySpacing}px</output>
+                </label>
+              </div>
+              <div class="timeline-scroll-group" use:timelineHorizontalScroll>
               <div class="timeline-scroll-top" role="region" aria-label={$t('时间轴横向滚动')} tabindex="0"><div></div></div>
               <div class="timeline-scroll">
               <div class="timeline-chart" style={`height:${timelineLayout.height}px;--axis-top:100px;--today-y:${timelinePosition(timelineTodayAt)};--lane-count:${timelineDisplayLaneCount()}`}>
@@ -1443,6 +1452,7 @@
                     {/each}
                   </div>
                 {/each}
+              </div>
               </div>
               </div>
             </div>
@@ -1825,6 +1835,13 @@
   .timeline-month { display: flex; align-items: center; gap: 10px; margin: 27px 0 12px; color: var(--ink-muted); font-size: 11px; }
   .timeline-month strong { color: var(--ink-primary); font-variant-numeric: tabular-nums; }
   .timeline-month-rule { height: 1px; flex: 1; background: linear-gradient(90deg, var(--accent), var(--border-subtle)); }
+  .timeline-with-spacing { display: flex; min-width: 0; align-items: stretch; gap: 8px; }
+  .timeline-spacing-rail { position: sticky; top: 72px; z-index: 6; display: flex; width: 38px; height: 170px; flex: none; align-items: center; justify-content: center; align-self: flex-start; margin-top: 76px; border: 1px solid var(--border-subtle); border-radius: 8px; background: color-mix(in srgb, var(--surface-elevated) 92%, var(--accent)); }
+  .timeline-spacing-control { display: flex; height: 100%; align-items: center; justify-content: space-around; gap: 5px; color: var(--ink-muted); font-size: 9px; }
+  .timeline-spacing-control > span { writing-mode: vertical-rl; }
+  .timeline-spacing-control input { width: 14px; height: 112px; margin: 0; accent-color: var(--accent-bright); direction: rtl; writing-mode: vertical-lr; cursor: ns-resize; }
+  .timeline-spacing-control output { writing-mode: vertical-rl; font-size: 8px; font-variant-numeric: tabular-nums; }
+  .timeline-spacing-control input:focus-visible { outline: 1px solid var(--accent-bright); outline-offset: 2px; }
   .timeline-scroll-group { min-width: 0; }
   .timeline-scroll-top { height: 13px; margin-bottom: 4px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-color: var(--border-strong) var(--surface-elevated); scrollbar-width: thin; }
   .timeline-scroll-top > div { height: 1px; }
