@@ -329,8 +329,28 @@
         .findIndex((item) => item.id === branch.id);
       return (zone === 'technical' ? 184 : zoneStart) + collapsedBefore * 36;
     }
+    if (branch.status === 'waiting') {
+      const dependencyId = branch.dependsOn || branch.dependencies?.find((dependency) => dependency.type === 'FS')?.id;
+      const parent = demoTimelineBranches.find((item) => String(item.id) === String(dependencyId));
+      if (parent && timelineBranchZone(parent) === zone && timelineCanContinueInLane(parent, branch)) return timelineDisplayLane(parent);
+    }
     const expandedBefore = timelineExpandedZoneBranches(zone).findIndex((item) => item.id === branch.id);
     return zoneStart + expandedBefore * timelineLaneStep;
+  }
+  function timelineCanContinueInLane(parent, waitingBranch) {
+    const intervalOverlaps = (left, right) => {
+      const leftStart = timelineDayKey(timelineBranchStart(left));
+      const leftEnd = timelineDayKey(timelineBranchDisplayEnd(left));
+      const rightStart = timelineDayKey(timelineBranchStart(right));
+      const rightEnd = timelineDayKey(timelineBranchDisplayEnd(right));
+      return leftStart <= rightEnd && rightStart <= leftEnd;
+    };
+    if (intervalOverlaps(parent, waitingBranch)) return false;
+    return !demoTimelineBranches.some((item) => {
+      if (item.id === waitingBranch.id || item.status !== 'waiting' || timelineBranchZone(item) !== timelineBranchZone(parent)) return false;
+      const dependencyId = item.dependsOn || item.dependencies?.find((dependency) => dependency.type === 'FS')?.id;
+      return String(dependencyId) === String(parent.id) && intervalOverlaps(item, waitingBranch);
+    });
   }
   function timelineExpandedZoneBranches(zone) {
     const branches = demoTimelineBranches.filter((item) => timelineBranchZone(item) === zone && (item.status !== 'waiting' || timelineTestProjectEnabled) && !item.collapsed);
