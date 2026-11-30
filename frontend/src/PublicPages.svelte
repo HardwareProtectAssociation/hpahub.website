@@ -65,7 +65,7 @@
   const timelineTicks = [timelineStart, timelineStart + (timelineEnd - timelineStart) / 3, timelineStart + (timelineEnd - timelineStart) * 2 / 3, timelineEnd].map((time) => new Date(time).toISOString());
   const timelineDayTicks = Array.from({ length: Math.round((timelineEnd - timelineStart) / timelineDayMs) + 1 }, (_, day) => new Date(timelineStart + day * timelineDayMs).toISOString());
   const timelineBranchColors = ['#6D28D9', '#7C3AED', '#8B5CF6', '#A78BFA', '#4338CA', '#4F46E5', '#6366F1', '#1E40AF', '#1D4ED8', '#2563EB', '#3B82F6', '#60A5FA', '#075985', '#0284C7', '#0EA5E9', '#06B6D4', '#D97706', '#F59E0B', '#EAB308', '#FBBF24'];
-  const timelineLaneStep = 208;
+  const timelineLaneStep = 152;
   const timelineLegacyColors = { mint: '#57a77a', peach: '#d47e51', lilac: '#9271bd', blue: '#5485c0' };
   let timelineCycleMode = 'fixed';
   let timelineSequence = 5;
@@ -1479,8 +1479,8 @@
                         <article class={`timeline-event-card state-${timelineEventGroupStatus(eventGroup)} ${timelineEventGroupPlanned(eventGroup) ? 'planned' : ''} ${eventGroup.events.some((event) => event.completion) ? 'completion' : ''}`}>
                           <div class="timeline-event-list">
                             {#each eventGroup.events as event (event.at)}
-                              <div class={`timeline-event-entry state-${event.status || 'smooth'} ${event.planned ? 'planned' : ''}`}>
-                                <time datetime={event.at} title={timelineDate(event.at)}>{timelineTime(event.at)}</time>
+                              <div class={`timeline-event-entry state-${event.status || 'smooth'} ${event.planned ? 'planned' : ''} ${event.at === branch.startedAt || event.completion ? 'no-time' : ''}`}>
+                                {#if event.at !== branch.startedAt && !event.completion}<time datetime={event.at} title={timelineDate(event.at)}>{timelineTime(event.at)}</time>{/if}
                                 <div title={event.custom ? event.comment : $t(event.comment)}><strong>{event.titleKey ? $t(event.title) : event.custom ? event.title : $t(event.title)}</strong></div>
                               </div>
                             {/each}
@@ -1929,7 +1929,7 @@
   .timeline-branch-connector .axis-node, .timeline-event-node .axis-node { left: var(--axis-x); }
   .timeline-branch-connector .lane-node, .timeline-event-node .lane-node { left: var(--lane); }
   .timeline-end-label { position: absolute; z-index: 2; display: grid; gap: 3px; color: var(--ink-primary); font-size: 10px; line-height: 1.3; }
-  .timeline-end-label.head { top: var(--start-y); left: var(--lane); width: 180px; justify-items: center; text-align: center; transform: translate(-50%, -100%); padding-bottom: 32px; }
+  .timeline-end-label.head { top: var(--start-y); left: var(--lane); width: 144px; justify-items: center; text-align: center; transform: translate(-50%, -100%); padding-bottom: 32px; }
   .timeline-end-label.tail { top: var(--end-y); padding-top: 6px; }
   .timeline-end-label.forecast-tail { top: var(--forecast-end-y); }
   .timeline-end-label { left: calc(var(--lane) + 12px); width: 240px; }
@@ -1940,6 +1940,7 @@
   .timeline-event-card { position: absolute; top: 0; width: max-content; max-width: 132px; min-width: 0; min-height: 0; padding: 4px 6px; border: 1px solid color-mix(in srgb, var(--branch-color) 40%, transparent); border-radius: 8px; background: var(--surface-elevated); box-shadow: var(--shadow-xs); }
   .timeline-event-list { display: grid; width: max-content; max-width: 100%; gap: 2px; }
   .timeline-event-entry { display: grid; grid-template-columns: 34px max-content; gap: 5px; align-items: center; min-height: 16px; }
+  .timeline-event-entry.no-time { grid-template-columns: max-content; gap: 0; }
   .timeline-event-entry + .timeline-event-entry { padding-top: 2px; border-top: 1px solid var(--border-subtle); }
   .timeline-event-entry time { color: var(--branch-color); font-size: 9px; font-variant-numeric: tabular-nums; }
   .timeline-event-entry strong { display: block; max-width: 5em; overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
