@@ -328,11 +328,34 @@
         .findIndex((item) => item.id === branch.id);
       return (zone === 'technical' ? 184 : zoneStart) + collapsedBefore * 36;
     }
-    const expandedBefore = demoTimelineBranches
-      .filter((item) => timelineBranchZone(item) === zone && (item.status !== 'waiting' || timelineTestProjectEnabled) && !item.collapsed)
-      .sort(timelineBranchStartOrder)
-      .findIndex((item) => item.id === branch.id);
+    const expandedBefore = timelineExpandedZoneBranches(zone).findIndex((item) => item.id === branch.id);
     return zoneStart + expandedBefore * timelineLaneStep;
+  }
+  function timelineExpandedZoneBranches(zone) {
+    const branches = demoTimelineBranches.filter((item) => timelineBranchZone(item) === zone && (item.status !== 'waiting' || timelineTestProjectEnabled) && !item.collapsed);
+    const waiting = branches.filter((item) => item.status === 'waiting').sort(timelineBranchStartOrder);
+    const children = new Map();
+    for (const branch of waiting) {
+      const dependencyId = branch.dependsOn || branch.dependencies?.find((dependency) => dependency.type === 'FS')?.id;
+      const parent = branches.find((item) => String(item.id) === String(dependencyId));
+      if (!parent) continue;
+      const key = String(parent.id);
+      children.set(key, [...(children.get(key) || []), branch]);
+    }
+    for (const siblings of children.values()) siblings.sort(timelineBranchStartOrder);
+
+    const ordered = [];
+    const visited = new Set();
+    const appendWithWaitingChildren = (branch) => {
+      const key = String(branch.id);
+      if (visited.has(key)) return;
+      visited.add(key);
+      ordered.push(branch);
+      (children.get(key) || []).forEach(appendWithWaitingChildren);
+    };
+    branches.filter((item) => item.status !== 'waiting').sort(timelineBranchStartOrder).forEach(appendWithWaitingChildren);
+    waiting.forEach(appendWithWaitingChildren);
+    return ordered;
   }
   function timelineDisplayLaneCount() {
     return Math.max(1, timelineZoneLanes.technical.size) + Math.max(1, timelineZoneLanes.auxiliary.size) + 1;
