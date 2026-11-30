@@ -354,18 +354,22 @@
     };
     const syncFromTop = () => syncScroll(topScroll, chartScroll);
     const syncFromChart = () => syncScroll(chartScroll, topScroll);
+    const keepAxisVisible = () => chart.style.setProperty('--scroll-left', `${chartScroll.scrollLeft}px`);
     const updateWidth = () => { spacer.style.width = `${chart.scrollWidth}px`; };
     const resizeObserver = new ResizeObserver(updateWidth);
     resizeObserver.observe(chart);
     resizeObserver.observe(chartScroll);
     topScroll.addEventListener('scroll', syncFromTop, { passive: true });
     chartScroll.addEventListener('scroll', syncFromChart, { passive: true });
+    chartScroll.addEventListener('scroll', keepAxisVisible, { passive: true });
+    keepAxisVisible();
     updateWidth();
     return {
       destroy() {
         resizeObserver.disconnect();
         topScroll.removeEventListener('scroll', syncFromTop);
         chartScroll.removeEventListener('scroll', syncFromChart);
+        chartScroll.removeEventListener('scroll', keepAxisVisible);
       },
     };
   }
@@ -1406,7 +1410,7 @@
               <div class="timeline-scroll-group" use:timelineHorizontalScroll>
               <div class="timeline-scroll-top" role="region" aria-label={$t('时间轴横向滚动')} tabindex="0"><div></div></div>
               <div class="timeline-scroll">
-              <div class="timeline-chart" style={`height:${timelineLayout.height}px;--axis-top:100px;--today-y:${timelinePosition(timelineTodayAt)};--lane-count:${timelineDisplayLaneCount()}`}>
+              <div class="timeline-chart" style={`height:${timelineLayout.height}px;--axis-top:100px;--scroll-left:0px;--today-y:${timelinePosition(timelineTodayAt)};--lane-count:${timelineDisplayLaneCount()}`}>
                 <div class="timeline-zone-heading technical" style={`left:320px;width:${timelineZoneWidth('technical')}px`}>{$t('技术区')}</div>
                 <div class="timeline-zone-heading auxiliary" style={`left:${timelineZoneStart('auxiliary')}px;width:${timelineZoneWidth('auxiliary')}px`}>{$t('辅助区')}</div>
                 <div class="timeline-zone-divider" style={`left:${timelineZoneStart('auxiliary') - 40}px`}></div>
@@ -1851,7 +1855,7 @@
   .timeline-scroll-top:focus-visible { outline: 1px solid var(--accent-bright); outline-offset: 1px; }
   .timeline-scroll { overflow-x: auto; overflow-y: clip; overscroll-behavior-x: contain; scrollbar-width: none; }
   .timeline-scroll::-webkit-scrollbar { display: none; }
-  .timeline-chart { --axis-x: 112px; position: relative; width: max(100%, calc(320px + var(--lane-count) * 360px)); min-width: 1500px; margin: 14px 0 8px; }
+  .timeline-chart { --axis-x: calc(112px + var(--scroll-left, 0px)); position: relative; width: max(100%, calc(320px + var(--lane-count) * 360px)); min-width: 1500px; margin: 14px 0 8px; }
   .timeline-zone-heading { position: absolute; top: 4px; z-index: 5; display: flex; height: 30px; align-items: center; justify-content: center; border: 1px solid var(--border-subtle); border-radius: 7px; background: color-mix(in srgb, var(--surface-elevated) 86%, var(--accent)); color: var(--ink-primary); font-size: 11px; font-weight: 700; letter-spacing: .08em; pointer-events: none; }
   .timeline-zone-heading.auxiliary { border-color: color-mix(in srgb, var(--accent-deep) 52%, var(--border-subtle)); background: color-mix(in srgb, var(--surface-elevated) 88%, var(--accent-deep)); }
   .timeline-zone-divider { position: absolute; top: 42px; bottom: 0; z-index: 1; border-left: 1px dashed var(--border-strong); opacity: .7; pointer-events: none; }
