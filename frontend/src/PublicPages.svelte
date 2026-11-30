@@ -223,7 +223,7 @@
   }
   function timelineBranchDisplayEnd(branch) {
     if (branch.endedAt) return branch.endedAt;
-    return ['waiting', 'planned'].includes(branch.status) ? branch.expectedEndAt || timelineTicks[3] : timelineTicks[3];
+    return timelineForecastCompletion(branch)?.at || branch.expectedEndAt || timelineTodayAt;
   }
   function timelinePosition(timestamp) {
     const time = timestamp ? Date.parse(`${timelineDayKey(timestamp)}T00:00:00+08:00`) : timelineStart;
@@ -287,7 +287,7 @@
     return branch.events.find((event) => event.planned && event.completion);
   }
   function timelineForecastEnd(branch) {
-    return timelineForecastCompletion(branch)?.at || branch.expectedEndAt || timelineTicks[3];
+    return timelineForecastCompletion(branch)?.at || branch.expectedEndAt || timelineTodayAt;
   }
   function timelineForecastLabel(branch, completionLabel, expectedEndLabel, deadlineLabel, longTermLabel, unspecifiedLabel) {
     if (timelineForecastCompletion(branch)) return `${completionLabel} ${timelineDate(timelineForecastEnd(branch))}`;
