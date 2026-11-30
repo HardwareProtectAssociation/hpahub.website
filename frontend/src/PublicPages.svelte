@@ -65,7 +65,7 @@
   const timelineTicks = [timelineStart, timelineStart + (timelineEnd - timelineStart) / 3, timelineStart + (timelineEnd - timelineStart) * 2 / 3, timelineEnd].map((time) => new Date(time).toISOString());
   const timelineDayTicks = Array.from({ length: Math.round((timelineEnd - timelineStart) / timelineDayMs) + 1 }, (_, day) => new Date(timelineStart + day * timelineDayMs).toISOString());
   const timelineBranchColors = ['#6D28D9', '#7C3AED', '#8B5CF6', '#A78BFA', '#4338CA', '#4F46E5', '#6366F1', '#1E40AF', '#1D4ED8', '#2563EB', '#3B82F6', '#60A5FA', '#075985', '#0284C7', '#0EA5E9', '#06B6D4', '#D97706', '#F59E0B', '#EAB308', '#FBBF24'];
-  const timelineLaneStep = 112;
+  const timelineLaneStep = 88;
   const timelineLegacyColors = { mint: '#57a77a', peach: '#d47e51', lilac: '#9271bd', blue: '#5485c0' };
   let timelineCycleMode = 'fixed';
   let timelineSequence = 5;
