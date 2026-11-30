@@ -65,6 +65,7 @@
   const timelineTicks = [timelineStart, timelineStart + (timelineEnd - timelineStart) / 3, timelineStart + (timelineEnd - timelineStart) * 2 / 3, timelineEnd].map((time) => new Date(time).toISOString());
   const timelineDayTicks = Array.from({ length: Math.round((timelineEnd - timelineStart) / timelineDayMs) + 1 }, (_, day) => new Date(timelineStart + day * timelineDayMs).toISOString());
   const timelineBranchColors = ['#6D28D9', '#7C3AED', '#8B5CF6', '#A78BFA', '#4338CA', '#4F46E5', '#6366F1', '#1E40AF', '#1D4ED8', '#2563EB', '#3B82F6', '#60A5FA', '#075985', '#0284C7', '#0EA5E9', '#06B6D4', '#D97706', '#F59E0B', '#EAB308', '#FBBF24'];
+  const timelineLaneStep = 208;
   const timelineLegacyColors = { mint: '#57a77a', peach: '#d47e51', lilac: '#9271bd', blue: '#5485c0' };
   let timelineCycleMode = 'fixed';
   let timelineSequence = 5;
@@ -318,7 +319,7 @@
       .filter((item) => timelineBranchZone(item) === zone && (item.status !== 'waiting' || timelineTestProjectEnabled) && !item.collapsed)
       .sort(timelineBranchStartOrder)
       .findIndex((item) => item.id === branch.id);
-    return zoneStart + expandedBefore * 360;
+    return zoneStart + expandedBefore * timelineLaneStep;
   }
   function timelineDisplayLaneCount() {
     return Math.max(1, timelineZoneLanes.technical.size) + Math.max(1, timelineZoneLanes.auxiliary.size) + 1;
@@ -340,10 +341,10 @@
     return timelineBranchStart(left).localeCompare(timelineBranchStart(right)) || left.lane - right.lane || String(left.id).localeCompare(String(right.id));
   }
   function timelineZoneStart(zone) {
-    return zone === 'technical' ? 320 : 400 + Math.max(1, timelineZoneLanes.technical.size) * 360;
+    return zone === 'technical' ? 320 : 400 + Math.max(1, timelineZoneLanes.technical.size) * timelineLaneStep;
   }
   function timelineZoneWidth(zone) {
-    return Math.max(360, timelineZoneLanes[zone].size * 360);
+    return Math.max(timelineLaneStep, timelineZoneLanes[zone].size * timelineLaneStep);
   }
   function timelineHorizontalScroll(node) {
     const topScroll = node.querySelector('.timeline-scroll-top');
@@ -1411,7 +1412,7 @@
               <div class="timeline-scroll-group" use:timelineHorizontalScroll>
               <div class="timeline-scroll-top" role="region" aria-label={$t('时间轴横向滚动')} tabindex="0"><div></div></div>
               <div class="timeline-scroll">
-              <div class="timeline-chart" style={`height:${timelineLayout.height}px;--axis-top:100px;--scroll-left:0px;--today-y:${timelinePosition(timelineTodayAt)};--lane-count:${timelineDisplayLaneCount()}`}>
+              <div class="timeline-chart" style={`height:${timelineLayout.height}px;--axis-top:100px;--scroll-left:0px;--today-y:${timelinePosition(timelineTodayAt)};--lane-count:${timelineDisplayLaneCount()};--lane-step:${timelineLaneStep}px`}>
                 <div class="timeline-zone-heading technical" style={`left:320px;width:${timelineZoneWidth('technical')}px`}>{$t('技术区')}</div>
                 <div class="timeline-zone-heading auxiliary" style={`left:${timelineZoneStart('auxiliary')}px;width:${timelineZoneWidth('auxiliary')}px`}>{$t('辅助区')}</div>
                 <div class="timeline-zone-divider" style={`left:${timelineZoneStart('auxiliary') - 40}px`}></div>
@@ -1435,7 +1436,6 @@
                     {#each timelineEventGroups(branch) as eventGroup (eventGroup.day)}
                       <div class={`timeline-event-node state-${timelineEventGroupStatus(eventGroup)} ${timelineEventGroupPlanned(eventGroup) ? 'planned' : ''} ${eventGroup.events.some((event) => event.completion) ? 'completion' : ''}`} style={`--point-y:${timelinePosition(eventGroup.at)}`}>
                         <div class="timeline-event-guide"></div><i class="axis-node" title={eventGroup.events.map((event) => timelineDate(event.at)).join('\n')}></i><i class="lane-node"></i>
-                        <span class={`timeline-avatar timeline-avatar-small timeline-event-avatar ${branch.color}`} title={branch.name} aria-label={branch.name}>{branch.initials}</span>
                         <article class={`timeline-event-card state-${timelineEventGroupStatus(eventGroup)} ${timelineEventGroupPlanned(eventGroup) ? 'planned' : ''} ${eventGroup.events.some((event) => event.completion) ? 'completion' : ''}`}>
                           {#if timelineEventGroupPlanned(eventGroup)}<span class="timeline-event-status">{$t(eventGroup.events.some((event) => event.completion) ? '预计完成事件' : '预计事件')}</span>{/if}
                           <div class="timeline-event-list">
@@ -1856,7 +1856,7 @@
   .timeline-scroll-top:focus-visible { outline: 1px solid var(--accent-bright); outline-offset: 1px; }
   .timeline-scroll { overflow-x: auto; overflow-y: clip; overscroll-behavior-x: contain; scrollbar-width: none; }
   .timeline-scroll::-webkit-scrollbar { display: none; }
-  .timeline-chart { --axis-x: calc(112px + var(--scroll-left, 0px)); position: relative; width: max(100%, calc(320px + var(--lane-count) * 360px)); min-width: 1500px; margin: 14px 0 8px; }
+  .timeline-chart { --axis-x: calc(112px + var(--scroll-left, 0px)); position: relative; width: max(100%, calc(320px + var(--lane-count) * var(--lane-step))); min-width: 1500px; margin: 14px 0 8px; }
   .timeline-zone-heading { position: absolute; top: 4px; z-index: 5; display: flex; height: 30px; align-items: center; justify-content: center; border: 1px solid var(--border-subtle); border-radius: 7px; background: color-mix(in srgb, var(--surface-elevated) 86%, var(--accent)); color: var(--ink-primary); font-size: 11px; font-weight: 700; letter-spacing: .08em; pointer-events: none; }
   .timeline-zone-heading.auxiliary { border-color: color-mix(in srgb, var(--accent-deep) 52%, var(--border-subtle)); background: color-mix(in srgb, var(--surface-elevated) 88%, var(--accent-deep)); }
   .timeline-zone-divider { position: absolute; top: 42px; bottom: 0; z-index: 1; border-left: 1px dashed var(--border-strong); opacity: .7; pointer-events: none; }
@@ -1889,7 +1889,7 @@
   .timeline-branch-connector .axis-node, .timeline-event-node .axis-node { left: var(--axis-x); }
   .timeline-branch-connector .lane-node, .timeline-event-node .lane-node { left: var(--lane); }
   .timeline-end-label { position: absolute; z-index: 2; display: grid; gap: 3px; color: var(--ink-primary); font-size: 10px; line-height: 1.3; }
-  .timeline-end-label.head { top: var(--start-y); left: var(--lane); width: 300px; justify-items: center; text-align: center; transform: translate(-50%, -100%); padding-bottom: 32px; }
+  .timeline-end-label.head { top: var(--start-y); left: var(--lane); width: 180px; justify-items: center; text-align: center; transform: translate(-50%, -100%); padding-bottom: 32px; }
   .timeline-end-label.tail { top: var(--end-y); padding-top: 6px; }
   .timeline-end-label.forecast-tail { top: var(--forecast-end-y); }
   .timeline-end-label { left: calc(var(--lane) + 12px); width: 240px; }
@@ -1925,7 +1925,6 @@
   @keyframes timeline-help-dot { 0%, 100% { opacity: .55; box-shadow: 0 0 0 1px var(--event-state-color); } 50% { opacity: 1; box-shadow: 0 0 0 1px var(--event-state-color), 0 0 0 5px color-mix(in srgb, var(--event-state-color) 24%, transparent); } }
   @media (prefers-reduced-motion: reduce) { .timeline-event-node.state-smooth > i, .timeline-event-card.state-smooth, .timeline-event-node.state-help > i, .timeline-event-card.state-help { animation: none; } }
   .timeline-event-card { left: calc(var(--lane) + 12px); }
-  .timeline-event-node .timeline-event-avatar { top: -22px; right: auto; left: calc(var(--lane) + 152px); z-index: 3; width: 18px; height: 18px; font-size: 8px; transform: translateX(-50%); }
   .timeline-event-status { display: inline-block; margin: 0 0 3px; padding: 1px 4px; border: 1px dashed color-mix(in srgb, var(--branch-color) 55%, transparent); border-radius: 4px; color: var(--branch-color); font-size: 8px; }
   .timeline-event-card strong { display: block; font-size: 10px; }
   .timeline-event-card p { margin: 2px 0 0; color: var(--ink-muted); font-size: 9px; line-height: 1.35; }
@@ -1935,7 +1934,6 @@
   .timeline-avatar.lilac { background: #e8e0f5; }
   .timeline-avatar.blue { background: #dceafa; }
   .timeline-avatar.custom { background: color-mix(in srgb, var(--branch-color) 22%, white); }
-  .timeline-avatar-small { position: absolute; top: 7px; right: 6px; width: 17px; height: 17px; font-size: 8px; }
   .timeline-waiting-node { position: absolute; top: var(--point-y); right: 0; left: 0; z-index: 2; height: 0; }
   .timeline-waiting-node.mint { --waiting-color: #57a77a; }
   .timeline-waiting-node.peach { --waiting-color: #d47e51; }
@@ -1946,7 +1944,7 @@
   .timeline-waiting-node > i { position: absolute; top: var(--waiting-offset); width: 8px; height: 8px; border: 2px solid var(--surface-elevated); border-radius: 50%; background: var(--waiting-color); box-shadow: 0 0 0 1px var(--waiting-color); transform: translate(-50%, -50%); }
   .timeline-waiting-axis { left: var(--axis-x); }
   .timeline-waiting-child { left: var(--lane); }
-  .timeline-waiting-label { position: absolute; top: var(--waiting-offset); left: calc(var(--lane) + 12px); display: grid; width: 200px; grid-template-columns: 20px minmax(0, 1fr); gap: 2px 5px; align-items: center; padding: 5px; border: 1px dashed var(--waiting-color); border-radius: 7px; background: var(--surface-elevated); transform: translateY(-50%); }
+  .timeline-waiting-label { position: absolute; top: var(--waiting-offset); left: calc(var(--lane) + 12px); display: grid; width: 180px; grid-template-columns: 20px minmax(0, 1fr); gap: 2px 5px; align-items: center; padding: 5px; border: 1px dashed var(--waiting-color); border-radius: 7px; background: var(--surface-elevated); transform: translateY(-50%); }
   .timeline-waiting-avatar { grid-row: 1 / span 2; width: 20px; height: 20px; font-size: 9px; }
   .timeline-waiting-label strong { color: var(--ink-primary); font-size: 9px; }
   .timeline-waiting-label small { grid-column: 2; color: var(--ink-muted); font-size: 8px; }
@@ -1961,7 +1959,6 @@
   .timeline-branch.collapsed .timeline-end-label.head strong { font-size: 10px; }
   .timeline-branch.collapsed .timeline-end-label.head small { font-size: 8px; }
   .timeline-branch.collapsed .timeline-event-card { width: 112px; min-height: 0; padding: 4px 25px 4px 4px; border-color: transparent; background: transparent; box-shadow: none; }
-  .timeline-branch.collapsed .timeline-event-node .timeline-event-avatar { left: calc(var(--lane) + 72px); }
   .timeline-branch.collapsed .timeline-event-card strong, .timeline-branch.collapsed .timeline-event-card p { display: none; }
   .timeline-branch.collapsed .timeline-event-status { display: none; }
   .timeline-demo-note { margin: 15px 0 0; color: var(--ink-muted); font-size: 10px; text-align: right; }
