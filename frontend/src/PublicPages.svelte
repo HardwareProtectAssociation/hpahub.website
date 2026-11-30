@@ -1893,12 +1893,12 @@
   .timeline-end-label .timeline-avatar { margin-bottom: 2px; }
   .timeline-event-node { position: absolute; top: var(--point-y); right: 0; left: 0; height: 0; }
   .timeline-event-guide { position: absolute; top: 0; left: var(--axis-x); width: calc(var(--lane) - var(--axis-x)); border-top: 1px dashed var(--branch-color); }
-  .timeline-event-card { position: absolute; top: 0; width: 280px; min-height: 0; padding: 4px 6px; border: 1px solid color-mix(in srgb, var(--branch-color) 40%, transparent); border-radius: 8px; background: var(--surface-elevated); box-shadow: var(--shadow-xs); }
-  .timeline-event-list { display: grid; gap: 2px; }
-  .timeline-event-entry { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 5px; align-items: center; min-height: 16px; }
+  .timeline-event-card { position: absolute; top: 0; width: max-content; max-width: 132px; min-width: 0; min-height: 0; padding: 4px 6px; border: 1px solid color-mix(in srgb, var(--branch-color) 40%, transparent); border-radius: 8px; background: var(--surface-elevated); box-shadow: var(--shadow-xs); }
+  .timeline-event-list { display: grid; width: max-content; max-width: 100%; gap: 2px; }
+  .timeline-event-entry { display: grid; grid-template-columns: 34px max-content; gap: 5px; align-items: center; min-height: 16px; }
   .timeline-event-entry + .timeline-event-entry { padding-top: 2px; border-top: 1px solid var(--border-subtle); }
   .timeline-event-entry time { color: var(--branch-color); font-size: 9px; font-variant-numeric: tabular-nums; }
-  .timeline-event-entry strong { display: block; overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+  .timeline-event-entry strong { display: block; max-width: 5em; overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
   .timeline-event-node.planned .timeline-event-guide { border-top-style: dashed; }
   .timeline-event-node.planned > i { border-style: dashed; background: var(--surface-elevated); }
   .timeline-event-card.planned { border-style: dashed; background: color-mix(in srgb, var(--surface-elevated) 88%, var(--branch-color)); }
