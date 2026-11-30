@@ -278,11 +278,17 @@
     const zone = timelineBranchZone(branch);
     const zoneStart = zone === 'technical' ? 320 : timelineZoneStart('auxiliary');
     if (branch.collapsed) {
-      const collapsedBefore = demoTimelineBranches.filter((item) => timelineBranchZone(item) === zone && item.collapsed && item.lane < branch.lane).length;
+      const collapsedBefore = demoTimelineBranches
+        .filter((item) => timelineBranchZone(item) === zone && item.collapsed)
+        .sort(timelineBranchStartOrder)
+        .findIndex((item) => item.id === branch.id);
       return (zone === 'technical' ? 184 : zoneStart) + collapsedBefore * 36;
     }
-    const expandedLanesBefore = new Set(demoTimelineBranches.filter((item) => timelineBranchZone(item) === zone && (item.status !== 'waiting' || timelineTestProjectEnabled) && !item.collapsed && item.lane < branch.lane).map((item) => item.lane));
-    return zoneStart + expandedLanesBefore.size * 360;
+    const expandedBefore = demoTimelineBranches
+      .filter((item) => timelineBranchZone(item) === zone && (item.status !== 'waiting' || timelineTestProjectEnabled) && !item.collapsed)
+      .sort(timelineBranchStartOrder)
+      .findIndex((item) => item.id === branch.id);
+    return zoneStart + expandedBefore * 360;
   }
   function timelineDisplayLaneCount() {
     return Math.max(1, timelineZoneLanes.technical.size) + Math.max(1, timelineZoneLanes.auxiliary.size) + 1;
@@ -293,9 +299,15 @@
   function timelineVisibleZoneLanes(branches) {
     const visible = branches.filter((branch) => (branch.status !== 'waiting' || timelineTestProjectEnabled) && !branch.collapsed);
     return {
-      technical: new Set(visible.filter((branch) => timelineBranchZone(branch) === 'technical').map((branch) => branch.lane)),
-      auxiliary: new Set(visible.filter((branch) => timelineBranchZone(branch) === 'auxiliary').map((branch) => branch.lane)),
+      technical: new Set(visible.filter((branch) => timelineBranchZone(branch) === 'technical').map((branch) => branch.id)),
+      auxiliary: new Set(visible.filter((branch) => timelineBranchZone(branch) === 'auxiliary').map((branch) => branch.id)),
     };
+  }
+  function timelineBranchStart(branch) {
+    return branch.startedAt || branch.plannedStartAt || branch.events?.[0]?.at || '';
+  }
+  function timelineBranchStartOrder(left, right) {
+    return timelineBranchStart(left).localeCompare(timelineBranchStart(right)) || left.lane - right.lane || String(left.id).localeCompare(String(right.id));
   }
   function timelineZoneStart(zone) {
     return zone === 'technical' ? 320 : 400 + Math.max(1, timelineZoneLanes.technical.size) * 360;
