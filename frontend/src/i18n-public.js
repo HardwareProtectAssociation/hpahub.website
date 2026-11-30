@@ -17,6 +17,7 @@ export default {
   '项目规划': ['專案規劃', 'プロジェクト計画', 'Planning'],
   '交互原型 · 示例数据': ['互動原型 · 範例資料', '操作プロトタイプ · サンプルデータ', 'Interactive prototype · Sample data'],
   '项目时间轴': ['專案時間軸', 'プロジェクトのタイムライン', 'Project timeline'],
+  '项目参与者': ['專案參與者', 'プロジェクト参加者', 'Project participants'],
   '今天': ['今天', '今日', 'Today'],
   '三位成员 · 预计 {date} 完成 · 每个事件可串联进展': ['三位成員 · 預計 {date} 完成 · 每個事件可串連進度', '3人のメンバー · {date}完了予定 · 各イベントに進捗を追加', 'Three members · Expected completion {date} · Link progress to each event'],
   'JSON 导入 · 本地测试数据': ['JSON 匯入 · 本機測試資料', 'JSONインポート · ローカルテストデータ', 'JSON import · Local test data'],

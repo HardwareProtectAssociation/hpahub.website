@@ -165,6 +165,7 @@
   let timelineDaySpacing = 32;
   $: timelineZoneLanes = timelineVisibleZoneLanes(demoTimelineBranches);
   $: timelineLayout = timelineDayLayout(demoTimelineBranches, timelineDaySpacing);
+  $: timelineParticipantItems = [...new Map(demoTimelineBranches.map((branch) => [branch.name, { name: branch.name, initials: branch.initials, color: timelineBranchColor(branch) }])).values()];
   let activeTab = 'completed';
   let loading = true;
   let errorParams = {};
@@ -1462,6 +1463,11 @@
                   <input type="range" min="20" max="88" step="4" value={timelineDaySpacing} aria-label={$t('调整每日时间间距')} on:input={(event) => timelineDaySpacing = Number(event.currentTarget.value)} />
                   <output>{timelineDaySpacing}px</output>
                 </label>
+                <div class="timeline-participant-list" role="group" aria-label={$t('项目参与者')}>
+                  {#each timelineParticipantItems as participant (participant.name)}
+                    <span class="timeline-participant-marker" style={`--participant-color:${participant.color}`} role="img" aria-label={participant.name}><span class="timeline-avatar">{participant.initials}</span></span>
+                  {/each}
+                </div>
               </div>
               <div class="timeline-scroll-group" use:timelineHorizontalScroll>
               <div class="timeline-scroll-top" role="region" aria-label={$t('时间轴横向滚动')} tabindex="0">
@@ -1491,7 +1497,7 @@
                     {#if branch.status !== 'completed'}
                       <div class="timeline-branch-connector forecast-end" role="img" aria-label={timelineForecastLabel(branch, $t('预计完成'), $t('预计结束时间'), $t('项目周期结束'), $t('长期项目没有固定终点'), $t('项目周期终点未定'))} title={timelineForecastLabel(branch, $t('预计完成'), $t('预计结束时间'), $t('项目周期结束'), $t('长期项目没有固定终点'), $t('项目周期终点未定'))}><i class="lane-node"></i></div>
                     {/if}
-                    <div class="timeline-end-label head"><span class={`timeline-avatar ${branch.color}`} role="img" aria-label={branch.name}>{branch.initials}</span><strong>{branch.customTitle ? branch.title : $t(branch.title)}</strong></div>
+                    <div class="timeline-end-label head"><strong>{branch.customTitle ? branch.title : $t(branch.title)}</strong></div>
                     {#each timelineEventGroups(branch) as eventGroup (eventGroup.day)}
                       <div class={`timeline-event-node state-${timelineEventGroupStatus(eventGroup)} ${timelineEventGroupPlanned(eventGroup) ? 'planned' : ''} ${eventGroup.events.some((event) => event.completion) ? 'completion' : ''}`} style={`--point-y:${timelinePosition(eventGroup.at)}`}>
                         {#if branch.status !== 'waiting' && !timelineEventGroupPlannedCompletion(eventGroup)}<i class="axis-node" title={eventGroup.events.map((event) => timelineDate(event.at)).join('\n')}></i>{/if}<i class="lane-node"></i>
@@ -1899,7 +1905,7 @@
   .timeline-month strong { color: var(--ink-primary); font-variant-numeric: tabular-nums; }
   .timeline-month-rule { height: 1px; flex: 1; background: linear-gradient(90deg, var(--accent), var(--border-subtle)); }
   .timeline-with-spacing { display: flex; min-width: 0; align-items: stretch; gap: 8px; }
-  .timeline-spacing-rail { position: sticky; top: 72px; z-index: 6; display: flex; width: 38px; height: 170px; flex: none; align-items: center; justify-content: center; align-self: flex-start; margin-top: 76px; border: 1px solid var(--border-subtle); border-radius: 8px; background: color-mix(in srgb, var(--surface-elevated) 92%, var(--accent)); }
+  .timeline-spacing-rail { position: sticky; top: 72px; z-index: 6; display: flex; width: 78px; min-height: 170px; box-sizing: border-box; flex: none; align-items: center; justify-content: center; align-self: flex-start; gap: 7px; margin-top: 76px; padding: 8px 4px; border: 1px solid var(--border-subtle); border-radius: 8px; background: color-mix(in srgb, var(--surface-elevated) 92%, var(--accent)); }
   .timeline-spacing-control { display: flex; height: 100%; align-items: center; justify-content: space-around; gap: 5px; color: var(--ink-muted); font-size: 9px; }
   .timeline-spacing-control > span { writing-mode: vertical-rl; }
   .timeline-spacing-control input { width: 14px; height: 112px; margin: 0; accent-color: var(--accent-bright); direction: rtl; writing-mode: vertical-lr; cursor: ns-resize; }
@@ -1948,13 +1954,12 @@
   .timeline-branch-connector .axis-node, .timeline-event-node .axis-node { left: var(--axis-x); }
   .timeline-branch-connector .lane-node, .timeline-event-node .lane-node { left: var(--lane); }
   .timeline-end-label { position: absolute; z-index: 2; display: grid; gap: 3px; color: var(--ink-primary); font-size: 10px; line-height: 1.3; }
-  .timeline-end-label.head { top: var(--start-y); left: var(--lane); width: calc(var(--lane-step) - 16px); justify-items: center; text-align: center; transform: translate(-50%, -100%); padding-bottom: 32px; }
+  .timeline-end-label.head { top: var(--start-y); left: var(--lane); width: calc(var(--lane-step) - 16px); justify-items: center; text-align: center; transform: translate(-50%, -100%); padding-bottom: 4px; }
   .timeline-end-label.tail { top: var(--end-y); padding-top: 6px; }
   .timeline-end-label.forecast-tail { top: var(--forecast-end-y); }
   .timeline-end-label { left: calc(var(--lane) + 12px); width: 240px; }
   .timeline-end-label strong { font-size: 11px; overflow-wrap: anywhere; }
   .timeline-end-label small { color: var(--ink-muted); font-size: 9px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .timeline-end-label .timeline-avatar { margin-bottom: 2px; }
   .timeline-event-node { position: absolute; top: var(--point-y); right: 0; left: 0; height: 0; }
   .timeline-event-card { position: absolute; top: 0; width: max-content; max-width: calc(var(--lane-step) - 22px); min-width: 0; min-height: 0; padding: 4px 6px; border: 1px solid color-mix(in srgb, var(--branch-color) 40%, transparent); border-radius: 8px; background: var(--surface-elevated); box-shadow: var(--shadow-xs); }
   .timeline-event-list { display: grid; width: max-content; max-width: 100%; gap: 2px; }
@@ -1990,6 +1995,10 @@
   .timeline-avatar.lilac { background: #e8e0f5; }
   .timeline-avatar.blue { background: #dceafa; }
   .timeline-avatar.custom { background: color-mix(in srgb, var(--branch-color) 22%, white); }
+  .timeline-participant-list { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .timeline-participant-marker { position: relative; display: flex; align-items: center; padding-left: 5px; }
+  .timeline-participant-marker::before { position: absolute; top: 9px; left: 0; width: 18px; height: 12px; border-radius: 5px; background: var(--participant-color); content: ''; }
+  .timeline-participant-marker .timeline-avatar { position: relative; width: 26px; height: 26px; border-color: var(--participant-color); background: color-mix(in srgb, var(--participant-color) 28%, white); font-size: 10px; }
   .timeline-waiting-node { position: absolute; top: var(--point-y); right: 0; left: 0; z-index: 2; height: 0; }
   .timeline-waiting-node.mint { --waiting-color: #57a77a; }
   .timeline-waiting-node.peach { --waiting-color: #d47e51; }
@@ -2003,9 +2012,8 @@
   .timeline-waiting-label small { color: var(--ink-muted); font-size: 8px; }
   .timeline-branch.collapsed .timeline-end-label.tail { opacity: 0; pointer-events: none; }
   .timeline-branch.collapsed .timeline-event-node, .timeline-branch.collapsed .timeline-waiting-node { display: none; }
-  .timeline-branch.collapsed .timeline-end-label.head { top: var(--start-y); left: calc(var(--lane) + 8px); width: 26px; padding: 0; transform: translateY(-50%); }
-  .timeline-branch.collapsed .timeline-end-label.head strong, .timeline-branch.collapsed .timeline-end-label.head small { display: none; }
-  .timeline-branch.collapsed .timeline-end-label.head .timeline-avatar { width: 26px; height: 26px; margin-bottom: 0; font-size: 10px; }
+  .timeline-branch.collapsed .timeline-end-label.head { top: var(--start-y); left: calc(var(--lane) + 8px); width: calc(var(--lane-step) - 16px); padding: 0; transform: translateY(-50%); }
+  .timeline-branch.collapsed .timeline-end-label.head small { display: none; }
   .timeline-branch.collapsed .timeline-end-label.head strong { font-size: 10px; }
   .timeline-branch.collapsed .timeline-end-label.head small { font-size: 8px; }
   .timeline-branch.collapsed .timeline-event-card { width: 112px; min-height: 0; padding: 4px 25px 4px 4px; border-color: transparent; background: transparent; box-shadow: none; }
