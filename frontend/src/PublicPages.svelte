@@ -8,6 +8,7 @@
   import MarkdownContent from './MarkdownContent.svelte';
   import CardCanvas from './CardCanvas.svelte';
   import InfiniteScroll from './InfiniteScroll.svelte';
+  import timelineTestProjectData from './project-timeline-test-data.json';
   export let pathname;
   export let token = '';
   let data = null;
@@ -49,6 +50,8 @@
   let relationBusy = '';
   let relationError = '';
   let projectContentTab = 'content';
+  const timelineTestProjectId = 'nb6bjx38dfykgu8';
+  const timelineTestProjectEnabled = import.meta.env.DEV && pathname.split('/').filter(Boolean)[1] === timelineTestProjectId;
   function timelineLocalDate(timestamp) {
     const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(timestamp)).map((part) => [part.type, part.value]));
     return `${parts.year}-${parts.month}-${parts.day}`;
@@ -57,9 +60,9 @@
   const timelineTodayDate = timelineLocalDate(Date.now());
   const timelineTodayStart = Date.parse(`${timelineTodayDate}T00:00:00+08:00`);
   const timelineTodayAt = `${timelineTodayDate}T00:00:00+08:00`;
-  const timelineStart = timelineTodayStart - 10 * timelineDayMs;
-  const timelineEnd = timelineTodayStart + 10 * timelineDayMs;
-  const timelineTicks = [timelineStart, timelineStart + 7 * timelineDayMs, timelineStart + 14 * timelineDayMs, timelineEnd].map((time) => new Date(time).toISOString());
+  const timelineStart = timelineTestProjectEnabled ? Date.parse(`${timelineTestProjectData.start}T00:00:00+08:00`) : timelineTodayStart - 10 * timelineDayMs;
+  const timelineEnd = timelineTestProjectEnabled ? Date.parse(`${timelineTestProjectData.end}T00:00:00+08:00`) : timelineTodayStart + 10 * timelineDayMs;
+  const timelineTicks = [timelineStart, timelineStart + (timelineEnd - timelineStart) / 3, timelineStart + (timelineEnd - timelineStart) * 2 / 3, timelineEnd].map((time) => new Date(time).toISOString());
   const timelineDayTicks = Array.from({ length: Math.round((timelineEnd - timelineStart) / timelineDayMs) + 1 }, (_, day) => new Date(timelineStart + day * timelineDayMs).toISOString());
   const timelineBranchColors = ['#6D28D9', '#7C3AED', '#8B5CF6', '#A78BFA', '#4338CA', '#4F46E5', '#6366F1', '#1E40AF', '#1D4ED8', '#2563EB', '#3B82F6', '#60A5FA', '#075985', '#0284C7', '#0EA5E9', '#06B6D4', '#D97706', '#F59E0B', '#EAB308', '#FBBF24'];
   const timelineLegacyColors = { mint: '#57a77a', peach: '#d47e51', lilac: '#9271bd', blue: '#5485c0' };
@@ -68,13 +71,13 @@
   let timelineEventFormOpen = false;
   let timelineManagerOpen = false;
   let timelineEventKind = 'independent';
-  let timelineEventParentId = '3';
+  let timelineEventParentId = timelineTestProjectEnabled ? 'T08' : '3';
   let timelineEventColor = timelineBranchColors[0];
   let timelineEventTitle = '';
   let timelineEventStartedAt = timelineInputValue(0, 9);
   let timelineEventExpectedEndAt = timelineInputValue(4, 17);
   let timelineEventFormError = '';
-  let timelineManageBranchId = '3';
+  let timelineManageBranchId = timelineTestProjectEnabled ? 'T08' : '3';
   let timelineManageAction = 'progress';
   let timelineManageEventAt = '';
   let timelineManageStatus = 'smooth';
@@ -83,7 +86,55 @@
   let timelineProgressComment = '';
   let timelineProgressCompletes = false;
   let timelineManageError = '';
-  let demoTimelineBranches = [
+  const timelineTestAssignees = {
+    planning: { name: '林岚', initials: '岚' }, hardware: { name: '林岚', initials: '岚' }, procurement: { name: '林岚', initials: '岚' }, logistics: { name: '林岚', initials: '岚' },
+    manufacturing: { name: '周禾', initials: '禾' }, mechanical: { name: '周禾', initials: '禾' }, assembly: { name: '周禾', initials: '禾' },
+    firmware: { name: '陈屿', initials: '屿' }, software: { name: '陈屿', initials: '屿' },
+  };
+  const timelineTestCategoryNames = { planning: '计划', hardware: '硬件', procurement: '采购', logistics: '物流', manufacturing: '制造', firmware: '固件', software: '软件', mechanical: '结构', assembly: '装配' };
+  const timelineTestCategoryColors = { planning: timelineBranchColors[17], hardware: timelineBranchColors[5], procurement: timelineBranchColors[13], logistics: timelineBranchColors[15], manufacturing: timelineBranchColors[18], firmware: timelineBranchColors[6], software: timelineBranchColors[9], mechanical: timelineBranchColors[2], assembly: timelineBranchColors[14] };
+  function timelineTaskTimestamp(date, hour) {
+    return new Date(`${date}T${String(hour).padStart(2, '0')}:00:00+08:00`).toISOString();
+  }
+  function timelineImportedBranches() {
+    const tasksById = new Map(timelineTestProjectData.tasks.map((task) => [task.id, task]));
+    const laneEnds = [];
+    const lanes = new Map();
+    [...timelineTestProjectData.tasks].sort((left, right) => left.start.localeCompare(right.start) || left.end.localeCompare(right.end)).forEach((task) => {
+      let laneIndex = laneEnds.findIndex((laneEnd) => laneEnd < task.start);
+      if (laneIndex < 0) laneIndex = laneEnds.length;
+      laneEnds[laneIndex] = task.end;
+      lanes.set(task.id, 20 + laneIndex * 21);
+    });
+    return timelineTestProjectData.tasks.map((task) => {
+      const progress = Number(task.progress) || 0;
+      const dependencies = task.dependencies || [];
+      const unresolvedDependencies = dependencies.filter((dependency) => dependency.type === 'FS' && Number(tasksById.get(dependency.id)?.progress) < 100);
+      const status = progress >= 100 ? 'completed' : progress > 0 ? 'active' : unresolvedDependencies.length ? 'waiting' : 'planned';
+      const assignee = timelineTestAssignees[task.category] || { name: '项目成员', initials: '员' };
+      const startAt = timelineTaskTimestamp(task.start, 9);
+      const endAt = timelineTaskTimestamp(task.end, 17);
+      const dependencyText = dependencies.map((dependency) => {
+        const predecessor = tasksById.get(dependency.id);
+        return `${predecessor?.name || dependency.id} (${dependency.type}${dependency.lag ? ` +${dependency.lag}d` : ''})`;
+      }).join('、');
+      const comment = `${timelineTestCategoryNames[task.category] || task.category} · 进度 ${progress}%${dependencyText ? ` · 前置：${dependencyText}` : ''}`;
+      const events = [{ at: startAt, title: progress > 0 ? '开始任务' : '计划开始', comment, custom: true, planned: progress === 0, status: progress > 0 ? 'completed' : 'smooth' }];
+      if (status === 'active') events.push({ at: timelineSampleTime(0, 12), title: `当前进度 ${progress}%`, comment, custom: true, status: 'smooth' });
+      if (status === 'completed') events.push({ at: endAt, title: '任务完成', comment, custom: true, status: 'completed', completion: true });
+      else events.push({ at: endAt, title: '预计完成', comment, custom: true, planned: true, completion: true, status: 'smooth' });
+      const unresolvedDependency = unresolvedDependencies[0] || dependencies[0];
+      return {
+        id: task.id, sourceId: task.id, side: 'right', lane: lanes.get(task.id), name: assignee.name, initials: assignee.initials,
+        color: 'custom', colorHex: timelineTestCategoryColors[task.category] || timelineBranchColors[0], title: task.name, customTitle: true,
+        category: task.category, progress, dependencies, kind: dependencies.length ? 'continuous' : 'independent', status,
+        startedAt: startAt, endedAt: status === 'completed' ? endAt : '',
+        plannedStartAt: status === 'waiting' ? startAt : '', expectedEndAt: status === 'completed' ? '' : endAt,
+        dependsOn: status === 'waiting' ? unresolvedDependency?.id : undefined, collapsed: false, events,
+      };
+    });
+  }
+  let demoTimelineBranches = timelineTestProjectEnabled ? timelineImportedBranches() : [
     { id: 1, side: 'right', lane: 20, name: '林岚', initials: '岚', color: 'mint', title: '设计主控板', kind: 'independent', status: 'completed', startedAt: timelineSampleTime(-9, 9, 15), endedAt: timelineSampleTime(-6, 18), events: [
       { at: timelineSampleTime(-9, 9, 15), title: '拆分电路设计任务', comment: '先完成供电与接口方案。', status: 'completed' },
       { at: timelineSampleTime(-7, 16, 40), title: '提交原理图初稿', comment: '接口定义已同步给固件组。', status: 'completed' },
@@ -130,7 +181,11 @@
     return Date.parse(branch.startedAt) > timelineTodayStart ? branch.startedAt : timelineTodayAt;
   }
   function timelineBranchSolidEnd(branch) {
-    return branch.endedAt || timelineBranchFutureStart(branch);
+    return branch.endedAt || (branch.status === 'active' ? timelineBranchFutureStart(branch) : branch.startedAt);
+  }
+  function timelineBranchDisplayEnd(branch) {
+    if (branch.endedAt) return branch.endedAt;
+    return ['waiting', 'planned'].includes(branch.status) ? branch.expectedEndAt || timelineTicks[3] : timelineTicks[3];
   }
   function timelinePosition(timestamp) {
     const time = Date.parse(`${timelineDayKey(timestamp)}T00:00:00+08:00`);
@@ -164,11 +219,15 @@
   }
   function timelineDay(timestamp) { return timelineDate(timestamp).slice(0, 5); }
   function timelineActualEnd(branch) {
-    return branch.endedAt || branch.events.filter((event) => !event.planned).at(-1)?.at || branch.startedAt;
+    return branch.endedAt || branch.events.filter((event) => !event.planned).at(-1)?.at || branch.expectedEndAt || branch.startedAt;
   }
   function timelineWaitingPoint(branch, waitingBranch) {
-    const branchEnd = timelineActualEnd(branch);
-    return Date.parse(waitingBranch.plannedStartAt || branchEnd) > Date.parse(branchEnd) ? waitingBranch.plannedStartAt : branchEnd;
+    const dependency = waitingBranch.dependencies?.find((item) => String(item.id) === String(branch.id));
+    const parentPoint = dependency?.type === 'SS'
+      ? Date.parse(branch.startedAt) + Number(dependency.lag || 0) * timelineDayMs
+      : Date.parse(branch.endedAt || branch.expectedEndAt || timelineActualEnd(branch));
+    const parentPointAt = new Date(parentPoint).toISOString();
+    return Date.parse(waitingBranch.plannedStartAt || parentPointAt) > parentPoint ? waitingBranch.plannedStartAt : parentPointAt;
   }
   function timelineForecastCompletion(branch) {
     return branch.events.find((event) => event.planned && event.completion);
@@ -187,14 +246,14 @@
     return value ? new Date(`${value}:00+08:00`).toISOString() : '';
   }
   function timelineLane() {
-    const used = demoTimelineBranches.map((branch) => branch.lane);
+    const used = new Set(demoTimelineBranches.map((branch) => branch.lane));
     const options = [20, 41, 62, 83];
-    return options.find((lane) => !used.includes(lane)) || 20 + used.length * 20;
+    return options.find((lane) => !used.has(lane)) || 20 + used.size * 20;
   }
   function timelineDisplayLane(branch) {
     if (branch.collapsed) return 12;
-    const expandedBefore = demoTimelineBranches.filter((item) => item.status !== 'waiting' && !item.collapsed && item.lane < branch.lane).length;
-    return 20 + expandedBefore * 21;
+    const expandedLanesBefore = new Set(demoTimelineBranches.filter((item) => (item.status !== 'waiting' || timelineTestProjectEnabled) && !item.collapsed && item.lane < branch.lane).map((item) => item.lane));
+    return 20 + expandedLanesBefore.size * 15;
   }
   function portalToBody(node) {
     if (typeof document !== 'undefined') document.body.appendChild(node);
@@ -216,12 +275,18 @@
     const lastEventAt = Date.parse(branch.events.filter((event) => !event.planned).at(-1)?.at || branch.startedAt);
     const periodCap = timelineCycleMode === 'fixed' ? timelineEnd - 60 * 1000 : Number.POSITIVE_INFINITY;
     const endedAt = new Date(Math.min(lastEventAt + 30 * 60 * 1000, periodCap)).toISOString();
-    demoTimelineBranches = demoTimelineBranches.map((item) => {
+    const completedBranches = demoTimelineBranches.map((item) => {
       if (item.id === branchId) return { ...item, events: item.events.filter((event) => !event.planned), endedAt, status: 'completed' };
-      if (item.dependsOn === branchId && item.status === 'waiting') {
+      return item;
+    });
+    demoTimelineBranches = completedBranches.map((item) => {
+      if (item.status === 'waiting' && (item.dependsOn === branchId || item.dependencies?.some((dependency) => String(dependency.id) === String(branchId)))) {
+        const unresolvedDependencies = item.dependencies?.filter((dependency) => dependency.type === 'FS' && completedBranches.find((candidate) => String(candidate.id) === String(dependency.id))?.status !== 'completed') || [];
+        if (unresolvedDependencies.length) return { ...item, dependsOn: unresolvedDependencies[0].id };
         const nextStartedAt = new Date(Math.max(Date.parse(endedAt), Date.parse(item.plannedStartAt || endedAt))).toISOString();
         return {
           ...item,
+          dependsOn: undefined,
           status: 'active',
           startedAt: nextStartedAt,
           events: [
@@ -1159,7 +1224,7 @@
           </dl>
           <section class="timeline-preview" aria-labelledby="timeline-preview-title">
             <div class="timeline-heading">
-              <div><p class="timeline-eyebrow">{$t('交互原型 · 示例数据')}</p><h3 id="timeline-preview-title">{$t('项目时间轴')}</h3><p>{$t('三位成员 · 预计 {date} 完成 · 每个事件可串联进展', { date: timelineDay(timelineTicks[3]) })}</p></div>
+              <div><p class="timeline-eyebrow">{$t(timelineTestProjectEnabled ? 'JSON 导入 · 本地测试数据' : '交互原型 · 示例数据')}</p><h3 id="timeline-preview-title">{timelineTestProjectEnabled ? timelineTestProjectData.name : $t('项目时间轴')}</h3><p>{$t(timelineTestProjectEnabled ? '17个任务 · 计划 {date} 完成' : '三位成员 · 预计 {date} 完成 · 每个事件可串联进展', { date: timelineDay(timelineTicks[3]) })}</p></div>
               <div class="timeline-toolbar"><button type="button" class="timeline-start-button" on:click={openTimelineEventForm}><span aria-hidden="true">＋</span>{$t('添加事件')}</button><button type="button" class="timeline-manage-button" on:click={openTimelineManager}>{$t('管理事件')}</button></div>
             </div>
             {#if timelineEventFormOpen}
@@ -1222,13 +1287,13 @@
                   <div class={`timeline-major-point ${timelineDayKey(tick) === timelineTodayDate ? 'today' : ''} ${Date.parse(tick) > timelineTodayStart ? 'future' : ''} ${tick === timelineTicks[3] ? (timelineCycleMode === 'fixed' ? 'deadline' : 'range-end') : ''}`} style={`--point-y:${timelinePosition(tick)}`} title={timelineDate(tick)}><i></i><span>{timelineDay(tick)}{#if timelineDayKey(tick) === timelineTodayDate}<em>{$t('今天')}</em>{/if}</span></div>
                 {/each}
                 {#if timelineCycleMode !== 'fixed'}<div class="timeline-project-open-end" style={`--point-y:${timelinePosition(timelineTicks[3])}`} role="img" aria-label={$t(timelineCycleMode === 'long-term' ? '长期项目没有固定终点' : '项目周期终点未定')}>{timelineCycleMode === 'long-term' ? '∞' : '?'}</div>{/if}
-                {#each demoTimelineBranches.filter((item) => item.status !== 'waiting') as branch (branch.id)}
-                  <div class={`timeline-branch ${branch.side} ${branch.color} ${branch.collapsed ? 'collapsed' : ''}`} style={`--branch-color:${timelineBranchColor(branch)};--start-y:${timelinePosition(branch.startedAt)};--end-y:${timelinePosition(branch.endedAt || timelineBranchSolidEnd(branch))};--forecast-y:${timelinePosition(branch.endedAt ? branch.endedAt : timelineBranchFutureStart(branch))};--branch-end-y:${timelinePosition(branch.endedAt || timelineTicks[3])};--forecast-end-y:${timelinePosition(timelineForecastEnd(branch))};--lane:${timelineDisplayLane(branch)}%`}>
+                {#each demoTimelineBranches.filter((item) => timelineTestProjectEnabled || item.status !== 'waiting') as branch (branch.id)}
+                  <div class={`timeline-branch ${branch.side} ${branch.color} ${branch.collapsed ? 'collapsed' : ''}`} style={`--branch-color:${timelineBranchColor(branch)};--start-y:${timelinePosition(branch.startedAt)};--end-y:${timelinePosition(branch.endedAt || timelineBranchSolidEnd(branch))};--forecast-y:${timelinePosition(branch.endedAt ? branch.endedAt : timelineBranchFutureStart(branch))};--branch-end-y:${timelinePosition(timelineBranchDisplayEnd(branch))};--forecast-end-y:${timelinePosition(timelineForecastEnd(branch))};--lane:${timelineDisplayLane(branch)}%`}>
                     <div class="timeline-branch-path"></div>
-                    {#if branch.status === 'active'}<div class="timeline-branch-forecast"></div>{/if}
+                    {#if branch.status !== 'completed'}<div class="timeline-branch-forecast"></div>{/if}
                     <div class="timeline-branch-connector start" role="img" aria-label={`${$t('事件开始')} ${timelineDate(branch.startedAt)}`} title={`${$t('事件开始')} ${timelineDate(branch.startedAt)}`}><i class="axis-node"></i><i class="lane-node"></i></div>
                     {#if branch.endedAt}<div class="timeline-branch-connector end" role="img" aria-label={`${$t('事件结束')} ${timelineDate(branch.endedAt)}`} title={`${$t('事件结束')} ${timelineDate(branch.endedAt)}`}><i class="axis-node"></i><i class="lane-node"></i></div>{/if}
-                    {#if branch.status === 'active'}
+                    {#if branch.status !== 'completed'}
                       <div class="timeline-branch-connector forecast-end" role="img" aria-label={timelineForecastLabel(branch, $t('预计完成'), $t('预计结束时间'), $t('项目周期结束'), $t('长期项目没有固定终点'), $t('项目周期终点未定'))} title={timelineForecastLabel(branch, $t('预计完成'), $t('预计结束时间'), $t('项目周期结束'), $t('长期项目没有固定终点'), $t('项目周期终点未定'))}><i class="axis-node"></i><i class="lane-node"></i></div>
                     {/if}
                     <div class="timeline-end-label head"><span class={`timeline-avatar ${branch.color}`} role="img" aria-label={branch.name}>{branch.initials}</span><strong>{branch.customTitle ? branch.title : $t(branch.title)}</strong></div>
@@ -1261,7 +1326,7 @@
               </div>
             </div>
             <p class="timeline-mobile-hint">{$t('横向滚动查看时间轴')}</p>
-            <p class="timeline-demo-note">{$t('时间轴按天排列，具体时间显示在事件卡片中。')} {$t('这是可操作的界面预览，操作仅保存在当前页面。')}</p>
+            <p class="timeline-demo-note">{$t('时间轴按天排列，具体时间显示在事件卡片中。')} {#if timelineTestProjectEnabled}{$t('JSON只提供日期和进度；日内时间按09:00和17:00演示，成员按任务类别映射。')}{/if} {$t('这是可操作的界面预览，操作仅保存在当前页面。')}</p>
           </section>
         </section>
       {/if}
