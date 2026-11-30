@@ -155,6 +155,8 @@
     ] },
     { id: 5, side: 'right', lane: 83, name: '林岚', initials: '岚', color: 'mint', title: '后续整机联调', kind: 'continuous', status: 'waiting', dependsOn: 3, plannedStartAt: timelineSampleTime(5, 12), expectedEndAt: timelineSampleTime(10, 17), startedAt: '', endedAt: '', events: [] },
   ];
+  let timelineLayout = { positions: new Map(), height: 1760 };
+  $: timelineLayout = timelineDayLayout(demoTimelineBranches);
   let activeTab = 'completed';
   let loading = true;
   let errorParams = {};
@@ -188,8 +190,24 @@
     return ['waiting', 'planned'].includes(branch.status) ? branch.expectedEndAt || timelineTicks[3] : timelineTicks[3];
   }
   function timelinePosition(timestamp) {
-    const time = Date.parse(`${timelineDayKey(timestamp)}T00:00:00+08:00`);
-    return `${Math.max(0, Math.min(100, (time - timelineStart) / (timelineEnd - timelineStart) * 100)).toFixed(3)}%`;
+    const time = timestamp ? Date.parse(`${timelineDayKey(timestamp)}T00:00:00+08:00`) : timelineStart;
+    const index = Number.isFinite(time) ? Math.max(0, Math.min(timelineDayTicks.length - 1, Math.round((time - timelineStart) / timelineDayMs))) : 0;
+    return `${timelineLayout.positions.get(timelineDayKey(timelineDayTicks[index])) || 0}px`;
+  }
+  function timelineDayLayout(branches) {
+    const positions = new Map();
+    let height = 0;
+    timelineDayTicks.forEach((tick) => {
+      const day = timelineDayKey(tick);
+      const concurrentEvents = branches.filter((branch) => {
+        const start = timelineDayKey(branch.startedAt || timelineTicks[0]);
+        const end = timelineDayKey(branch.endedAt || branch.expectedEndAt || timelineTicks[3]);
+        return start <= day && end >= day;
+      }).length;
+      positions.set(day, height);
+      height += 32 + Math.min(24, Math.max(0, concurrentEvents - 2) * 6);
+    });
+    return { positions, height };
   }
   function timelineDayKey(timestamp) {
     const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(timestamp)).map((part) => [part.type, part.value]));
@@ -1283,7 +1301,7 @@
             </div>
             <div class="timeline-month"><span>{$t('项目开始')}</span><strong title={timelineDate(timelineTicks[0])}>{timelineDay(timelineTicks[0])}</strong><span class="timeline-month-rule"></span><strong title={timelineDate(timelineTicks[3])}>{timelineDay(timelineTicks[3])}</strong><span>{#if timelineCycleMode === 'fixed'}{$t('项目周期结束')} · {timelineDay(timelineTicks[3])}{:else}{$t('当前显示范围末端')} · {$t(timelineCycleMode === 'long-term' ? '长期项目' : '周期未定')}{/if}</span></div>
             <div class="timeline-scroll">
-              <div class="timeline-chart" style={`--today-y:${timelinePosition(timelineTodayAt)};--lane-count:${timelineDisplayLaneCount()}`}>
+              <div class="timeline-chart" style={`height:${timelineLayout.height}px;--today-y:${timelinePosition(timelineTodayAt)};--lane-count:${timelineDisplayLaneCount()}`}>
                 <div class="timeline-main-axis"></div>
                 <div class="timeline-main-axis-future"></div>
                 {#each timelineDayTicks as tick (tick)}
@@ -1706,7 +1724,7 @@
   .timeline-month strong { color: var(--ink-primary); font-variant-numeric: tabular-nums; }
   .timeline-month-rule { height: 1px; flex: 1; background: linear-gradient(90deg, var(--accent), var(--border-subtle)); }
   .timeline-scroll { overflow-x: auto; overflow-y: clip; overscroll-behavior-x: contain; }
-  .timeline-chart { --axis-x: 112px; position: relative; width: max(100%, calc(320px + var(--lane-count) * 360px)); min-width: 1500px; height: 1760px; margin: 14px 0 8px; }
+  .timeline-chart { --axis-x: 112px; position: relative; width: max(100%, calc(320px + var(--lane-count) * 360px)); min-width: 1500px; margin: 14px 0 8px; }
   .timeline-main-axis { position: absolute; top: 0; bottom: calc(100% - var(--today-y)); left: var(--axis-x); width: 2px; background: linear-gradient(var(--accent-bright), var(--accent-deep)); transform: translateX(-1px); }
   .timeline-main-axis-future { position: absolute; top: var(--today-y); bottom: 0; left: var(--axis-x); width: 2px; background: repeating-linear-gradient(to bottom, var(--accent-bright) 0 4px, transparent 4px 8px); transform: translateX(-1px); }
   .timeline-major-point { position: absolute; top: var(--point-y); right: 0; left: 0; z-index: 1; height: 0; }
@@ -2093,7 +2111,7 @@
     .timeline-heading h3 { font-size: 18px; }
     .timeline-cycle-mode { gap: 4px; }
     .timeline-cycle-mode button { padding: 5px 6px; }
-    .timeline-chart { min-width: 1500px; height: 1760px; }
+    .timeline-chart { min-width: 1500px; }
     .timeline-mobile-hint { display: block; }
     .timeline-demo-note { text-align: left; }
   }
