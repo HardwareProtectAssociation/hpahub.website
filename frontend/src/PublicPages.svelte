@@ -567,9 +567,6 @@
     timelineManagerOpen = false;
     timelineManageError = '';
   }
-  function toggleDemoBranch(branchId) {
-    demoTimelineBranches = demoTimelineBranches.map((branch) => branch.id === branchId ? { ...branch, collapsed: !branch.collapsed } : branch);
-  }
   $: projectInfo = projectVersionSnapshot || data || {};
   $: relationshipMembers = (data?.members || []).filter((member) => !data?.ownerId || member.id !== data.ownerId);
   $: projectVersionOptions = projectVersions.map((version) => ({
@@ -1472,7 +1469,6 @@
                       <div class="timeline-branch-connector forecast-end" role="img" aria-label={timelineForecastLabel(branch, $t('预计完成'), $t('预计结束时间'), $t('项目周期结束'), $t('长期项目没有固定终点'), $t('项目周期终点未定'))} title={timelineForecastLabel(branch, $t('预计完成'), $t('预计结束时间'), $t('项目周期结束'), $t('长期项目没有固定终点'), $t('项目周期终点未定'))}><i class="lane-node"></i></div>
                     {/if}
                     <div class="timeline-end-label head"><span class={`timeline-avatar ${branch.color}`} role="img" aria-label={branch.name}>{branch.initials}</span><strong>{branch.customTitle ? branch.title : $t(branch.title)}</strong></div>
-                    <div class="timeline-branch-controls"><button type="button" aria-label={$t(branch.collapsed ? '展开事件' : '收起事件')} aria-expanded={!branch.collapsed} on:click={() => toggleDemoBranch(branch.id)}>{$t(branch.collapsed ? '展开' : '收起')}</button></div>
                     {#each timelineEventGroups(branch) as eventGroup (eventGroup.day)}
                       <div class={`timeline-event-node state-${timelineEventGroupStatus(eventGroup)} ${timelineEventGroupPlanned(eventGroup) ? 'planned' : ''} ${eventGroup.events.some((event) => event.completion) ? 'completion' : ''}`} style={`--point-y:${timelinePosition(eventGroup.at)}`}>
                         {#if branch.status !== 'waiting' && !timelineEventGroupPlannedCompletion(eventGroup)}<i class="axis-node" title={eventGroup.events.map((event) => timelineDate(event.at)).join('\n')}></i>{/if}<i class="lane-node"></i>
@@ -1982,9 +1978,6 @@
   .timeline-waiting-child { left: var(--lane); }
   .timeline-waiting-label { position: absolute; top: var(--waiting-offset); left: calc(var(--lane) + 12px); width: max-content; max-width: 180px; padding: 5px; border: 1px dashed var(--waiting-color); border-radius: 7px; background: var(--surface-elevated); transform: translateY(-50%); }
   .timeline-waiting-label small { color: var(--ink-muted); font-size: 8px; }
-  .timeline-branch-controls { position: absolute; top: var(--start-y); right: calc(100% - var(--lane) + 8px); z-index: 3; transform: translateY(-50%); }
-  .timeline-branch-controls button { max-width: 100%; padding: 4px 7px; border: 1px solid var(--branch-color); border-radius: 6px; background: var(--branch-color); color: #07130b; font-size: 9px; cursor: pointer; }
-  .timeline-branch-controls button:hover { filter: brightness(1.08); }
   .timeline-branch.collapsed .timeline-end-label.tail { opacity: 0; pointer-events: none; }
   .timeline-branch.collapsed .timeline-event-node, .timeline-branch.collapsed .timeline-waiting-node { display: none; }
   .timeline-branch.collapsed .timeline-end-label.head { top: var(--start-y); left: calc(var(--lane) + 8px); width: 26px; padding: 0; transform: translateY(-50%); }
