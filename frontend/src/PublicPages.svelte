@@ -351,7 +351,10 @@
         chart.style.setProperty('--scroll-left', `${chartScroll.scrollLeft}px`);
       });
     };
-    const updateWidth = () => { spacer.style.width = `${chart.scrollWidth}px`; };
+    const updateWidth = () => {
+      spacer.style.width = `${chart.scrollWidth}px`;
+      keepAxisVisible();
+    };
     const resizeObserver = new ResizeObserver(updateWidth);
     resizeObserver.observe(chart);
     resizeObserver.observe(chartScroll);
