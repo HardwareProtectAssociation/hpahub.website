@@ -126,7 +126,7 @@
       }).join('、');
       const comment = `${timelineTestCategoryNames[task.category] || task.category} · 进度 ${progress}%${dependencyText ? ` · 前置：${dependencyText}` : ''}`;
       const events = status === 'waiting' ? [] : [{ at: startAt, title: progress > 0 ? '开始任务' : '预计开始', comment, custom: true, titleKey: progress === 0, planned: progress === 0, status: progress > 0 ? 'completed' : 'smooth', startMarker: true }];
-      if (status === 'completed') events.push({ at: endAt, title: '任务完成', comment, custom: true, status: 'completed', completion: true });
+      if (status === 'completed') events.push({ at: endAt, title: '任务完成', comment, custom: true, status: 'completed', completion: true, endMarker: true });
       else events.push({ at: endAt, title: '预计完成', comment, custom: true, planned: true, completion: true, status: 'smooth' });
       const unresolvedDependency = unresolvedDependencies[0] || finishToStartDependencies[0];
       return {
@@ -228,7 +228,7 @@
   }
   function timelineEventGroups(branch) {
     const groups = new Map();
-    branch.events.filter((event) => !event.startMarker).forEach((event) => {
+    branch.events.filter((event) => !event.startMarker && !event.endMarker).forEach((event) => {
       const day = timelineDayKey(event.at);
       if (!groups.has(day)) groups.set(day, { day, at: event.at, events: [] });
       groups.get(day).events.push(event);
