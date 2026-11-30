@@ -171,6 +171,11 @@
     const options = [20, 41, 62, 83];
     return options.find((lane) => !used.includes(lane)) || 20 + used.length * 20;
   }
+  function timelineDisplayLane(branch) {
+    if (branch.collapsed) return 12;
+    const expandedBefore = demoTimelineBranches.filter((item) => item.status !== 'waiting' && !item.collapsed && item.lane < branch.lane).length;
+    return 20 + expandedBefore * 21;
+  }
   function portalToBody(node) {
     if (typeof document !== 'undefined') document.body.appendChild(node);
     return { destroy: () => node.remove() };
@@ -1197,7 +1202,7 @@
                 {/each}
                 {#if timelineCycleMode !== 'fixed'}<div class="timeline-project-open-end" style={`--point-y:${timelinePosition(timelineTicks[3])}`} role="img" aria-label={$t(timelineCycleMode === 'long-term' ? '长期项目没有固定终点' : '项目周期终点未定')}>{timelineCycleMode === 'long-term' ? '∞' : '?'}</div>{/if}
                 {#each demoTimelineBranches.filter((item) => item.status !== 'waiting') as branch (branch.id)}
-                  <div class={`timeline-branch ${branch.side} ${branch.color} ${branch.collapsed ? 'collapsed' : ''}`} style={`--branch-color:${timelineBranchColor(branch)};--start-y:${timelinePosition(branch.startedAt)};--end-y:${timelinePosition(branch.endedAt || timelineActualEnd(branch))};--forecast-y:${timelinePosition(timelineActualEnd(branch))};--forecast-end-y:${timelinePosition(timelineForecastEnd(branch))};--lane:${branch.collapsed ? 12 : branch.lane}%`}>
+                  <div class={`timeline-branch ${branch.side} ${branch.color} ${branch.collapsed ? 'collapsed' : ''}`} style={`--branch-color:${timelineBranchColor(branch)};--start-y:${timelinePosition(branch.startedAt)};--end-y:${timelinePosition(branch.endedAt || timelineActualEnd(branch))};--forecast-y:${timelinePosition(timelineActualEnd(branch))};--forecast-end-y:${timelinePosition(timelineForecastEnd(branch))};--lane:${timelineDisplayLane(branch)}%`}>
                     <div class="timeline-branch-path"></div>
                     <div class="timeline-branch-connector start" role="img" aria-label={`${$t('事件开始')} ${timelineDate(branch.startedAt)}`} title={`${$t('事件开始')} ${timelineDate(branch.startedAt)}`}><i class="axis-node"></i><i class="lane-node"></i></div>
                     {#if branch.endedAt}<div class="timeline-branch-connector end" role="img" aria-label={`${$t('事件结束')} ${timelineDate(branch.endedAt)}`} title={`${$t('事件结束')} ${timelineDate(branch.endedAt)}`}><i class="axis-node"></i><i class="lane-node"></i></div>{/if}
@@ -1224,7 +1229,7 @@
                       </div>
                     {/each}
                     {#each demoTimelineBranches.filter((child) => child.dependsOn === branch.id && child.status === 'waiting') as waitingBranch (waitingBranch.id)}
-                      <div class={`timeline-waiting-node ${waitingBranch.color}`} style={`--branch-color:${timelineBranchColor(waitingBranch)};--waiting-color:${timelineBranchColor(waitingBranch)};--point-y:${timelinePosition(timelineActualEnd(branch))};--waiting-offset:calc(${timelinePosition(timelineWaitingPoint(branch, waitingBranch))} - ${timelinePosition(timelineActualEnd(branch))});--lane:${branch.lane}%`}>
+                      <div class={`timeline-waiting-node ${waitingBranch.color}`} style={`--branch-color:${timelineBranchColor(waitingBranch)};--waiting-color:${timelineBranchColor(waitingBranch)};--point-y:${timelinePosition(timelineActualEnd(branch))};--waiting-offset:calc(${timelinePosition(timelineWaitingPoint(branch, waitingBranch))} - ${timelinePosition(timelineActualEnd(branch))});--lane:${timelineDisplayLane(branch)}%`}>
                         <div class="timeline-waiting-connector"></div><i class="timeline-waiting-axis" title={timelineDate(timelineWaitingPoint(branch, waitingBranch))}></i><i class="timeline-waiting-child" title={timelineDate(timelineWaitingPoint(branch, waitingBranch))}></i>
                         <div class="timeline-waiting-label"><span class={`timeline-avatar timeline-waiting-avatar ${waitingBranch.color}`} title={waitingBranch.name} aria-label={waitingBranch.name}>{waitingBranch.initials}</span><strong>{waitingBranch.customTitle ? waitingBranch.title : $t(waitingBranch.title)}</strong><small>{$t('等待前置事件完成')}</small></div>
                       </div>
