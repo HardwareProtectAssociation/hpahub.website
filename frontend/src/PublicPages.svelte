@@ -343,6 +343,31 @@
   function timelineZoneWidth(zone) {
     return Math.max(360, timelineZoneLanes[zone].size * 360);
   }
+  function timelineHorizontalScroll(node) {
+    const topScroll = node.querySelector('.timeline-scroll-top');
+    const chartScroll = node.querySelector('.timeline-scroll');
+    const chart = chartScroll.querySelector('.timeline-chart');
+    const spacer = topScroll.firstElementChild;
+    const syncScroll = (source, target) => {
+      if (target.scrollLeft !== source.scrollLeft) target.scrollLeft = source.scrollLeft;
+    };
+    const syncFromTop = () => syncScroll(topScroll, chartScroll);
+    const syncFromChart = () => syncScroll(chartScroll, topScroll);
+    const updateWidth = () => { spacer.style.width = `${chart.scrollWidth}px`; };
+    const resizeObserver = new ResizeObserver(updateWidth);
+    resizeObserver.observe(chart);
+    resizeObserver.observe(chartScroll);
+    topScroll.addEventListener('scroll', syncFromTop, { passive: true });
+    chartScroll.addEventListener('scroll', syncFromChart, { passive: true });
+    updateWidth();
+    return {
+      destroy() {
+        resizeObserver.disconnect();
+        topScroll.removeEventListener('scroll', syncFromTop);
+        chartScroll.removeEventListener('scroll', syncFromChart);
+      },
+    };
+  }
   function portalToBody(node) {
     if (typeof document !== 'undefined') document.body.appendChild(node);
     return { destroy: () => node.remove() };
@@ -1369,7 +1394,9 @@
               <button type="button" class:active={timelineCycleMode === 'long-term'} aria-pressed={timelineCycleMode === 'long-term'} on:click={() => timelineCycleMode = 'long-term'}>{$t('长期项目')}</button>
             </div>
             <div class="timeline-month"><span>{$t('项目开始')}</span><strong title={timelineDate(timelineTicks[0])}>{timelineDay(timelineTicks[0])}</strong><span class="timeline-month-rule"></span><strong title={timelineDate(timelineTicks[3])}>{timelineDay(timelineTicks[3])}</strong><span>{#if timelineCycleMode === 'fixed'}{$t('项目周期结束')} · {timelineDay(timelineTicks[3])}{:else}{$t('当前显示范围末端')} · {$t(timelineCycleMode === 'long-term' ? '长期项目' : '周期未定')}{/if}</span></div>
-            <div class="timeline-scroll">
+            <div class="timeline-scroll-group" use:timelineHorizontalScroll>
+              <div class="timeline-scroll-top" role="region" aria-label={$t('时间轴横向滚动')} tabindex="0"><div></div></div>
+              <div class="timeline-scroll">
               <div class="timeline-chart" style={`height:${timelineLayout.height}px;--axis-top:100px;--today-y:${timelinePosition(timelineTodayAt)};--lane-count:${timelineDisplayLaneCount()}`}>
                 <div class="timeline-zone-heading technical" style={`left:320px;width:${timelineZoneWidth('technical')}px`}>{$t('技术区')}</div>
                 <div class="timeline-zone-heading auxiliary" style={`left:${timelineZoneStart('auxiliary')}px;width:${timelineZoneWidth('auxiliary')}px`}>{$t('辅助区')}</div>
@@ -1416,6 +1443,7 @@
                     {/each}
                   </div>
                 {/each}
+              </div>
               </div>
             </div>
             <p class="timeline-mobile-hint">{$t('横向滚动查看时间轴')}</p>
@@ -1797,7 +1825,15 @@
   .timeline-month { display: flex; align-items: center; gap: 10px; margin: 27px 0 12px; color: var(--ink-muted); font-size: 11px; }
   .timeline-month strong { color: var(--ink-primary); font-variant-numeric: tabular-nums; }
   .timeline-month-rule { height: 1px; flex: 1; background: linear-gradient(90deg, var(--accent), var(--border-subtle)); }
-  .timeline-scroll { overflow-x: auto; overflow-y: clip; overscroll-behavior-x: contain; }
+  .timeline-scroll-group { min-width: 0; }
+  .timeline-scroll-top { height: 13px; margin-bottom: 4px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-color: var(--border-strong) var(--surface-elevated); scrollbar-width: thin; }
+  .timeline-scroll-top > div { height: 1px; }
+  .timeline-scroll-top::-webkit-scrollbar { height: 10px; }
+  .timeline-scroll-top::-webkit-scrollbar-track { border-radius: 6px; background: var(--surface-elevated); }
+  .timeline-scroll-top::-webkit-scrollbar-thumb { border: 2px solid var(--surface-elevated); border-radius: 6px; background: var(--border-strong); }
+  .timeline-scroll-top:focus-visible { outline: 1px solid var(--accent-bright); outline-offset: 1px; }
+  .timeline-scroll { overflow-x: auto; overflow-y: clip; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .timeline-scroll::-webkit-scrollbar { display: none; }
   .timeline-chart { --axis-x: 112px; position: relative; width: max(100%, calc(320px + var(--lane-count) * 360px)); min-width: 1500px; margin: 14px 0 8px; }
   .timeline-zone-heading { position: absolute; top: 4px; z-index: 5; display: flex; height: 30px; align-items: center; justify-content: center; border: 1px solid var(--border-subtle); border-radius: 7px; background: color-mix(in srgb, var(--surface-elevated) 86%, var(--accent)); color: var(--ink-primary); font-size: 11px; font-weight: 700; letter-spacing: .08em; pointer-events: none; }
   .timeline-zone-heading.auxiliary { border-color: color-mix(in srgb, var(--accent-deep) 52%, var(--border-subtle)); background: color-mix(in srgb, var(--surface-elevated) 88%, var(--accent-deep)); }
