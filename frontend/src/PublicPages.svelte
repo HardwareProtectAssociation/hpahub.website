@@ -107,7 +107,7 @@
       parents.set(id, root);
       return root;
     };
-    tasks.forEach((task) => (task.dependencies || []).forEach(({ id }) => {
+    tasks.forEach((task) => (task.dependencies || []).filter(({ type }) => type === 'FS').forEach(({ id }) => {
       if (!parents.has(id)) return;
       const left = find(task.id);
       const right = find(id);
@@ -136,7 +136,8 @@
     return timelineTestProjectData.tasks.map((task) => {
       const progress = Number(task.progress) || 0;
       const dependencies = task.dependencies || [];
-      const unresolvedDependencies = dependencies.filter((dependency) => dependency.type === 'FS' && Number(tasksById.get(dependency.id)?.progress) < 100);
+      const finishToStartDependencies = dependencies.filter((dependency) => dependency.type === 'FS');
+      const unresolvedDependencies = finishToStartDependencies.filter((dependency) => Number(tasksById.get(dependency.id)?.progress) < 100);
       const status = progress >= 100 ? 'completed' : progress > 0 ? 'active' : unresolvedDependencies.length ? 'waiting' : 'planned';
       const assignee = timelineTestAssignees[task.category] || { name: '项目成员', initials: '员' };
       const startAt = timelineTaskTimestamp(task.start, 9);
@@ -150,11 +151,11 @@
       if (status === 'active') events.push({ at: timelineSampleTime(0, 12), title: `当前进度 ${progress}%`, comment, custom: true, status: 'smooth' });
       if (status === 'completed') events.push({ at: endAt, title: '任务完成', comment, custom: true, status: 'completed', completion: true });
       else events.push({ at: endAt, title: '预计完成', comment, custom: true, planned: true, completion: true, status: 'smooth' });
-      const unresolvedDependency = unresolvedDependencies[0] || dependencies[0];
+      const unresolvedDependency = unresolvedDependencies[0] || finishToStartDependencies[0];
       return {
         id: task.id, sourceId: task.id, side: 'right', zone: lanes.get(task.id).zone, lane: lanes.get(task.id).laneIndex, name: assignee.name, initials: assignee.initials,
         color: 'custom', colorHex: linkedTaskColors.get(task.id), title: task.name, customTitle: true,
-        category: task.category, progress, dependencies, kind: dependencies.length ? 'continuous' : 'independent', status,
+        category: task.category, progress, dependencies, kind: finishToStartDependencies.length ? 'continuous' : 'independent', status,
         startedAt: startAt, endedAt: status === 'completed' ? endAt : '',
         plannedStartAt: status === 'waiting' ? startAt : '', expectedEndAt: status === 'completed' ? '' : endAt,
         dependsOn: status === 'waiting' ? unresolvedDependency?.id : undefined, collapsed: false, events,
@@ -180,7 +181,7 @@
       { at: timelineSampleTime(2, 9, 40), title: '开始软硬件联调', comment: '需要结构组协助确认主板样件到位时间。', planned: true, status: 'smooth' },
       { at: timelineSampleTime(4, 14), title: '完成固件联调', comment: '预计与主板完成接口联调。', planned: true, completion: true, status: 'smooth' },
     ] },
-    { id: 5, side: 'right', lane: 83, name: '林岚', initials: '岚', color: 'mint', title: '后续整机联调', kind: 'continuous', status: 'waiting', dependsOn: 3, plannedStartAt: timelineSampleTime(5, 12), expectedEndAt: timelineSampleTime(10, 17), startedAt: '', endedAt: '', events: [] },
+    { id: 5, side: 'right', lane: 83, name: '林岚', initials: '岚', color: 'lilac', title: '后续整机联调', kind: 'continuous', status: 'waiting', dependsOn: 3, plannedStartAt: timelineSampleTime(5, 12), expectedEndAt: timelineSampleTime(10, 17), startedAt: '', endedAt: '', events: [] },
   ];
   let timelineLayout = { positions: new Map(), height: 1760 };
   let timelineZoneLanes = { technical: new Set(), auxiliary: new Set() };
