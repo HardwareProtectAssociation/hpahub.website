@@ -1688,7 +1688,7 @@
   .timeline-waiting-label strong { color: var(--ink-primary); font-size: 9px; }
   .timeline-waiting-label small { grid-column: 2; color: var(--ink-muted); font-size: 8px; }
   .timeline-branch-controls { position: absolute; top: calc(var(--start-y) + 32px); z-index: 3; }
-  .timeline-branch-controls { left: calc(var(--lane) + 12px); }
+  .timeline-branch-controls { left: calc(var(--lane) - 48px); }
   .timeline-branch-controls button { max-width: 100%; padding: 4px 7px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--surface-elevated); color: var(--accent-deep); font-size: 9px; cursor: pointer; }
   .timeline-branch-controls button:hover { background: var(--surface-tint); }
   .timeline-branch.collapsed .timeline-end-label.tail { opacity: 0; pointer-events: none; }
