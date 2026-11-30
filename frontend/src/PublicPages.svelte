@@ -1447,7 +1447,7 @@
                       </div>
                     {/each}
                     {#each demoTimelineBranches.filter((child) => child.dependsOn === branch.id && child.status === 'waiting') as waitingBranch (waitingBranch.id)}
-                      <div class={`timeline-waiting-node ${waitingBranch.color}`} style={`--branch-color:${timelineBranchColor(waitingBranch)};--waiting-color:${timelineBranchColor(waitingBranch)};--point-y:${timelinePosition(timelineActualEnd(branch))};--waiting-offset:calc(${timelinePosition(timelineWaitingPoint(branch, waitingBranch))} - ${timelinePosition(timelineActualEnd(branch))});--lane:${timelineDisplayLane(waitingBranch)}px`}>
+                      <div class={`timeline-waiting-node ${waitingBranch.color}`} style={`--branch-color:${timelineBranchColor(waitingBranch)};--waiting-color:${timelineBranchColor(waitingBranch)};--point-y:${timelinePosition(timelineActualEnd(branch))};--waiting-offset:calc(${timelinePosition(timelineWaitingPoint(branch, waitingBranch))} - ${timelinePosition(timelineActualEnd(branch))});--parent-lane:${timelineDisplayLane(branch)}px;--lane:${timelineDisplayLane(waitingBranch)}px`}>
                         <div class="timeline-waiting-connector"></div><i class="timeline-waiting-axis" title={timelineDate(timelineWaitingPoint(branch, waitingBranch))}></i><i class="timeline-waiting-child" title={timelineDate(timelineWaitingPoint(branch, waitingBranch))}></i>
                         <div class="timeline-waiting-label"><small>{$t('等待前置事件完成')}</small></div>
                       </div>
@@ -1938,6 +1938,7 @@
   .timeline-waiting-connector { position: absolute; top: 0; left: var(--lane); height: var(--waiting-offset); border-left: 1px dashed var(--waiting-color); }
   .timeline-waiting-connector::before { position: absolute; top: var(--waiting-offset); left: calc(var(--axis-x) - var(--lane)); width: calc(var(--lane) - var(--axis-x)); border-top: 1px dashed var(--waiting-color); content: ''; }
   .timeline-waiting-node > i { position: absolute; top: var(--waiting-offset); width: 8px; height: 8px; border: 2px solid var(--surface-elevated); border-radius: 50%; background: var(--waiting-color); box-shadow: 0 0 0 1px var(--waiting-color); transform: translate(-50%, -50%); }
+  .timeline-waiting-connector::after { position: absolute; top: 0; left: calc(min(var(--parent-lane), var(--lane)) - var(--lane)); width: max(calc(var(--lane) - var(--parent-lane)), calc(var(--parent-lane) - var(--lane))); border-top: 1px dashed var(--waiting-color); content: ''; }
   .timeline-waiting-axis { left: var(--axis-x); }
   .timeline-waiting-child { left: var(--lane); }
   .timeline-waiting-label { position: absolute; top: var(--waiting-offset); left: calc(var(--lane) + 12px); width: max-content; max-width: 180px; padding: 5px; border: 1px dashed var(--waiting-color); border-radius: 7px; background: var(--surface-elevated); transform: translateY(-50%); }
