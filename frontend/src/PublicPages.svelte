@@ -49,10 +49,18 @@
   let relationBusy = '';
   let relationError = '';
   let projectContentTab = 'content';
-  const timelineStart = Date.parse('2026-01-01T00:00:00+08:00');
-  const timelineEnd = Date.parse('2026-02-01T00:00:00+08:00');
-  const timelineTicks = ['2026-01-01T00:00:00+08:00', '2026-01-10T12:00:00+08:00', '2026-01-20T12:00:00+08:00', '2026-02-01T00:00:00+08:00'];
-  const timelineDayTicks = Array.from({ length: Math.round((timelineEnd - timelineStart) / (24 * 60 * 60 * 1000)) + 1 }, (_, day) => new Date(timelineStart + day * 24 * 60 * 60 * 1000).toISOString());
+  function timelineLocalDate(timestamp) {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(timestamp)).map((part) => [part.type, part.value]));
+    return `${parts.year}-${parts.month}-${parts.day}`;
+  }
+  const timelineDayMs = 24 * 60 * 60 * 1000;
+  const timelineTodayDate = timelineLocalDate(Date.now());
+  const timelineTodayStart = Date.parse(`${timelineTodayDate}T00:00:00+08:00`);
+  const timelineTodayAt = `${timelineTodayDate}T00:00:00+08:00`;
+  const timelineStart = timelineTodayStart - 10 * timelineDayMs;
+  const timelineEnd = timelineTodayStart + 10 * timelineDayMs;
+  const timelineTicks = [timelineStart, timelineStart + 7 * timelineDayMs, timelineStart + 14 * timelineDayMs, timelineEnd].map((time) => new Date(time).toISOString());
+  const timelineDayTicks = Array.from({ length: Math.round((timelineEnd - timelineStart) / timelineDayMs) + 1 }, (_, day) => new Date(timelineStart + day * timelineDayMs).toISOString());
   const timelineBranchColors = ['#6D28D9', '#7C3AED', '#8B5CF6', '#A78BFA', '#4338CA', '#4F46E5', '#6366F1', '#1E40AF', '#1D4ED8', '#2563EB', '#3B82F6', '#60A5FA', '#075985', '#0284C7', '#0EA5E9', '#06B6D4', '#D97706', '#F59E0B', '#EAB308', '#FBBF24'];
   const timelineLegacyColors = { mint: '#57a77a', peach: '#d47e51', lilac: '#9271bd', blue: '#5485c0' };
   let timelineCycleMode = 'fixed';
@@ -63,38 +71,38 @@
   let timelineEventParentId = '3';
   let timelineEventColor = timelineBranchColors[0];
   let timelineEventTitle = '';
-  let timelineEventStartedAt = '2026-01-31T09:00';
-  let timelineEventExpectedEndAt = '2026-01-31T17:00';
+  let timelineEventStartedAt = timelineInputValue(0, 9);
+  let timelineEventExpectedEndAt = timelineInputValue(4, 17);
   let timelineEventFormError = '';
   let timelineManageBranchId = '3';
   let timelineManageAction = 'progress';
   let timelineManageEventAt = '';
   let timelineManageStatus = 'smooth';
   let timelineProgressTitle = '';
-  let timelineProgressAt = '2026-01-31T10:00';
+  let timelineProgressAt = timelineInputValue(0, 10);
   let timelineProgressComment = '';
   let timelineProgressCompletes = false;
   let timelineManageError = '';
   let demoTimelineBranches = [
-    { id: 1, side: 'right', lane: 20, name: '林岚', initials: '岚', color: 'mint', title: '设计主控板', kind: 'independent', status: 'completed', startedAt: '2026-01-03T09:15:00+08:00', endedAt: '2026-01-14T18:00:00+08:00', events: [
-      { at: '2026-01-03T09:15:00+08:00', title: '拆分电路设计任务', comment: '先完成供电与接口方案。', status: 'completed' },
-      { at: '2026-01-08T16:40:00+08:00', title: '提交原理图初稿', comment: '接口定义已同步给固件组。', status: 'completed' },
-      { at: '2026-01-08T19:20:00+08:00', title: '确认接口封装清单', comment: '和结构组核对了连接器规格。', status: 'completed' },
-      { at: '2026-01-14T11:30:00+08:00', title: '完成设计评审', comment: '评审通过，进入打样。', status: 'completed' },
+    { id: 1, side: 'right', lane: 20, name: '林岚', initials: '岚', color: 'mint', title: '设计主控板', kind: 'independent', status: 'completed', startedAt: timelineSampleTime(-9, 9, 15), endedAt: timelineSampleTime(-6, 18), events: [
+      { at: timelineSampleTime(-9, 9, 15), title: '拆分电路设计任务', comment: '先完成供电与接口方案。', status: 'completed' },
+      { at: timelineSampleTime(-7, 16, 40), title: '提交原理图初稿', comment: '接口定义已同步给固件组。', status: 'completed' },
+      { at: timelineSampleTime(-7, 19, 20), title: '确认接口封装清单', comment: '和结构组核对了连接器规格。', status: 'completed' },
+      { at: timelineSampleTime(-6, 11, 30), title: '完成设计评审', comment: '评审通过，进入打样。', status: 'completed' },
     ] },
-    { id: 2, side: 'right', lane: 41, name: '周禾', initials: '禾', color: 'peach', title: '机身结构打样', kind: 'independent', status: 'completed', startedAt: '2026-01-06T14:20:00+08:00', endedAt: '2026-01-23T17:45:00+08:00', events: [
-      { at: '2026-01-06T14:20:00+08:00', title: '建立三维结构模型', comment: '预留主板安装和走线空间。', status: 'completed' },
-      { at: '2026-01-13T10:30:00+08:00', title: '打印第一版外壳', comment: '准备检查卡扣和装配间隙。', status: 'completed' },
-      { at: '2026-01-20T16:10:00+08:00', title: '完成装配测试', comment: '调整卡扣后，结构方案定稿。', status: 'completed' },
+    { id: 2, side: 'right', lane: 41, name: '周禾', initials: '禾', color: 'peach', title: '机身结构打样', kind: 'independent', status: 'completed', startedAt: timelineSampleTime(-7, 14, 20), endedAt: timelineSampleTime(-1, 17, 45), events: [
+      { at: timelineSampleTime(-7, 14, 20), title: '建立三维结构模型', comment: '预留主板安装和走线空间。', status: 'completed' },
+      { at: timelineSampleTime(-4, 10, 30), title: '打印第一版外壳', comment: '准备检查卡扣和装配间隙。', status: 'completed' },
+      { at: timelineSampleTime(-1, 16, 10), title: '完成装配测试', comment: '调整卡扣后，结构方案定稿。', status: 'completed' },
     ] },
-    { id: 3, side: 'right', lane: 62, name: '陈屿', initials: '屿', color: 'lilac', title: '固件基础功能', kind: 'independent', status: 'active', startedAt: '2026-01-12T08:50:00+08:00', endedAt: '', collapsed: true, events: [
-      { at: '2026-01-12T08:50:00+08:00', title: '搭建固件工程框架', comment: '基础构建流程已跑通。', status: 'completed' },
-      { at: '2026-01-19T20:15:00+08:00', title: '调通传感器驱动', comment: '传感器采样偶发丢包，正在定位。', status: 'blocked' },
-      { at: '2026-01-27T09:40:00+08:00', title: '开始软硬件联调', comment: '需要结构组协助确认主板样件到位时间。', status: 'help' },
-      { at: '2026-01-29T14:00:00+08:00', title: '完成固件联调', comment: '预计与主板完成接口联调。', planned: true, status: 'smooth' },
-      { at: '2026-01-30T14:00:00+08:00', title: '提交候选版本', comment: '预计提交项目验收版本。', planned: true, completion: true, status: 'smooth' },
+    { id: 3, side: 'right', lane: 62, name: '陈屿', initials: '屿', color: 'lilac', title: '固件基础功能', kind: 'independent', status: 'active', startedAt: timelineSampleTime(-3, 8, 50), endedAt: '', collapsed: false, events: [
+      { at: timelineSampleTime(-3, 8, 50), title: '搭建固件工程框架', comment: '基础构建流程已跑通。', status: 'completed' },
+      { at: timelineSampleTime(-1, 20, 15), title: '调通传感器驱动', comment: '传感器采样偶发丢包，正在定位。', status: 'blocked' },
+      { at: timelineSampleTime(0, 11, 30), title: '完成传感器采样稳定性测试', comment: '连续运行测试通过，进入软硬件联调。', status: 'smooth' },
+      { at: timelineSampleTime(2, 9, 40), title: '开始软硬件联调', comment: '需要结构组协助确认主板样件到位时间。', planned: true, status: 'smooth' },
+      { at: timelineSampleTime(4, 14), title: '完成固件联调', comment: '预计与主板完成接口联调。', planned: true, completion: true, status: 'smooth' },
     ] },
-    { id: 5, side: 'right', lane: 83, name: '林岚', initials: '岚', color: 'mint', title: '后续整机联调', kind: 'continuous', status: 'waiting', dependsOn: 3, plannedStartAt: '2026-01-30T12:00:00+08:00', startedAt: '', endedAt: '', events: [] },
+    { id: 5, side: 'right', lane: 83, name: '林岚', initials: '岚', color: 'mint', title: '后续整机联调', kind: 'continuous', status: 'waiting', dependsOn: 3, plannedStartAt: timelineSampleTime(5, 12), expectedEndAt: timelineSampleTime(10, 17), startedAt: '', endedAt: '', events: [] },
   ];
   let activeTab = 'completed';
   let loading = true;
@@ -112,6 +120,18 @@
   const pageAction = parts[2];
   const translate = (key, params = {}) => get(t)(key, params);
   function timelineBranchColor(branch) { return branch.colorHex || timelineLegacyColors[branch.color] || timelineLegacyColors.blue; }
+  function timelineSampleTime(dayOffset, hour = 0, minute = 0) {
+    return new Date(timelineTodayStart + dayOffset * timelineDayMs + hour * 60 * 60 * 1000 + minute * 60 * 1000).toISOString();
+  }
+  function timelineInputValue(dayOffset, hour = 0) {
+    return `${timelineDayKey(timelineSampleTime(dayOffset, hour))}T${String(hour).padStart(2, '0')}:00`;
+  }
+  function timelineBranchFutureStart(branch) {
+    return Date.parse(branch.startedAt) > timelineTodayStart ? branch.startedAt : timelineTodayAt;
+  }
+  function timelineBranchSolidEnd(branch) {
+    return branch.endedAt || timelineBranchFutureStart(branch);
+  }
   function timelinePosition(timestamp) {
     const time = Date.parse(`${timelineDayKey(timestamp)}T00:00:00+08:00`);
     return `${Math.max(0, Math.min(100, (time - timelineStart) / (timelineEnd - timelineStart) * 100)).toFixed(3)}%`;
@@ -1139,7 +1159,7 @@
           </dl>
           <section class="timeline-preview" aria-labelledby="timeline-preview-title">
             <div class="timeline-heading">
-              <div><p class="timeline-eyebrow">{$t('交互原型 · 示例数据')}</p><h3 id="timeline-preview-title">{$t('项目时间轴')}</h3><p>{$t('一个月 · 三位成员 · 每个事件可串联进展')}</p></div>
+              <div><p class="timeline-eyebrow">{$t('交互原型 · 示例数据')}</p><h3 id="timeline-preview-title">{$t('项目时间轴')}</h3><p>{$t('三位成员 · 预计 {date} 完成 · 每个事件可串联进展', { date: timelineDay(timelineTicks[3]) })}</p></div>
               <div class="timeline-toolbar"><button type="button" class="timeline-start-button" on:click={openTimelineEventForm}><span aria-hidden="true">＋</span>{$t('添加事件')}</button><button type="button" class="timeline-manage-button" on:click={openTimelineManager}>{$t('管理事件')}</button></div>
             </div>
             {#if timelineEventFormOpen}
@@ -1193,17 +1213,19 @@
               <button type="button" class:active={timelineCycleMode === 'unspecified'} aria-pressed={timelineCycleMode === 'unspecified'} on:click={() => timelineCycleMode = 'unspecified'}>{$t('周期未定')}</button>
               <button type="button" class:active={timelineCycleMode === 'long-term'} aria-pressed={timelineCycleMode === 'long-term'} on:click={() => timelineCycleMode = 'long-term'}>{$t('长期项目')}</button>
             </div>
-            <div class="timeline-month"><span>{$t('项目开始')}</span><strong title={timelineDate(timelineTicks[0])}>{timelineDay(timelineTicks[0])}</strong><span class="timeline-month-rule"></span><strong title={timelineDate(timelineTicks[3])}>{timelineDay(timelineTicks[3])}</strong><span>{#if timelineCycleMode === 'fixed'}{$t('项目周期结束')} · {$t('一个月后')}{:else}{$t('当前显示范围末端')} · {$t(timelineCycleMode === 'long-term' ? '长期项目' : '周期未定')}{/if}</span></div>
+            <div class="timeline-month"><span>{$t('项目开始')}</span><strong title={timelineDate(timelineTicks[0])}>{timelineDay(timelineTicks[0])}</strong><span class="timeline-month-rule"></span><strong title={timelineDate(timelineTicks[3])}>{timelineDay(timelineTicks[3])}</strong><span>{#if timelineCycleMode === 'fixed'}{$t('项目周期结束')} · {timelineDay(timelineTicks[3])}{:else}{$t('当前显示范围末端')} · {$t(timelineCycleMode === 'long-term' ? '长期项目' : '周期未定')}{/if}</span></div>
             <div class="timeline-scroll">
-              <div class="timeline-chart">
+              <div class="timeline-chart" style={`--today-y:${timelinePosition(timelineTodayAt)}`}>
                 <div class="timeline-main-axis"></div>
+                <div class="timeline-main-axis-future"></div>
                 {#each timelineDayTicks as tick (tick)}
-                  <div class={`timeline-major-point ${tick === timelineTicks[3] ? (timelineCycleMode === 'fixed' ? 'deadline' : 'range-end') : ''}`} style={`--point-y:${timelinePosition(tick)}`} title={timelineDate(tick)}><i></i><span>{timelineDay(tick)}</span></div>
+                  <div class={`timeline-major-point ${timelineDayKey(tick) === timelineTodayDate ? 'today' : ''} ${Date.parse(tick) > timelineTodayStart ? 'future' : ''} ${tick === timelineTicks[3] ? (timelineCycleMode === 'fixed' ? 'deadline' : 'range-end') : ''}`} style={`--point-y:${timelinePosition(tick)}`} title={timelineDate(tick)}><i></i><span>{timelineDay(tick)}{#if timelineDayKey(tick) === timelineTodayDate}<em>{$t('今天')}</em>{/if}</span></div>
                 {/each}
                 {#if timelineCycleMode !== 'fixed'}<div class="timeline-project-open-end" style={`--point-y:${timelinePosition(timelineTicks[3])}`} role="img" aria-label={$t(timelineCycleMode === 'long-term' ? '长期项目没有固定终点' : '项目周期终点未定')}>{timelineCycleMode === 'long-term' ? '∞' : '?'}</div>{/if}
                 {#each demoTimelineBranches.filter((item) => item.status !== 'waiting') as branch (branch.id)}
-                  <div class={`timeline-branch ${branch.side} ${branch.color} ${branch.collapsed ? 'collapsed' : ''}`} style={`--branch-color:${timelineBranchColor(branch)};--start-y:${timelinePosition(branch.startedAt)};--end-y:${timelinePosition(branch.endedAt || timelineTicks[3])};--forecast-y:${timelinePosition(timelineActualEnd(branch))};--forecast-end-y:${timelinePosition(timelineForecastEnd(branch))};--lane:${timelineDisplayLane(branch)}%`}>
+                  <div class={`timeline-branch ${branch.side} ${branch.color} ${branch.collapsed ? 'collapsed' : ''}`} style={`--branch-color:${timelineBranchColor(branch)};--start-y:${timelinePosition(branch.startedAt)};--end-y:${timelinePosition(branch.endedAt || timelineBranchSolidEnd(branch))};--forecast-y:${timelinePosition(branch.endedAt ? branch.endedAt : timelineBranchFutureStart(branch))};--branch-end-y:${timelinePosition(branch.endedAt || timelineTicks[3])};--forecast-end-y:${timelinePosition(timelineForecastEnd(branch))};--lane:${timelineDisplayLane(branch)}%`}>
                     <div class="timeline-branch-path"></div>
+                    {#if branch.status === 'active'}<div class="timeline-branch-forecast"></div>{/if}
                     <div class="timeline-branch-connector start" role="img" aria-label={`${$t('事件开始')} ${timelineDate(branch.startedAt)}`} title={`${$t('事件开始')} ${timelineDate(branch.startedAt)}`}><i class="axis-node"></i><i class="lane-node"></i></div>
                     {#if branch.endedAt}<div class="timeline-branch-connector end" role="img" aria-label={`${$t('事件结束')} ${timelineDate(branch.endedAt)}`} title={`${$t('事件结束')} ${timelineDate(branch.endedAt)}`}><i class="axis-node"></i><i class="lane-node"></i></div>{/if}
                     {#if branch.status === 'active'}
@@ -1617,20 +1639,24 @@
   .timeline-month-rule { height: 1px; flex: 1; background: linear-gradient(90deg, var(--accent), var(--border-subtle)); }
   .timeline-scroll { overflow-x: auto; overflow-y: clip; overscroll-behavior-x: contain; }
   .timeline-chart { --axis-x: 9%; position: relative; min-width: 1500px; height: 1760px; margin: 14px 0 8px; }
-  .timeline-main-axis { position: absolute; top: 0; bottom: 0; left: var(--axis-x); width: 2px; background: linear-gradient(var(--accent-bright), var(--accent-deep)); transform: translateX(-1px); }
+  .timeline-main-axis { position: absolute; top: 0; bottom: calc(100% - var(--today-y)); left: var(--axis-x); width: 2px; background: linear-gradient(var(--accent-bright), var(--accent-deep)); transform: translateX(-1px); }
+  .timeline-main-axis-future { position: absolute; top: var(--today-y); bottom: 0; left: var(--axis-x); width: 2px; background: repeating-linear-gradient(to bottom, var(--accent-bright) 0 4px, transparent 4px 8px); transform: translateX(-1px); }
   .timeline-major-point { position: absolute; top: var(--point-y); right: 0; left: 0; z-index: 1; height: 0; }
   .timeline-major-point::before { position: absolute; top: 0; right: 0; left: var(--axis-x); border-top: 1px solid var(--border-subtle); content: ''; }
   .timeline-major-point i { position: absolute; top: -4px; left: var(--axis-x); width: 8px; height: 8px; border: 1px solid var(--surface-elevated); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px var(--accent); transform: translateX(-50%); }
   .timeline-major-point.deadline i { width: 12px; height: 12px; background: var(--accent-deep); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-deep) 18%, transparent); }
   .timeline-major-point.range-end i { background: var(--surface-elevated); box-shadow: 0 0 0 1px var(--border-strong); }
+  .timeline-major-point.today i { top: -5px; width: 11px; height: 11px; background: var(--accent-bright); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-bright) 20%, transparent); }
   .timeline-major-point span { position: absolute; top: 0; right: calc(100% - var(--axis-x) + 10px); color: var(--ink-muted); font-size: 10px; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; transform: translateY(-50%); }
+  .timeline-major-point.today span { color: var(--accent-bright); font-weight: 700; }
+  .timeline-major-point.today em { margin-left: 5px; font-size: 9px; font-style: normal; }
   .timeline-branch { --branch-color: var(--accent); position: absolute; inset: 0; }
   .timeline-branch.mint { --branch-color: #57a77a; }
   .timeline-branch.peach { --branch-color: #d47e51; }
   .timeline-branch.lilac { --branch-color: #9271bd; }
   .timeline-branch.blue { --branch-color: #5485c0; }
   .timeline-branch-path { position: absolute; top: var(--start-y); bottom: calc(100% - var(--end-y)); left: var(--lane); width: 3px; border-radius: 4px; background: var(--branch-color); }
-  .timeline-branch-forecast { position: absolute; top: var(--forecast-y); bottom: calc(100% - var(--forecast-end-y)); left: var(--lane); width: 3px; border-radius: 4px; background: repeating-linear-gradient(to bottom, var(--branch-color) 0 4px, transparent 4px 8px); }
+  .timeline-branch-forecast { position: absolute; top: var(--forecast-y); bottom: calc(100% - var(--branch-end-y)); left: var(--lane); width: 3px; border-radius: 4px; background: repeating-linear-gradient(to bottom, var(--branch-color) 0 4px, transparent 4px 8px); }
   .timeline-branch-connector { position: absolute; right: 0; left: 0; height: 1px; background: none; }
   .timeline-branch-connector.start::before, .timeline-branch-connector.end::before { position: absolute; top: 0; right: calc(100% - var(--lane)); left: var(--axis-x); border-top: 1px dashed var(--branch-color); content: ''; }
   .timeline-branch-connector.start { top: var(--start-y); }
