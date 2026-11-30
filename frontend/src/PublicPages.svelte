@@ -98,8 +98,32 @@
   function timelineTaskTimestamp(date, hour) {
     return new Date(`${date}T${String(hour).padStart(2, '0')}:00:00+08:00`).toISOString();
   }
+  function timelineLinkedTaskColors(tasks) {
+    const parents = new Map(tasks.map((task) => [task.id, task.id]));
+    const find = (id) => {
+      const parent = parents.get(id);
+      if (parent === id) return id;
+      const root = find(parent);
+      parents.set(id, root);
+      return root;
+    };
+    tasks.forEach((task) => (task.dependencies || []).forEach(({ id }) => {
+      if (!parents.has(id)) return;
+      const left = find(task.id);
+      const right = find(id);
+      if (left !== right) parents.set(left, right);
+    }));
+    const firstTaskByGroup = new Map();
+    tasks.forEach((task) => {
+      const root = find(task.id);
+      const first = firstTaskByGroup.get(root);
+      if (!first || task.start.localeCompare(first.start) < 0) firstTaskByGroup.set(root, task);
+    });
+    return new Map(tasks.map((task) => [task.id, timelineTestCategoryColors[firstTaskByGroup.get(find(task.id)).category] || timelineBranchColors[0]]));
+  }
   function timelineImportedBranches() {
     const tasksById = new Map(timelineTestProjectData.tasks.map((task) => [task.id, task]));
+    const linkedTaskColors = timelineLinkedTaskColors(timelineTestProjectData.tasks);
     const laneEnds = { technical: [], auxiliary: [] };
     const lanes = new Map();
     [...timelineTestProjectData.tasks].sort((left, right) => left.start.localeCompare(right.start) || left.end.localeCompare(right.end)).forEach((task) => {
@@ -129,7 +153,7 @@
       const unresolvedDependency = unresolvedDependencies[0] || dependencies[0];
       return {
         id: task.id, sourceId: task.id, side: 'right', zone: lanes.get(task.id).zone, lane: lanes.get(task.id).laneIndex, name: assignee.name, initials: assignee.initials,
-        color: 'custom', colorHex: timelineTestCategoryColors[task.category] || timelineBranchColors[0], title: task.name, customTitle: true,
+        color: 'custom', colorHex: linkedTaskColors.get(task.id), title: task.name, customTitle: true,
         category: task.category, progress, dependencies, kind: dependencies.length ? 'continuous' : 'independent', status,
         startedAt: startAt, endedAt: status === 'completed' ? endAt : '',
         plannedStartAt: status === 'waiting' ? startAt : '', expectedEndAt: status === 'completed' ? '' : endAt,
@@ -178,6 +202,10 @@
   const pageAction = parts[2];
   const translate = (key, params = {}) => get(t)(key, params);
   function timelineBranchColor(branch) { return branch.colorHex || timelineLegacyColors[branch.color] || timelineLegacyColors.blue; }
+  function timelineEventParentColor() {
+    const parent = demoTimelineBranches.find((branch) => String(branch.id) === timelineEventParentId);
+    return parent ? timelineBranchColor(parent) : timelineEventColor;
+  }
   function timelineSampleTime(dayOffset, hour = 0, minute = 0) {
     return new Date(timelineTodayStart + dayOffset * timelineDayMs + hour * 60 * 60 * 1000 + minute * 60 * 1000).toISOString();
   }
@@ -382,7 +410,7 @@
       const side = 'right';
       const zone = timelineBranchZone(parent);
       branch = {
-        id, side, zone, lane: timelineLane(zone), name: '你', initials: '你', color: 'custom', colorHex: timelineEventColor, title, customTitle: true, kind: 'continuous',
+        id, side, zone, lane: timelineLane(zone), name: '你', initials: '你', color: 'custom', colorHex: timelineBranchColor(parent), title, customTitle: true, kind: 'continuous',
         status: activeStartAt ? 'active' : 'waiting', dependsOn: parent.id, plannedStartAt, startedAt: activeStartAt, expectedEndAt, endedAt: '', collapsed: false,
         events: activeStartAt ? [{ at: activeStartAt, title: translate('开始记录'), comment: translate('从这里记录这项工作的进展。'), status: 'smooth' }] : [],
       };
@@ -1296,7 +1324,7 @@
                   <label><span>{$t('事件类型')}</span><Select value={timelineEventKind} ariaLabel={$t('事件类型')} options={[{ value: 'independent', label: $t('独立事件') }, { value: 'continuous', label: $t('连续事件') }]} on:value={(change) => timelineEventKind = change.detail} /></label>
                   {#if timelineEventKind === 'continuous'}<label><span>{$t('前置事件')}</span><Select value={timelineEventParentId} ariaLabel={$t('前置事件')} options={demoTimelineBranches.filter((branch) => branch.status !== 'waiting').map((branch) => ({ value: String(branch.id), label: branch.customTitle ? branch.title : $t(branch.title) }))} on:value={(change) => timelineEventParentId = change.detail} /></label>{/if}
                   <label><span>{$t('事件名称')}</span><input bind:value={timelineEventTitle} maxlength="160" required /></label>
-                  <div class="timeline-color-field"><span>{$t('分支颜色')}</span><div class="timeline-color-options" role="group" aria-label={$t('分支颜色')}>{#each timelineBranchColors as color, colorIndex (color)}<button type="button" class="timeline-color-option" class:active={timelineEventColor === color} aria-label={$t('选择第 {number} 个分支颜色', { number: colorIndex + 1 })} aria-pressed={timelineEventColor === color} title={color} style={`--swatch-color:${color}`} on:click={() => timelineEventColor = color}></button>{/each}</div></div>
+                  <div class="timeline-color-field"><span>{$t('分支颜色')}</span>{#if timelineEventKind === 'continuous'}<span class="timeline-inherited-color"><i style={`--swatch-color:${timelineEventParentColor()}`}></i>{$t('与前置事件一致')}</span>{:else}<div class="timeline-color-options" role="group" aria-label={$t('分支颜色')}>{#each timelineBranchColors as color, colorIndex (color)}<button type="button" class="timeline-color-option" class:active={timelineEventColor === color} aria-label={$t('选择第 {number} 个分支颜色', { number: colorIndex + 1 })} aria-pressed={timelineEventColor === color} title={color} style={`--swatch-color:${color}`} on:click={() => timelineEventColor = color}></button>{/each}</div>{/if}</div>
                   <label><span>{$t('开始时间')}</span><input type="datetime-local" bind:value={timelineEventStartedAt} required /></label>
                   <label><span>{$t('预计结束时间')}</span><input type="datetime-local" bind:value={timelineEventExpectedEndAt} required /></label>
                   {#if timelineEventFormError}<p class="timeline-dialog-error" role="alert">{timelineEventFormError}</p>{/if}
@@ -1749,6 +1777,8 @@
   .timeline-dialog-form label { display: grid; gap: 6px; color: var(--ink-secondary); font-size: 12px; }
   .timeline-color-field { display: grid; gap: 8px; color: var(--ink-secondary); font-size: 12px; }
   .timeline-color-options { display: grid; grid-template-columns: repeat(5, 32px); gap: 8px; width: max-content; padding: 2px; }
+  .timeline-inherited-color { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-muted); }
+  .timeline-inherited-color i { width: 18px; height: 18px; border: 2px solid var(--surface-elevated); border-radius: 50%; background: var(--swatch-color); box-shadow: 0 0 0 1px var(--border-subtle); }
   .timeline-color-option { width: 30px; height: 30px; padding: 0; border: 2px solid var(--surface-elevated); border-radius: 50%; background: var(--swatch-color); box-shadow: 0 0 0 1px var(--border-subtle); cursor: pointer; }
   .timeline-color-option.active { outline: 2px solid var(--ink-primary); outline-offset: 2px; }
   .timeline-color-option:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 3px; }

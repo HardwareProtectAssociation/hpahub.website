@@ -36,6 +36,7 @@ export default {
   '更新进度': ['更新進度', '進捗を更新', 'Update progress'],
   '事件类型': ['事件類型', 'イベント種別', 'Event type'],
   '分支颜色': ['分支顏色', 'イベントの色', 'Branch color'],
+  '与前置事件一致': ['與前置事件一致', '先行イベントと同じ', 'Same as the preceding event'],
   '选择第 {number} 个分支颜色': ['選擇第 {number} 個分支顏色', 'イベントカラー {number} を選択', 'Choose branch color {number}'],
   '事件名称': ['事件名稱', 'イベント名', 'Event name'],
   '开始时间': ['開始時間', '開始日時', 'Start time'],
