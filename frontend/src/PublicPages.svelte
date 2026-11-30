@@ -93,38 +93,15 @@
     firmware: { name: '陈屿', initials: '屿' }, software: { name: '陈屿', initials: '屿' },
   };
   const timelineTestCategoryNames = { planning: '计划', hardware: '硬件', procurement: '采购', logistics: '物流', manufacturing: '制造', firmware: '固件', software: '软件', mechanical: '结构', assembly: '装配' };
-  const timelineTestCategoryColors = { planning: timelineBranchColors[17], hardware: timelineBranchColors[5], procurement: timelineBranchColors[13], logistics: timelineBranchColors[15], manufacturing: timelineBranchColors[18], firmware: timelineBranchColors[6], software: timelineBranchColors[9], mechanical: timelineBranchColors[2], assembly: timelineBranchColors[14] };
+  const timelineTestMemberColors = { 林岚: timelineBranchColors[17], 周禾: timelineBranchColors[2], 陈屿: timelineBranchColors[15] };
   const timelineTechnicalCategories = new Set(['planning', 'hardware', 'manufacturing', 'firmware', 'software', 'mechanical', 'assembly']);
   function timelineCategoryZone(category) { return timelineTechnicalCategories.has(category) ? 'technical' : 'auxiliary'; }
   function timelineTaskTimestamp(date, hour) {
     return new Date(`${date}T${String(hour).padStart(2, '0')}:00:00+08:00`).toISOString();
   }
-  function timelineLinkedTaskColors(tasks) {
-    const parents = new Map(tasks.map((task) => [task.id, task.id]));
-    const find = (id) => {
-      const parent = parents.get(id);
-      if (parent === id) return id;
-      const root = find(parent);
-      parents.set(id, root);
-      return root;
-    };
-    tasks.forEach((task) => (task.dependencies || []).filter(({ type }) => type === 'FS').forEach(({ id }) => {
-      if (!parents.has(id)) return;
-      const left = find(task.id);
-      const right = find(id);
-      if (left !== right) parents.set(left, right);
-    }));
-    const firstTaskByGroup = new Map();
-    tasks.forEach((task) => {
-      const root = find(task.id);
-      const first = firstTaskByGroup.get(root);
-      if (!first || task.start.localeCompare(first.start) < 0) firstTaskByGroup.set(root, task);
-    });
-    return new Map(tasks.map((task) => [task.id, timelineTestCategoryColors[firstTaskByGroup.get(find(task.id)).category] || timelineBranchColors[0]]));
-  }
   function timelineImportedBranches() {
     const tasksById = new Map(timelineTestProjectData.tasks.map((task) => [task.id, task]));
-    const linkedTaskColors = timelineLinkedTaskColors(timelineTestProjectData.tasks);
+    const memberColors = new Map(timelineTestProjectData.tasks.map((task) => [task.id, timelineTestMemberColors[timelineTestAssignees[task.category]?.name] || timelineBranchColors[0]]));
     const laneEnds = { technical: [], auxiliary: [] };
     const lanes = new Map();
     [...timelineTestProjectData.tasks].sort((left, right) => left.start.localeCompare(right.start) || left.end.localeCompare(right.end)).forEach((task) => {
@@ -155,7 +132,7 @@
       const unresolvedDependency = unresolvedDependencies[0] || finishToStartDependencies[0];
       return {
         id: task.id, sourceId: task.id, side: 'right', zone: lanes.get(task.id).zone, lane: lanes.get(task.id).laneIndex, name: assignee.name, initials: assignee.initials,
-        color: 'custom', colorHex: linkedTaskColors.get(task.id), title: task.name, customTitle: true,
+        color: 'custom', colorHex: memberColors.get(task.id), title: task.name, customTitle: true,
         category: task.category, progress, dependencies, kind: finishToStartDependencies.length ? 'continuous' : 'independent', status,
         startedAt: startAt, endedAt: status === 'completed' ? endAt : '',
         plannedStartAt: status === 'waiting' ? startAt : '', expectedEndAt: status === 'completed' ? '' : endAt,
