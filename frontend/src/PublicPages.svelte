@@ -242,6 +242,7 @@
     return ['help', 'blocked', 'smooth', 'completed'].find((status) => group.events.some((event) => event.status === status)) || 'smooth';
   }
   function timelineEventGroupPlanned(group) { return group.events.every((event) => event.planned); }
+  function timelineEventGroupPlannedCompletion(group) { return timelineEventGroupPlanned(group) && group.events.some((event) => event.completion); }
   function timelineTime(timestamp) {
     return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(timestamp));
   }
@@ -1437,7 +1438,7 @@
                     <div class="timeline-branch-controls"><button type="button" aria-label={$t(branch.collapsed ? '展开事件' : '收起事件')} aria-expanded={!branch.collapsed} on:click={() => toggleDemoBranch(branch.id)}>{$t(branch.collapsed ? '展开' : '收起')}</button></div>
                     {#each timelineEventGroups(branch) as eventGroup (eventGroup.day)}
                       <div class={`timeline-event-node state-${timelineEventGroupStatus(eventGroup)} ${timelineEventGroupPlanned(eventGroup) ? 'planned' : ''} ${eventGroup.events.some((event) => event.completion) ? 'completion' : ''}`} style={`--point-y:${timelinePosition(eventGroup.at)}`}>
-                        {#if branch.status !== 'waiting'}<div class="timeline-event-guide"></div><i class="axis-node" title={eventGroup.events.map((event) => timelineDate(event.at)).join('\n')}></i>{/if}<i class="lane-node"></i>
+                        {#if branch.status !== 'waiting' && !timelineEventGroupPlannedCompletion(eventGroup)}<div class="timeline-event-guide"></div><i class="axis-node" title={eventGroup.events.map((event) => timelineDate(event.at)).join('\n')}></i>{/if}<i class="lane-node"></i>
                         <article class={`timeline-event-card state-${timelineEventGroupStatus(eventGroup)} ${timelineEventGroupPlanned(eventGroup) ? 'planned' : ''} ${eventGroup.events.some((event) => event.completion) ? 'completion' : ''}`}>
                           <div class="timeline-event-list">
                             {#each eventGroup.events as event (event.at)}
