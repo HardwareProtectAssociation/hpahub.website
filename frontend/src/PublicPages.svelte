@@ -126,7 +126,6 @@
       }).join('、');
       const comment = `${timelineTestCategoryNames[task.category] || task.category} · 进度 ${progress}%${dependencyText ? ` · 前置：${dependencyText}` : ''}`;
       const events = status === 'waiting' ? [] : [{ at: startAt, title: progress > 0 ? '开始任务' : '预计开始', comment, custom: true, titleKey: progress === 0, planned: progress === 0, status: progress > 0 ? 'completed' : 'smooth' }];
-      if (status === 'active') events.push({ at: timelineSampleTime(0, 12), title: `当前进度 ${progress}%`, comment, custom: true, status: 'smooth' });
       if (status === 'completed') events.push({ at: endAt, title: '任务完成', comment, custom: true, status: 'completed', completion: true });
       else events.push({ at: endAt, title: '预计完成', comment, custom: true, planned: true, completion: true, status: 'smooth' });
       const unresolvedDependency = unresolvedDependencies[0] || finishToStartDependencies[0];
@@ -248,6 +247,7 @@
     const addEndpoint = (branch, at) => {
       if (!at) return;
       const day = timelineDayKey(at);
+      if (day === timelineTodayDate) return;
       if (!rows.has(day)) rows.set(day, new Map());
       rows.get(day).set(String(branch.id), { id: branch.id, lane: timelineDisplayLane(branch), color: timelineBranchColor(branch) });
     };
@@ -1908,6 +1908,8 @@
   .timeline-major-point.deadline i { width: 12px; height: 12px; background: var(--accent-deep); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-deep) 18%, transparent); }
   .timeline-major-point.range-end i { background: var(--surface-elevated); box-shadow: 0 0 0 1px var(--border-strong); }
   .timeline-major-point.today i { top: -5px; width: 11px; height: 11px; background: var(--accent-bright); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-bright) 20%, transparent); }
+  .timeline-major-point.today { z-index: 3; }
+  .timeline-major-point.today::before { left: 0; border-top: 2px solid var(--accent-bright); }
   .timeline-major-point span { position: absolute; top: 0; right: calc(100% - var(--axis-x) + 10px); color: var(--ink-muted); font-size: 10px; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; transform: translateY(-50%); }
   .timeline-major-point.today span { color: var(--accent-bright); font-weight: 700; }
   .timeline-major-point.today em { margin-left: 5px; font-size: 9px; font-style: normal; }
