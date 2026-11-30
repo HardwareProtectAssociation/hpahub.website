@@ -1689,8 +1689,8 @@
   .timeline-waiting-label small { grid-column: 2; color: var(--ink-muted); font-size: 8px; }
   .timeline-branch-controls { position: absolute; top: calc(var(--start-y) + 32px); z-index: 3; }
   .timeline-branch-controls { left: calc(var(--lane) - 48px); }
-  .timeline-branch-controls button { max-width: 100%; padding: 4px 7px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--surface-elevated); color: var(--accent-deep); font-size: 9px; cursor: pointer; }
-  .timeline-branch-controls button:hover { background: var(--surface-tint); }
+  .timeline-branch-controls button { max-width: 100%; padding: 4px 7px; border: 1px solid var(--branch-color); border-radius: 6px; background: var(--branch-color); color: #07130b; font-size: 9px; cursor: pointer; }
+  .timeline-branch-controls button:hover { filter: brightness(1.08); }
   .timeline-branch.collapsed .timeline-end-label.tail { opacity: 0; pointer-events: none; }
   .timeline-branch.collapsed .timeline-event-node, .timeline-branch.collapsed .timeline-waiting-node { display: none; }
   .timeline-branch.collapsed .timeline-end-label.head { top: var(--start-y); left: calc(var(--lane) + 8px); width: 26px; padding: 0; transform: translateY(-50%); }
