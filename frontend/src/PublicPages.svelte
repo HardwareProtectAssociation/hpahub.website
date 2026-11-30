@@ -1405,11 +1405,14 @@
                 </label>
               </div>
               <div class="timeline-scroll-group" use:timelineHorizontalScroll>
-              <div class="timeline-scroll-top" role="region" aria-label={$t('时间轴横向滚动')} tabindex="0"><div></div></div>
+              <div class="timeline-scroll-top" role="region" aria-label={$t('时间轴横向滚动')} tabindex="0">
+                <div class="timeline-zone-scroll-content">
+                  <div class="timeline-zone-heading technical" style={`left:320px;width:${timelineZoneWidth('technical')}px`}>{$t('技术区')}</div>
+                  <div class="timeline-zone-heading auxiliary" style={`left:${timelineZoneStart('auxiliary')}px;width:${timelineZoneWidth('auxiliary')}px`}>{$t('辅助区')}</div>
+                </div>
+              </div>
               <div class="timeline-scroll">
               <div class="timeline-chart" style={`height:${timelineLayout.height}px;--axis-top:100px;--scroll-left:0px;--today-y:${timelinePosition(timelineTodayAt)};--lane-count:${timelineDisplayLaneCount()};--lane-step:${timelineLaneStep}px`}>
-                <div class="timeline-zone-heading technical" style={`left:320px;width:${timelineZoneWidth('technical')}px`}>{$t('技术区')}</div>
-                <div class="timeline-zone-heading auxiliary" style={`left:${timelineZoneStart('auxiliary')}px;width:${timelineZoneWidth('auxiliary')}px`}>{$t('辅助区')}</div>
                 <div class="timeline-zone-divider" style={`left:${timelineZoneStart('auxiliary') - 40}px`}></div>
                 <div class="timeline-main-axis"></div>
                 <div class="timeline-main-axis-future"></div>
@@ -1843,8 +1846,8 @@
   .timeline-spacing-control output { writing-mode: vertical-rl; font-size: 8px; font-variant-numeric: tabular-nums; }
   .timeline-spacing-control input:focus-visible { outline: 1px solid var(--accent-bright); outline-offset: 2px; }
   .timeline-scroll-group { min-width: 0; }
-  .timeline-scroll-top { height: 13px; margin-bottom: 4px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-color: var(--border-strong) var(--surface-elevated); scrollbar-width: thin; }
-  .timeline-scroll-top > div { height: 1px; }
+  .timeline-scroll-top { position: sticky; top: 72px; z-index: 8; box-sizing: border-box; height: 44px; margin-bottom: 4px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; border: 1px solid var(--border-subtle); border-radius: 7px; background: var(--surface-elevated); scrollbar-color: var(--border-strong) var(--surface-elevated); scrollbar-width: thin; }
+  .timeline-zone-scroll-content { position: relative; height: 31px; }
   .timeline-scroll-top::-webkit-scrollbar { height: 10px; }
   .timeline-scroll-top::-webkit-scrollbar-track { border-radius: 6px; background: var(--surface-elevated); }
   .timeline-scroll-top::-webkit-scrollbar-thumb { border: 2px solid var(--surface-elevated); border-radius: 6px; background: var(--border-strong); }
@@ -1852,7 +1855,7 @@
   .timeline-scroll { overflow-x: auto; overflow-y: clip; overscroll-behavior-x: contain; scrollbar-width: none; }
   .timeline-scroll::-webkit-scrollbar { display: none; }
   .timeline-chart { --axis-x: calc(112px + var(--scroll-left, 0px)); position: relative; width: max(100%, calc(320px + var(--lane-count) * var(--lane-step))); min-width: 1500px; margin: 14px 0 8px; }
-  .timeline-zone-heading { position: absolute; top: 4px; z-index: 5; display: flex; height: 30px; align-items: center; justify-content: center; border: 1px solid var(--border-subtle); border-radius: 7px; background: color-mix(in srgb, var(--surface-elevated) 86%, var(--accent)); color: var(--ink-primary); font-size: 11px; font-weight: 700; letter-spacing: .08em; pointer-events: none; }
+  .timeline-zone-heading { position: absolute; top: 0; z-index: 5; display: flex; height: 30px; box-sizing: border-box; align-items: center; justify-content: flex-start; padding: 0 10px; border: 1px solid var(--border-subtle); border-radius: 6px; background: color-mix(in srgb, var(--surface-elevated) 86%, var(--accent)); color: var(--ink-primary); font-size: 11px; font-weight: 700; letter-spacing: .08em; pointer-events: none; }
   .timeline-zone-heading.auxiliary { border-color: color-mix(in srgb, var(--accent-deep) 52%, var(--border-subtle)); background: color-mix(in srgb, var(--surface-elevated) 88%, var(--accent-deep)); }
   .timeline-zone-divider { position: absolute; top: 42px; bottom: 0; z-index: 1; border-left: 1px dashed var(--border-strong); opacity: .7; pointer-events: none; }
   .timeline-main-axis { position: absolute; top: var(--axis-top); bottom: calc(100% - var(--today-y)); left: var(--axis-x); width: 2px; background: linear-gradient(var(--accent-bright), var(--accent-deep)); transform: translateX(-1px); }
