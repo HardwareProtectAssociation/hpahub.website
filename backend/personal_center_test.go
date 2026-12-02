@@ -293,6 +293,14 @@ func TestPersonalCenterProfileUpdate(t *testing.T) {
 	if saved.GetString("name") != "新昵称" || saved.GetString("display_name") != "新昵称" {
 		t.Fatalf("name fields not updated: %q / %q", saved.GetString("name"), saved.GetString("display_name"))
 	}
+	response = request(memberToken, `{"name":"再次修改","profilePublic":true}`)
+	if response.Code != http.StatusOK {
+		t.Fatalf("immediate second update status = %d: %s", response.Code, response.Body.String())
+	}
+	saved, err = app.FindRecordById("users", member.Id)
+	if err != nil || saved.GetString("name") != "再次修改" {
+		t.Fatalf("immediate second update was not saved: %v", err)
+	}
 	if invalid := request(memberToken, `{"unknown":"x"}`); invalid.Code != http.StatusBadRequest {
 		t.Fatalf("unknown field status = %d, want 400", invalid.Code)
 	}

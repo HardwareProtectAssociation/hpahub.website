@@ -169,7 +169,6 @@
   }
 
   function startEdit() {
-    if (data?.profile?.canEditProfile === false) return;
     formName = data?.profile?.name || '';
     formPublic = !!data?.profile?.profilePublic;
     formGender = data?.profile?.gender || '';
@@ -511,8 +510,7 @@
         {#if data.profile.member}
           <div class="profile-actions">
             {#if !editing}
-              {#if data.profile.canEditProfile}<button type="button" class="link-button" on:click={startEdit}>{$t('编辑资料')}</button>
-              {:else}<span class="profile-edit-lock">{$t('个人资料每7天只能修改一次')} · {new Date(data.profile.nextProfileEditAt).toLocaleString()}</span>{/if}
+              <button type="button" class="link-button" on:click={startEdit}>{$t('编辑资料')}</button>
             {/if}
             <a class="link-button" href="/settings">{$t('修改个人名片')}</a>
             {#if data.profile.profilePublic}
@@ -528,7 +526,7 @@
     {#if editing}
       <form class="profile-edit" on:submit|preventDefault={saveProfile}>
         <div class="section-head">
-          <div><h2>{$t('编辑个人资料')}</h2><p>{$t('每7天可以修改一次个人资料。')}</p></div>
+          <div><h2>{$t('编辑个人资料')}</h2></div>
         </div>
         {#if formError}<p class="message error" role="alert">{$t(formError)}</p>{/if}
         <div class="edit-profile-top">

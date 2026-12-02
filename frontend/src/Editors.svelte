@@ -303,14 +303,13 @@
   {/if}
   {#if !manage && !cardsOnly}
     <section><h2>{$t('公开资料')}</h2><form class="editor-form" on:submit|preventDefault={saveProfile}>
-      {#if profile.canEditProfile === false}<p class="message error" role="status">{$t('个人资料每7天只能修改一次')} · {new Date(profile.nextProfileEditAt).toLocaleString()}</p>{/if}
       {#if avatarPreview && !removeAvatar}<img class="avatar" src={avatarPreview} alt={$t('新头像预览')} />{:else if profile.avatarUrl && previews[profile.avatarUrl] && !removeAvatar}<img class="avatar" src={previews[profile.avatarUrl]} alt={$t('当前头像')} />{/if}
       <label>{$t('昵称')} <input bind:value={profile.name} maxlength="80" required /></label>
       <div class="select-field"><span>{$t('当前状态')}</span><Select bind:value={profile.currentStatus} ariaLabel={$t('当前状态')} options={[{ value: '', label: $t('未设置') }, { value: 'busy', label: $t('忙碌') }, { value: 'free', label: $t('空闲') }]} /></div>
       <AvatarCrop on:crop={selectAvatar} on:pending={(event) => cropPending = event.detail} />
       {#if profile.avatarUrl}<label class="check-label"><input type="checkbox" bind:checked={removeAvatar} on:change={() => { if (removeAvatar) { avatar = null; avatarThumb = null; } }} /> {$t('删除头像')}</label>{/if}
       <label class="check-label"><input type="checkbox" bind:checked={profile.profilePublic} /> {$t('公开我的资料和卡片')}</label>
-      <button class="primary" disabled={busy || cropPending || profile.canEditProfile === false}>{$t('保存资料')}</button>
+      <button class="primary" disabled={busy || cropPending}>{$t('保存资料')}</button>
       {#if publicProfileId}<a href={'/community/' + encodeURIComponent(publicProfileId)}>{$t('查看公开主页')}</a>{/if}
       <a href="/me/skills">{$t('技能管理')}</a>
     </form></section>

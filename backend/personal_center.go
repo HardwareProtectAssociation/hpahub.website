@@ -41,19 +41,6 @@ type centerProfile struct {
 	OfficialTitles    []memberTitle   `json:"officialTitles"`
 }
 
-const profileEditInterval = 7 * 24 * time.Hour
-
-var errProfileEditCooldown = errors.New("personal profile can only be changed once every 7 days")
-
-func profileEditAvailability(owner *core.Record, now time.Time) (bool, time.Time) {
-	lastEdit := owner.GetInt("profile_last_edit_at")
-	if lastEdit <= 0 {
-		return true, time.Time{}
-	}
-	nextEdit := time.Unix(int64(lastEdit), 0).Add(profileEditInterval)
-	return !now.Before(nextEdit), nextEdit
-}
-
 type centerIdentity struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
@@ -597,21 +584,7 @@ func bindPersonalCenterRoutes(e *core.ServeEvent) {
 		if owner.GetBool("profilePublic") && strings.TrimSpace(owner.GetString("name")) == "" {
 			return e.BadRequestError("Invalid profile.", nil)
 		}
-		now := time.Now().UTC()
 		err = e.App.RunInTransaction(func(tx core.App) error {
-			result, err := tx.DB().NewQuery(`UPDATE users SET profile_last_edit_at = {:now}
-				WHERE id = {:id} AND (profile_last_edit_at IS NULL OR profile_last_edit_at = 0 OR profile_last_edit_at <= {:cutoff})`).Bind(dbx.Params{
-				"now": now.Unix(), "id": owner.Id, "cutoff": now.Add(-profileEditInterval).Unix(),
-			}).Execute()
-			if err != nil {
-				return err
-			}
-			if affected, err := result.RowsAffected(); err != nil {
-				return err
-			} else if affected != 1 {
-				return errProfileEditCooldown
-			}
-			owner.Set("profile_last_edit_at", now.Unix())
 			if err := tx.Save(owner); err != nil {
 				return err
 			}
@@ -620,14 +593,6 @@ func bindPersonalCenterRoutes(e *core.ServeEvent) {
 			}
 			return nil
 		})
-		if errors.Is(err, errProfileEditCooldown) {
-			latest, findErr := e.App.FindRecordById("users", owner.Id)
-			if findErr != nil {
-				return e.InternalServerError("Unable to check profile edit limit.", findErr)
-			}
-			nextEdit := time.Unix(int64(latest.GetInt("profile_last_edit_at")), 0).Add(profileEditInterval)
-			return e.JSON(429, map[string]any{"message": errProfileEditCooldown.Error(), "nextProfileEditAt": nextEdit.UTC().Format(time.RFC3339)})
-		}
 		if err != nil {
 			return e.BadRequestError("Unable to save profile.", err)
 		}
@@ -1036,11 +1001,7 @@ func personalCenterData(app core.App, auth *core.Record) (centerResponse, error)
 	if !member {
 		return response, nil
 	}
-	if canEdit, nextEdit := profileEditAvailability(owner, time.Now()); canEdit {
-		response.Profile.CanEditProfile = true
-	} else {
-		response.Profile.NextProfileEditAt = nextEdit.UTC().Format(time.RFC3339)
-	}
+	response.Profile.CanEditProfile = true
 
 	response.Profile.Name = owner.GetString("display_name")
 	if response.Profile.Name == "" {
