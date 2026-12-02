@@ -7,6 +7,20 @@ globalThis.localStorage = { getItem: key => storage.get(key), setItem: (key, val
 globalThis.document = { documentElement: {} };
 const { locale, t } = await import('./i18n.js');
 
+test('project workspace and personal homepage use all four languages', () => {
+  const expected = {
+    'zh-CN': ['甘特图', '资源请求', '编辑个人主页', '只读'],
+    'zh-TW': ['甘特圖', '資源請求', '編輯個人首頁', '唯讀'],
+    ja: ['ガントチャート', 'リソースリクエスト', '公開プロフィールを編集', '閲覧のみ'],
+    en: ['Gantt chart', 'Resource requests', 'Edit profile page', 'Read only'],
+  };
+  for (const [language, values] of Object.entries(expected)) {
+    locale.set(language);
+    assert.deepEqual(['甘特图', '资源请求', '编辑个人主页', '只读'].map(key => get(t)(key)), values);
+  }
+  locale.set('ja');
+});
+
 test('language selection persists, updates document and translates parameters', () => {
   assert.equal(get(locale), 'ja');
   assert.equal(document.documentElement.lang, 'ja');

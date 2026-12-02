@@ -2,7 +2,6 @@
   import { createEventDispatcher, onDestroy, onMount, tick } from 'svelte';
   import { t } from './i18n.js';
   import AvatarCrop from './AvatarCrop.svelte';
-  import Editors from './Editors.svelte';
   import Select from './Select.svelte';
   import InfiniteScroll from './InfiniteScroll.svelte';
   import { difficultyRank, levelRank } from './tiers.js';
@@ -518,7 +517,7 @@
             {#if !editing}
               <button type="button" class="link-button" on:click={startEdit}>{$t('编辑资料')}</button>
             {/if}
-            {#if data.profile.member}<a class="link-button" href="/settings">{$t('修改个人名片')}</a>{/if}
+            {#if data.profile.member}<a class="link-button" href="/me/home">{$t('编辑个人主页')}</a>{/if}
             {#if data.profile.member && data.profile.profilePublic}
               <a class="link-button" href={`/community/${data.profile.id}`}>{$t('查看公开主页')}</a>
             {/if}
@@ -614,7 +613,6 @@
           <button type="button" on:click={cancelEdit} disabled={saving}>{$t('取消')}</button>
         </div>
       </form>
-      {#if data.profile.member}<Editors {token} cardsOnly={true} />{/if}
     {/if}
 
     {#if !data.profile.member && !data.profile.canEditProfile}

@@ -771,19 +771,49 @@ func bindPublicRoutes(s *core.ServeEvent) {
 		if !member {
 			return e.ForbiddenError("No member profile is linked to this account.", nil)
 		}
-		members, err := e.App.FindRecordsByFilter("users", `role = "member" || role = "elite" || role = "admin"`, "name,id", 0, 0)
+		projectAccess := map[string]profileProjectAccessRule{}
+		_ = owner.UnmarshalJSONField("profile_project_access", &projectAccess)
+		return e.JSON(200, map[string]any{"profilePublic": owner.GetBool("profilePublic"), "hiddenSections": owner.GetStringSlice("hidden_profile_sections"), "projectAccess": projectAccess})
+	})
+	s.Router.GET("/api/hpahub/me/profile-visibility/members", func(e *core.RequestEvent) error {
+		noCache(e)
+		if err := requireContentRole(e, false, false); err != nil {
+			return err
+		}
+		owner, member, err := personalCenterOwner(e.App, e.Auth)
+		if err != nil || !member {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
+		offset := 0
+		if raw := e.Request.URL.Query().Get("offset"); raw != "" {
+			offset, err = strconv.Atoi(raw)
+			if err != nil || offset < 0 || offset%20 != 0 {
+				return e.BadRequestError("Invalid member offset.", nil)
+			}
+		}
+		query := strings.TrimSpace(e.Request.URL.Query().Get("q"))
+		if utf8.RuneCountInString(query) > 80 {
+			return e.BadRequestError("Invalid member search.", nil)
+		}
+		filter := `(role = "member" || role = "elite" || role = "admin") && id != {:owner}`
+		params := dbx.Params{"owner": owner.Id}
+		if query != "" {
+			filter += ` && (name ~ {:query} || display_name ~ {:query} || identity_code ~ {:query})`
+			params["query"] = query
+		}
+		rows, err := e.App.FindRecordsByFilter("users", filter, "name,id", 21, offset, params)
 		if err != nil {
 			return e.InternalServerError("Unable to load members.", err)
 		}
-		memberOptions := make([]map[string]string, 0, len(members))
-		for _, item := range members {
-			if item.Id != owner.Id {
-				memberOptions = append(memberOptions, map[string]string{"id": item.Id, "name": publicPersonName(item), "role": siteRole(item)})
-			}
+		more := len(rows) > 20
+		if more {
+			rows = rows[:20]
 		}
-		projectAccess := map[string]profileProjectAccessRule{}
-		_ = owner.UnmarshalJSONField("profile_project_access", &projectAccess)
-		return e.JSON(200, map[string]any{"profilePublic": owner.GetBool("profilePublic"), "hiddenSections": owner.GetStringSlice("hidden_profile_sections"), "projectAccess": projectAccess, "members": memberOptions})
+		items := make([]map[string]string, 0, len(rows))
+		for _, row := range rows {
+			items = append(items, map[string]string{"id": row.Id, "name": publicPersonName(row), "identityCode": row.GetString("identity_code")})
+		}
+		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": offset + len(rows)})
 	})
 	s.Router.PUT("/api/hpahub/me/profile-visibility", func(e *core.RequestEvent) error {
 		noCache(e)
