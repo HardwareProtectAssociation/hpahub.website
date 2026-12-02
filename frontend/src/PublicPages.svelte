@@ -1220,19 +1220,9 @@
                 <h2>{member.name}</h2>
               </div>
               <div class="member-card-details">
-                <span class="member-card-item">{$t('职业')} · {member.smallCard?.profession || $t('未填写')}</span>
-                {#if member.smallCard?.title}<span class="member-card-item">{$t('头衔')} · {member.smallCard.title}{#if member.smallCard.titleIssuer} · {$t('授予者')}：{member.smallCard.titleIssuer}{/if}</span>{/if}
-                <span class="member-card-item">{$t('技能')} · {member.smallCard?.skill || $t('未填写')}</span>
-                <div class="member-card-ratings">
-                  <span class="member-card-label">{$t('获得评分')}</span>
-                  <div class="member-card-rating-list" aria-label={$t('获得评分')}>
-                    {#if member.smallCard?.ratings?.length}
-                      {#each member.smallCard.ratings as rating}<span class="project-grade-tag"><span class={`rank rank-text project-grade rank-${difficultyRank(rating.grade)}`}>{rating.grade}</span>{rating.count}</span>{/each}
-                    {:else}
-                      <span class="member-card-item member-card-empty">{$t('暂未获得')}</span>
-                    {/if}
-                  </div>
-                </div>
+                {#if member.gender}<span class="member-card-item">{$t('性别')} · {$t(genderLabels[member.gender])}</span>{/if}
+                {#if member.role}<span class="member-card-item">{$t('权限等级')} · {$t(({ octopus: '章鱼', admin: '管理', elite: '精英干员', member: '干员', guest: '访客' })[member.role])}</span>{/if}
+                {#if member.smallCard?.titles?.length}<div class="member-card-rating-list" aria-label={$t('头衔')}>{#each member.smallCard.titles as title}<span class="member-card-item">{title}</span>{/each}</div>{/if}
               </div>
             </a>
           {/each}

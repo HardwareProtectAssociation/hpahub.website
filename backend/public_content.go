@@ -379,6 +379,7 @@ type memberCardRating struct {
 }
 
 type publicMemberCardDetails struct {
+	Titles      []string           `json:"titles"`
 	Profession  string             `json:"profession,omitempty"`
 	Title       string             `json:"title,omitempty"`
 	TitleIssuer string             `json:"titleIssuer,omitempty"`
@@ -452,6 +453,9 @@ func publicMemberCards(e *core.RequestEvent, members []*core.Record) (map[string
 	for _, member := range members {
 		card := result[member.Id]
 		if !profileSectionHidden(member, "career") {
+			for _, title := range titlesByMember[member.Id] {
+				card.Titles = append(card.Titles, title.Name)
+			}
 			for _, title := range titlesByMember[member.Id] {
 				if title.ID == member.GetString("profile_title") {
 					card.Title = title.Name
@@ -962,7 +966,7 @@ func bindPublicRoutes(s *core.ServeEvent) {
 				items = append(items, map[string]any{"name": "匿名成员"})
 			} else {
 				p := profileData(r, true)
-				items = append(items, map[string]any{"id": r.Id, "identityCode": r.GetString("identity_code"), "name": r.GetString("name"), "avatarUrl": p["avatarUrl"], "smallCard": cards[r.Id]})
+				items = append(items, map[string]any{"id": r.Id, "identityCode": r.GetString("identity_code"), "name": r.GetString("name"), "avatarUrl": p["avatarUrl"], "gender": p["gender"], "role": siteRole(r), "smallCard": cards[r.Id]})
 			}
 		}
 		return e.JSON(200, map[string]any{"items": items, "hasMore": hasMore, "nextOffset": offset + pageSize})
