@@ -38,7 +38,7 @@ sh scripts/local-reset.sh                   # 确认后删除本地测试数据�
 sh scripts/local-restore.sh /path/backup.zip # 确认后从 PocketBase ZIP 恢复
 ```
 
-测试地址默认为 `http://localhost:18764`，可通过 `PORT` 覆盖。首次创建数据卷时，测试管理员账号为 `admin`，密码为 `admin123`。已有或恢复的数据不会重置管理员。
+测试地址默认为 `http://localhost:18764`，可通过 `PORT` 覆盖。每次运行启动脚本都会启动服务并确保普通测试会员可用，账号为 `test`，密码为 `test123`。修改过测试会员密码时，重启会恢复默认密码。首次创建数据卷时，测试管理员账号为 `admin`，密码为 `admin123`。已有或恢复的数据不会重置管理员。
 
 Linux 开发和测试仅使用 Docker。Windows 优先使用 WSL 2 和 Docker Desktop，并在 WSL 中运行上述命令。
 
@@ -68,7 +68,7 @@ Set-ExecutionPolicy -Scope LocalMachine -Force Bypass
 .\dev.ps1
 ```
 
-开发服务器就绪后会自动在浏览器打开前端页面 `http://127.0.0.1:5173`，前端将 `/api` 请求代理到 `127.0.0.1:8090`。两个服务均只监听本机；按 Ctrl+C 或关闭该窗口即可停止两个服务及其子进程；任一服务意外退出时，脚本也会停止另一个服务。后端数据保存在独立的 `backend/pb_data`，不与 Docker 数据卷共享，也不会自动创建测试管理员。需要管理员时，在第三个 PowerShell 窗口运行：
+开发服务器就绪后会自动在浏览器打开前端页面 `http://127.0.0.1:5173`，前端将 `/api` 请求代理到 `127.0.0.1:8090`。两个服务均只监听本机；按 Ctrl+C 或关闭该窗口即可停止两个服务及其子进程；任一服务意外退出时，脚本也会停止另一个服务。后端数据保存在独立的 `backend/pb_data`，不与 Docker 数据卷共享。每次启动后可用 `test` / `test123` 登录普通测试会员。需要管理员时，在第三个 PowerShell 窗口运行：
 
 ```powershell
 cd backend

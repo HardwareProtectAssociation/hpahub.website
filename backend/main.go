@@ -73,6 +73,9 @@ func main() {
 			return err
 		}
 		bindIdentityCodeImmutability(app)
+		if err := ensureLocalTestAccount(app); err != nil {
+			return fmt.Errorf("prepare local test account: %w", err)
+		}
 		bindInvitationRoutes(e)
 		bindMembershipApplicationRoutes(e)
 		bindPublicRoutes(e)

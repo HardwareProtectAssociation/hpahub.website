@@ -318,12 +318,18 @@ func bindInvitationRoutes(e *core.ServeEvent) {
 			}
 		}
 		email := strings.TrimSpace(input.Email)
-		if email == "admin" && os.Getenv("HPA_LOCAL_TEST") == "1" {
-			email = "admin@hpahub.local"
-		}
-		record, err := e.App.FindAuthRecordByEmail(core.CollectionNameSuperusers, email)
-		if errors.Is(err, sql.ErrNoRows) {
-			record, err = e.App.FindAuthRecordByEmail("users", email)
+		var record *core.Record
+		var err error
+		if email == "test" && os.Getenv("HPA_LOCAL_TEST") == "1" {
+			record, err = e.App.FindRecordById("users", localTestUserID)
+		} else {
+			if email == "admin" && os.Getenv("HPA_LOCAL_TEST") == "1" {
+				email = "admin@hpahub.local"
+			}
+			record, err = e.App.FindAuthRecordByEmail(core.CollectionNameSuperusers, email)
+			if errors.Is(err, sql.ErrNoRows) {
+				record, err = e.App.FindAuthRecordByEmail("users", email)
+			}
 		}
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return e.InternalServerError("Authentication failed.", err)

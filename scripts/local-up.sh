@@ -11,7 +11,7 @@ if ! docker volume inspect hpahub-local_pb_data >/dev/null 2>&1; then
     new_database=true
 fi
 
-compose up -d --build --remove-orphans
+compose up -d --build --force-recreate --remove-orphans --wait --wait-timeout 60
 
 if [ "$new_database" = true ]; then
     email='admin@hpahub.local'
@@ -35,6 +35,7 @@ case "$port" in
     ''|0|*[!0-9]*) echo "无法获取本地端口：$address" >&2; exit 1 ;;
 esac
 url="http://localhost:$port"
+printf '测试会员账号：test\n测试会员密码：test123\n'
 printf '本地测试地址：%s\n' "$url"
 if command -v xdg-open >/dev/null 2>&1; then
     xdg-open "$url" >/dev/null 2>&1 || printf '无法自动打开浏览器，请手动访问：%s\n' "$url"

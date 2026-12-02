@@ -247,10 +247,28 @@ func TestInvitationAPIRestrictions(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("HPA_LOCAL_TEST", "")
+	if err := ensureLocalTestAccount(app); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.FindRecordById("users", localTestUserID); err == nil {
+		t.Fatal("local test account created outside local test")
+	}
+	if status := request(http.MethodPost, "/api/hpahub/login", `{"email":"test","password":"test123"}`); status < 400 {
+		t.Fatal("test login enabled outside local test")
+	}
 	if status := request(http.MethodPost, "/api/hpahub/login", `{"email":"admin","password":"admin123"}`); status < 400 {
 		t.Fatal("local alias enabled outside local test")
 	}
 	t.Setenv("HPA_LOCAL_TEST", "1")
+	if err := ensureLocalTestAccount(app); err != nil {
+		t.Fatal(err)
+	}
+	if status := request(http.MethodPost, "/api/hpahub/login", `{"email":"test","password":"test123"}`); status != http.StatusOK {
+		t.Fatalf("test member login returned %d", status)
+	}
+	if status := request(http.MethodPost, "/api/hpahub/login", `{"email":"test","password":"wrong-password"}`); status < 400 {
+		t.Fatal("test login accepted wrong password")
+	}
 	if status := request(http.MethodPost, "/api/hpahub/login", `{"email":"admin","password":"admin123"}`); status != http.StatusOK {
 		t.Fatalf("local alias login returned %d", status)
 	}
