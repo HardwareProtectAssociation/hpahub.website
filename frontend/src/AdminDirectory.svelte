@@ -226,7 +226,7 @@
           <tbody>
             {#each members as member}
               <tr>
-                <td><strong>{member.name || '—'}</strong>{#if member.identityCode}<small class="identity-code">{member.identityCode}</small>{/if}{#if member.profilePublic}<span class="tag">{$t('公开')}</span>{/if}</td>
+                <td><strong>{member.name || '—'}</strong>{#if member.profilePublic}<span class="tag">{$t('公开')}</span>{/if}</td>
                 <td>{member.email || '—'}</td>
                 <td>{$t(roleLabels[member.role] || member.role)}</td>
                 <td>{$t(statusLabels[member.accountStatus] || member.accountStatus || '正常')}</td>
