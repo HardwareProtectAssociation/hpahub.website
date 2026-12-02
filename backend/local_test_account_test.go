@@ -62,3 +62,36 @@ func TestLocalTestAccountLogin(t *testing.T) {
 		t.Fatalf("test login with wrong password returned %d", status)
 	}
 }
+
+func TestLocalTestHardware(t *testing.T) {
+	app, err := tests.NewTestApp(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(app.Cleanup)
+	if err := initInvitations(app); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HPA_LOCAL_TEST", "")
+	if err := ensureLocalTestHardware(app); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := app.FindRecordsByFilter("hardware", "", "", 0, 0)
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("unexpected non-local fixtures: %d, %v", len(rows), err)
+	}
+	t.Setenv("HPA_LOCAL_TEST", "1")
+	if err := ensureLocalTestAccount(app); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureLocalTestHardware(app); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureLocalTestHardware(app); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = app.FindRecordsByFilter("hardware", "", "", 0, 0)
+	if err != nil || len(rows) != len(hardwareCategories) {
+		t.Fatalf("unexpected fixture count: %d, %v", len(rows), err)
+	}
+}
