@@ -173,6 +173,7 @@ export default {
   '保存硬件': ['儲存硬體', 'ハードウェアを保存', 'Save hardware'],
   '相关评测文章': ['相關評測文章', '関連レビュー記事', 'Related review articles'],
   '关联硬件': ['關聯硬體', '関連ハードウェア', 'Linked hardware'],
+  '关联': ['關聯', '関連', 'Related'],
   '暂无关联评测文章。': ['暫無關聯評測文章。', '関連レビュー記事はありません。', 'No related review articles.'],
   '查看硬件信息': ['查看硬體資訊', 'ハードウェア情報を見る', 'View hardware details'],
   '暂无硬件记录。': ['暫無硬體記錄。', 'ハードウェアの記録はありません。', 'No hardware records yet.'],

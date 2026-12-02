@@ -196,7 +196,7 @@ func bindHardwareDatabaseRoutes(e *core.ServeEvent) {
 			}
 		}
 		if (siteRole(e.Auth) == "admin" || siteRole(e.Auth) == "octopus") && e.Request.URL.Query().Get("all") == "true" {
-			filter = ""
+			filter = "id != \"\""
 		}
 		if kind := e.Request.URL.Query().Get("type"); kind != "" {
 			filter += " && kind = {:kind}"
