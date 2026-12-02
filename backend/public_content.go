@@ -184,7 +184,7 @@ func profileSectionHiddenForViewer(app core.App, r *core.Record, section string,
 		}
 	}
 	for _, allowedRole := range rule.Roles {
-		if allowedRole == "admin" && (role == "admin" || role == "octopus") || allowedRole == "member" && role == "member" {
+		if allowedRole == "admin" && (role == "admin" || role == "octopus") || allowedRole == "member" && (role == "member" || role == "elite") {
 			return false
 		}
 	}
@@ -257,7 +257,7 @@ func records(e *core.RequestEvent, collection, filter string, params dbx.Params)
 }
 func visibleMember(e *core.RequestEvent, id string) (*core.Record, error) {
 	r, err := findRecordByIdentityCode(e.App, "users", id)
-	if err != nil || !r.GetBool("profilePublic") || (siteRole(r) != "member" && siteRole(r) != "admin") {
+	if err != nil || !r.GetBool("profilePublic") || !internalRole(r) {
 		return nil, e.NotFoundError("Not found.", nil)
 	}
 	return r, nil
@@ -771,7 +771,7 @@ func bindPublicRoutes(s *core.ServeEvent) {
 		if !member {
 			return e.ForbiddenError("No member profile is linked to this account.", nil)
 		}
-		members, err := e.App.FindRecordsByFilter("users", `role = "member" || role = "admin"`, "name,id", 0, 0)
+		members, err := e.App.FindRecordsByFilter("users", `role = "member" || role = "elite" || role = "admin"`, "name,id", 0, 0)
 		if err != nil {
 			return e.InternalServerError("Unable to load members.", err)
 		}
@@ -852,7 +852,7 @@ func bindPublicRoutes(s *core.ServeEvent) {
 				for _, userID := range rule.Users {
 					selectedCount++
 					user, err := e.App.FindRecordById("users", userID)
-					if err != nil || (siteRole(user) != "member" && siteRole(user) != "admin") || user.Id == owner.Id || userSeen[userID] {
+					if err != nil || !internalRole(user) || user.Id == owner.Id || userSeen[userID] {
 						return e.BadRequestError("Invalid project access.", nil)
 					}
 					userSeen[userID] = true
@@ -942,7 +942,7 @@ func bindPublicRoutes(s *core.ServeEvent) {
 			offset = parsed
 		}
 		const pageSize = 20
-		users, err := e.App.FindRecordsByFilter("users", `role = "member" || role = "admin"`, "-created,-id", pageSize+1, offset)
+		users, err := e.App.FindRecordsByFilter("users", `role = "member" || role = "elite" || role = "admin"`, "-created,-id", pageSize+1, offset)
 		if err != nil {
 			return e.InternalServerError("Unable to load members.", err)
 		}

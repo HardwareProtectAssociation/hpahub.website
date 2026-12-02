@@ -46,6 +46,8 @@
   let invitationNotice = '';
   let generatingInvitation = false;
   let inviteMaxUses = 1;
+  let inviteRole = 'member';
+  const inviteRoleLabels = { admin: '管理', elite: '精英干员', member: '干员', visitor: '访客' };
   let copiedCode = '';
   $: visibleInvitations = invitationView === 'history'
     ? invitations
@@ -263,11 +265,13 @@
       body.set('gender', formGender);
       body.set('age', String(formAge || 0));
       body.set('birthday', formBirthday);
-      body.set('profileTitle', formProfileTitle);
-      body.set('currentStatus', formCurrentStatus);
-      body.set('contacts', JSON.stringify(formContacts.filter((contact) => contact.value.trim())));
-      body.set('activityAreas', JSON.stringify(formActivityAreas));
-      body.set('identityIds', JSON.stringify(formIdentityIds));
+      if (data.profile.member) {
+        body.set('profileTitle', formProfileTitle);
+        body.set('currentStatus', formCurrentStatus);
+        body.set('contacts', JSON.stringify(formContacts.filter((contact) => contact.value.trim())));
+        body.set('activityAreas', JSON.stringify(formActivityAreas));
+        body.set('identityIds', JSON.stringify(formIdentityIds));
+      }
       if (avatarFile && !removeAvatar) { body.set('avatar', avatarFile); body.set('avatarThumb', avatarThumb); }
       if (removeAvatar) body.set('removeAvatar', 'true');
       const response = await fetch('/api/hpahub/me/center/profile', {
@@ -332,7 +336,7 @@
       const response = await fetch('/api/hpahub/invitations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ count: 1, maxUses: Number(inviteMaxUses) }),
+        body: JSON.stringify({ count: 1, maxUses: Number(inviteMaxUses), role: inviteRole }),
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.message === 'You can hold at most 10 unused invitations.' ? $t('最多持有 10 个未使用的邀请码。') : body.message || $t('生成失败，请重试。'));
@@ -460,8 +464,10 @@
   onMount(async () => {
     invitationExpiryTimer = setInterval(() => invitationNow = Date.now(), 30_000);
     await load();
-    await loadInvitations();
-    await loadHardwareConfig();
+    if (data?.profile?.member) {
+      await loadInvitations();
+      await loadHardwareConfig();
+    }
   });
   onDestroy(() => {
     clearInterval(invitationExpiryTimer);
@@ -507,13 +513,13 @@
             {/each}
           </div>
         {/if}
-        {#if data.profile.member}
+        {#if data.profile.canEditProfile}
           <div class="profile-actions">
             {#if !editing}
               <button type="button" class="link-button" on:click={startEdit}>{$t('编辑资料')}</button>
             {/if}
-            <a class="link-button" href="/settings">{$t('修改个人名片')}</a>
-            {#if data.profile.profilePublic}
+            {#if data.profile.member}<a class="link-button" href="/settings">{$t('修改个人名片')}</a>{/if}
+            {#if data.profile.member && data.profile.profilePublic}
               <a class="link-button" href={`/community/${data.profile.id}`}>{$t('查看公开主页')}</a>
             {/if}
           </div>
@@ -553,8 +559,9 @@
         </div>
         <div class="edit-grid">
           <label class="edit-field">{$t('生日')}<input type="date" bind:value={formBirthday} /></label>
-          <div class="edit-field"><span>{$t('佩戴头衔')}</span><Select bind:value={formProfileTitle} ariaLabel={$t('佩戴头衔')} options={profileTitleOptions} /><small>{$t('只能选择已获得的头衔；新头衔由管理员授予。')}</small></div>
+          {#if data.profile.member}<div class="edit-field"><span>{$t('佩戴头衔')}</span><Select bind:value={formProfileTitle} ariaLabel={$t('佩戴头衔')} options={profileTitleOptions} /><small>{$t('只能选择已获得的头衔；新头衔由管理员授予。')}</small></div>{/if}
         </div>
+        {#if data.profile.member}
         <div class="edit-field"><span>{$t('当前状态')}</span><Select bind:value={formCurrentStatus} ariaLabel={$t('当前状态')} options={[{ value: '', label: $t('未设置') }, { value: 'busy', label: $t('忙碌') }, { value: 'free', label: $t('空闲') }]} /></div>
         <fieldset class="edit-block">
           <legend>{$t('联系方式（最多 5 项）')}</legend>
@@ -601,18 +608,20 @@
             </div>
           {/each}
         </fieldset>
+        {/if}
         <div class="edit-actions">
           <button class="primary" type="submit" disabled={saving || cropPending}>{saving ? $t('正在保存…') : $t('保存资料')}</button>
           <button type="button" on:click={cancelEdit} disabled={saving}>{$t('取消')}</button>
         </div>
       </form>
-      <Editors {token} cardsOnly={true} />
+      {#if data.profile.member}<Editors {token} cardsOnly={true} />{/if}
     {/if}
 
-    {#if !data.profile.member}
+    {#if !data.profile.member && !data.profile.canEditProfile}
       <p class="message">{$t('当前为平台超级管理员账号，个人中心不包含会员资料；请使用会员账号查看完整信息。')}</p>
     {/if}
 
+    {#if data.profile.member || !data.profile.canEditProfile}
     <div class="stat-grid">
       <article class="stat">
         <p class="stat-title">{$t('完成项目')}</p>
@@ -816,6 +825,7 @@
           <div class="section-head">
             <div><h2 id="center-invitations">{$t('我的邀请码')}</h2><p>{$t('邀请码有效 24 小时，最多持有 10 个未使用的邀请码。')}</p></div>
             <div class="invite-controls">
+              <div class="invite-count-select"><span>{$t('权限等级')}</span><Select bind:value={inviteRole} ariaLabel={$t('权限等级')} options={Object.entries(inviteRoleLabels).filter(([role]) => ['admin', 'octopus'].includes(data.profile.role) || ['member', 'visitor'].includes(role)).map(([value, label]) => ({ value, label: $t(label) }))} /></div>
               <div class="invite-count-select"><span>{$t('使用次数')}</span><Select bind:value={inviteMaxUses} ariaLabel={$t('使用次数')} options={[1, 5, 10].map((value) => ({ value, label: String(value) }))} /></div>
               <button type="button" class="link-button" on:click={toggleInvitationView} disabled={invitationLoading}>{$t(invitationView === 'active' ? '查看邀请记录' : '返回未过期邀请码')}</button>
               <button type="button" class="link-button" on:click={generateInvitation} disabled={generatingInvitation || invitationLoading}>{generatingInvitation ? $t('正在生成…') : $t('生成邀请码')}</button>
@@ -832,6 +842,7 @@
                     <button type="button" class="small copy-button" on:click={() => copyInvitation(invitation.code)}>{copiedCode === invitation.code ? $t('已复制') : $t('复制')}</button>
                   </div>
                   <div class="invitation-status-line"><span class:used={invitation.used} class="invitation-status">{$t(invitationStatus(invitation))}{#if invitation.maxUses > 1} · {$t('已用')} {invitation.useCount}/{invitation.maxUses}{/if}</span></div>
+                  <small>{$t('权限等级')}：{$t(inviteRoleLabels[invitation.role] || '干员')}</small>
                   <small>{$t('到期时间')}：{invitationDate(invitation.expires)}</small>
                   {#if invitation.used}<small>{$t('使用者')}：{invitation.usedBy || '—'} · {invitationDate(invitation.used)}</small>{/if}
                 </article>
@@ -864,6 +875,7 @@
         {/if}
       </section>
     </div>
+    {/if}
   {/if}
 </main>
 

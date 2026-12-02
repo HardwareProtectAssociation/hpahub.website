@@ -10,6 +10,7 @@
 | 个人卡片 | `member_cards` | `users` | 卡片归属用户；布局 JSON 保存位置、大小、旋转、字体和背景；历史个人简介迁移为个人简介卡片 |
 | 项目信息 | `projects` | `project_versions`、`project_stages` | 当前信息用于查询；版本快照用于追溯修改者和修改内容 |
 | 项目参与和权限 | `project_members` | `project_join_requests`、`project_permission_grants`、`project_member_departure_requests` | 成员关系记录核心成员/赞助商展示身份；申请、权限、退出/请离流程分开保存 |
+| 账户权限与邀请 | `users.role` | `hpahub_invitations.role` | 邀请码保存注册身份，旧 `user` 身份按只读访客处理 |
 | 项目需求状态 | `projects.project_needs`、`projects.satisfied_project_needs` | `project_need_details` | 已满足状态只允许对应当前需求，按需求分别保存；自定义需求使用需求说明填写内容 |
 | 重复项目 | `projects` | `project_completion_requests` | 项目可持续进行；每次通过的完成申请分别保存用户、次数和审核者 |
 | 硬件目录 | `hardware` | `hw_types`、`users` | 只存硬件基本信息；旧 `data` JSON 保留但不再由新录入流程使用 |

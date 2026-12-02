@@ -62,7 +62,7 @@ func homeHotProjects(e *core.RequestEvent) ([]homeProject, error) {
 }
 
 func homeHotEngineers(e *core.RequestEvent) ([]homeEngineer, error) {
-	users, err := e.App.FindRecordsByFilter("users", `role = "member" || role = "admin"`, "-created", 0, 0)
+	users, err := e.App.FindRecordsByFilter("users", `role = "member" || role = "elite" || role = "admin"`, "-created", 0, 0)
 	if err != nil {
 		return nil, err
 	}

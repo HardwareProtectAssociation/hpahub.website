@@ -350,6 +350,9 @@ func TestInvitationBatchLimit(t *testing.T) {
 		mux.ServeHTTP(response, req)
 		return response
 	}
+	if response := request(`{"role":"admin"}`); response.Code != http.StatusForbidden {
+		t.Fatalf("member created admin invitation: %d", response.Code)
+	}
 	response := request(`{"count":5}`)
 	if response.Code != http.StatusOK {
 		t.Fatalf("batch status = %d: %s", response.Code, response.Body.String())
@@ -400,5 +403,76 @@ func TestInvitationBatchLimit(t *testing.T) {
 	var active int
 	if err := app.DB().NewQuery("SELECT count(*) FROM hpahub_invitations WHERE created_by = {:user} AND used = 0 AND use_count = 0 AND expires > {:now}").Bind(map[string]any{"user": member.Id, "now": time.Now().Unix()}).Row(&active); err != nil || active != 10 {
 		t.Fatalf("active count = %d, err = %v", active, err)
+	}
+}
+
+func TestInvitationRoleAndVisitorPublishing(t *testing.T) {
+	app, err := tests.NewTestApp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Cleanup()
+	if err := initInvitations(app); err != nil {
+		t.Fatal(err)
+	}
+	item, err := newInvitationWithRole(app, time.Now(), "", 1, time.Hour, "visitor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	visitor, err := registerInvitation(app, "visitor-role@example.com", "valid-password-123", "valid-password-123", item.Code, time.Now(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if siteRole(visitor) != "visitor" || internalRole(visitor) {
+		t.Fatalf("invitation role = %q", siteRole(visitor))
+	}
+	token, err := visitor.NewAuthToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	router, err := apis.NewRouter(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bindMyProjectRoutes(&core.ServeEvent{App: app, Router: router})
+	bindPersonalCenterRoutes(&core.ServeEvent{App: app, Router: router})
+	bindPublicRoutes(&core.ServeEvent{App: app, Router: router})
+	mux, err := router.BuildMux()
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/hpahub/me/projects", strings.NewReader(`{"title":"blocked"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, req)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("visitor publishing status = %d: %s", response.Code, response.Body.String())
+	}
+	req = httptest.NewRequest(http.MethodPatch, "/api/hpahub/me/center/profile", strings.NewReader(`{"name":"访客昵称","gender":"female"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	response = httptest.NewRecorder()
+	mux.ServeHTTP(response, req)
+	if response.Code != http.StatusOK {
+		t.Fatalf("visitor basic profile status = %d: %s", response.Code, response.Body.String())
+	}
+	req = httptest.NewRequest(http.MethodPatch, "/api/hpahub/me/center/profile", strings.NewReader(`{"profilePublic":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	response = httptest.NewRecorder()
+	mux.ServeHTTP(response, req)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("visitor public profile setting status = %d", response.Code)
+	}
+	visitor.Set("profilePublic", true)
+	if err := app.Save(visitor); err != nil {
+		t.Fatal(err)
+	}
+	req = httptest.NewRequest(http.MethodGet, "/api/hpahub/members/"+visitor.Id, nil)
+	response = httptest.NewRecorder()
+	mux.ServeHTTP(response, req)
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("visitor public homepage status = %d", response.Code)
 	}
 }

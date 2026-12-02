@@ -3,6 +3,7 @@
   import { t } from './i18n.js';
   import { difficultyRank } from './tiers.js';
   import InfiniteScroll from './InfiniteScroll.svelte';
+  import Select from './Select.svelte';
 
   export let token;
   export let view = 'members';
@@ -24,7 +25,18 @@
   let titleDrafts = {};
   let titleBusy = '';
 
-  const roleLabels = { admin: '管理员', member: '成员' };
+  const roleLabels = { admin: '管理', elite: '精英干员', member: '干员', visitor: '访客', user: '访客' };
+  let roleBusy = '';
+
+  async function changeRole(member, role) {
+    roleBusy = member.id;
+    error = '';
+    try {
+      await request(`/api/hpahub/manage/members/${encodeURIComponent(member.id)}/role`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role }) });
+      members = members.map((item) => item.id === member.id ? { ...item, role } : item);
+    } catch (err) { error = err.message; }
+    finally { roleBusy = ''; }
+  }
   const statusLabels = { active: '正常', suspended: '已暂停' };
   const projectStatusLabels = { not_started: '未开始', ongoing: '已启动', long_term: '长期项目', paused: '暂停中', terminated: '已中止', completed: '已完成' };
   const reviewLabels = { pending: '待审核', approved: '已通过', rejected: '已拒绝' };
@@ -228,7 +240,7 @@
               <tr>
                 <td><strong>{member.name || '—'}</strong>{#if member.profilePublic}<span class="tag">{$t('公开')}</span>{/if}</td>
                 <td>{member.email || '—'}</td>
-                <td>{$t(roleLabels[member.role] || member.role)}</td>
+                <td><Select value={member.role === 'user' ? 'visitor' : member.role} ariaLabel={$t('权限等级')} disabled={!!roleBusy} options={['admin', 'elite', 'member', 'visitor'].map((value) => ({ value, label: $t(roleLabels[value]) }))} on:value={(event) => changeRole(member, event.detail)} /></td>
                 <td>{$t(statusLabels[member.accountStatus] || member.accountStatus || '正常')}</td>
                 <td>{$t(sourceLabels[member.registrationSource] || member.registrationSource || '—')}</td>
                 <td>{member.activityAreas?.join('、') || '—'}</td>

@@ -41,6 +41,30 @@ type managedApplication struct {
 }
 
 func bindAdminConsoleRoutes(e *core.ServeEvent) {
+	e.Router.PATCH("/api/hpahub/manage/members/{id}/role", func(e *core.RequestEvent) error {
+		noCache(e)
+		if err := requireConsoleAdmin(e); err != nil {
+			return err
+		}
+		var input struct {
+			Role string `json:"role"`
+		}
+		if err := e.BindBody(&input); err != nil {
+			return e.BadRequestError("Invalid role.", err)
+		}
+		if input.Role != "admin" && input.Role != "elite" && input.Role != "member" && input.Role != "visitor" {
+			return e.BadRequestError("Invalid role.", nil)
+		}
+		member, err := findRecordByIdentityCode(e.App, "users", e.Request.PathValue("id"))
+		if err != nil {
+			return e.NotFoundError("Member not found.", nil)
+		}
+		member.Set("role", input.Role)
+		if err := e.App.Save(member); err != nil {
+			return e.BadRequestError("Unable to change role.", err)
+		}
+		return e.JSON(200, map[string]string{"role": input.Role})
+	})
 	e.Router.GET("/api/hpahub/manage/members", func(e *core.RequestEvent) error {
 		noCache(e)
 		if err := requireConsoleAdmin(e); err != nil {
@@ -50,7 +74,7 @@ func bindAdminConsoleRoutes(e *core.ServeEvent) {
 		if err != nil {
 			return err
 		}
-		rows, err := e.App.FindRecordsByFilter("users", `role = "member" || role = "admin"`, "created,id", 101, offset)
+		rows, err := e.App.FindRecordsByFilter("users", `role = "member" || role = "elite" || role = "admin" || role = "visitor" || role = "user"`, "created,id", 101, offset)
 		if err != nil {
 			return e.InternalServerError("Unable to load members.", err)
 		}

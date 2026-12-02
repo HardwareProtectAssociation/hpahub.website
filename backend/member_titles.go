@@ -175,8 +175,8 @@ func bindMemberTitleRoutes(e *core.ServeEvent) {
 
 	e.Router.POST("/api/hpahub/projects/{id}/titles", func(e *core.RequestEvent) error {
 		noCache(e)
-		if e.Auth == nil {
-			return e.UnauthorizedError("Authentication required.", nil)
+		if err := requireConsoleAdmin(e); err != nil {
+			return err
 		}
 		viewer, linked, err := personalCenterOwner(e.App, e.Auth)
 		if err != nil || !linked {

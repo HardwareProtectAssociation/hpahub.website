@@ -1,4 +1,5 @@
 <script>
+  export let role = 'guest';
   import { onMount } from 'svelte';
   import { get } from 'svelte/store';
   import { locale, t } from './i18n.js';
@@ -1221,7 +1222,7 @@
               </div>
               <div class="member-card-details">
                 {#if member.gender}<span class="member-card-item">{$t('性别')} · {$t(genderLabels[member.gender])}</span>{/if}
-                {#if member.role}<span class="member-card-item">{$t('权限等级')} · {$t(({ octopus: '章鱼', admin: '管理', elite: '精英干员', member: '干员', guest: '访客' })[member.role])}</span>{/if}
+                {#if member.role}<span class="member-card-item">{$t('权限等级')} · {$t(({ octopus: '章鱼', admin: '管理', elite: '精英干员', member: '干员', visitor: '访客', user: '访客' })[member.role])}</span>{/if}
                 {#if member.smallCard?.titles?.length}<div class="member-card-rating-list" aria-label={$t('头衔')}>{#each member.smallCard.titles as title}<span class="member-card-item">{title}</span>{/each}</div>{/if}
               </div>
             </a>
@@ -1560,7 +1561,7 @@
               <div class="management-row"><span>{request.memberName}：{request.reason} · {$t('截止')} {new Date(request.expiresAt).toLocaleString()}</span><button type="button" class="primary" disabled={managementBusy} on:click={() => updateManagement('departure-requests/' + encodeURIComponent(request.id) + '/owner-response', { decision: 'approve' })}>{$t('同意退出')}</button><button type="button" class="secondary" disabled={managementBusy} on:click={() => updateManagement('departure-requests/' + encodeURIComponent(request.id) + '/owner-response', { decision: 'reject' })}>{$t('拒绝并交管理员审核')}</button></div>
             {/each}
           {/if}
-          {#if management.isOwner && management.titleAwardAvailable}
+          {#if management.isOwner && management.titleAwardAvailable && ['admin', 'octopus'].includes(role)}
             <h3>{$t('项目头衔授予')} · {management.titleAwardName}</h3>
             <p>{$t('项目完成后，可向已加入的参与者授予此头衔。')}</p>
             {#each management.members as member}

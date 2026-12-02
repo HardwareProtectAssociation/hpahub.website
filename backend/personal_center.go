@@ -418,7 +418,7 @@ func bindPersonalCenterRoutes(e *core.ServeEvent) {
 		if err != nil {
 			return e.InternalServerError("Unable to load avatar.", err)
 		}
-		if !member || owner.GetString("avatar") == "" {
+		if (!member && e.Auth.Collection().Name != "users") || owner.GetString("avatar") == "" {
 			return e.NotFoundError("Not found.", nil)
 		}
 		return serveAvatar(e, owner)
@@ -432,14 +432,18 @@ func bindPersonalCenterRoutes(e *core.ServeEvent) {
 		if err != nil {
 			return e.InternalServerError("Unable to load profile.", err)
 		}
-		if !member {
+		if !member && e.Auth.Collection().Name != "users" {
 			return e.ForbiddenError("No member profile is linked to this account.", nil)
 		}
-		input, err := readContentInput(e, map[string]bool{
+		allowedFields := map[string]bool{
 			"name": true, "profilePublic": true, "avatar": true, "avatarThumb": true, "removeAvatar": true,
 			"gender": true, "personality": true, "age": true, "birthday": true, "profileTitle": true,
 			"contacts": true, "activityAreas": true, "identityIds": true, "currentStatus": true,
-		})
+		}
+		if !member {
+			allowedFields = map[string]bool{"name": true, "avatar": true, "avatarThumb": true, "removeAvatar": true, "gender": true, "age": true, "birthday": true}
+		}
+		input, err := readContentInput(e, allowedFields)
 		if e.Request.MultipartForm != nil {
 			defer e.Request.MultipartForm.RemoveAll()
 		}
@@ -958,7 +962,7 @@ func replacePersonalCenterSkills(app core.App, userID string, items []centerSkil
 // For a superuser this is the users record with the same email, when present.
 func personalCenterOwner(app core.App, auth *core.Record) (*core.Record, bool, error) {
 	if auth.Collection().Name == "users" {
-		return auth, true, nil
+		return auth, internalRole(auth), nil
 	}
 	if auth.Email() == "" {
 		return auth, false, nil
@@ -999,6 +1003,18 @@ func personalCenterData(app core.App, auth *core.Record) (centerResponse, error)
 		Skills: []centerSkill{},
 	}
 	if !member {
+		if auth.Collection().Name == "users" {
+			response.Profile.CanEditProfile = true
+			response.Profile.Name = owner.GetString("name")
+			response.Profile.Gender = owner.GetString("gender")
+			response.Profile.Age = owner.GetInt("age")
+			if owner.GetString("birthday") != "" {
+				response.Profile.Birthday = owner.GetDateTime("birthday").Time().Format("2006-01-02")
+			}
+			if owner.GetString("avatar") != "" {
+				response.Profile.AvatarURL = contentURL("me", "center", "avatar")
+			}
+		}
 		return response, nil
 	}
 	response.Profile.CanEditProfile = true
