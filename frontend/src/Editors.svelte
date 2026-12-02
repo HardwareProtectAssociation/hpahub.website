@@ -10,8 +10,9 @@
   export let token;
   export let manage = false;
   export let cardsOnly = false;
+  export let votesOnly = false;
   const dispatch = createEventDispatcher();
-  let profile = { name: '', bio: '', profilePublic: false, avatarUrl: '', currentStatus: '' };
+  let profile = { name: '', profilePublic: false, avatarUrl: '', currentStatus: '' };
   let publicProfileId = '';
   let records = [];
   let current = null;
@@ -126,7 +127,7 @@
   async function load() {
     clearPreviews();
     const [list, nextProfile, managed] = await Promise.all([
-      request(base),
+      manage && votesOnly ? Promise.resolve({ items: [] }) : request(base),
       manage || cardsOnly ? null : request('/api/hpahub/me/center'),
       manage ? request('/api/hpahub/manage/projects') : null,
     ]);
@@ -177,7 +178,7 @@
     busy = true; error = ''; notice = '';
     try {
       const body = new FormData();
-      body.set('name', profile.name); body.set('bio', profile.bio); body.set('profilePublic', String(profile.profilePublic)); body.set('currentStatus', profile.currentStatus || '');
+      body.set('name', profile.name); body.set('profilePublic', String(profile.profilePublic)); body.set('currentStatus', profile.currentStatus || '');
       if (avatar && !removeAvatar) { body.set('avatar', avatar); body.set('avatarThumb', avatarThumb); }
       if (removeAvatar) body.set('removeAvatar', 'true');
       const result = await request('/api/hpahub/me/center/profile', { method: 'PATCH', body });
@@ -259,9 +260,9 @@
 
 <svelte:window on:paste={pasteCanvas} />
 <div class:dashboard={!cardsOnly} class="public-page editor-page">
-  {#if !cardsOnly}<h1>{manage ? $t('项目大厅管理') : $t('修改个人名片')}</h1>{/if}
+  {#if !cardsOnly}<h1>{manage ? (votesOnly ? $t('投票') : $t('官方发布')) : $t('修改个人名片')}</h1>{/if}
   {#if error}<p class="message error" role="alert">{$t(error, errorParams)}</p>{/if}{#if notice}<p class="message success" role="status">{$t(notice)}</p>{/if}
-  {#if manage}
+  {#if manage && votesOnly}
     <section class="difficulty-section">
       <h2>{$t('项目级别')}</h2>
       <p>{$t('由管理员判定，等级从 D（最低）到 S（最高）。')}</p>
@@ -275,11 +276,11 @@
                 <strong>{project.title}</strong>{#if project.projectNumber}<small class="project-number">{project.projectNumber}</small>{/if}
                 <small>{$t(projectStatusLabels[project.status] || project.status)} · {project.ownerName || '—'}</small>
                 <small>
-                  {#if project.proposedDifficulty}<span>{$t('发起人评级')}：<span class={`rank rank-text rank-${difficultyRank(project.proposedDifficulty)}`}>{project.proposedDifficulty}</span></span>{:else}<span>{$t('发起人评级')}：{$t('待定')}</span>{/if}
+                  {#if project.proposedDifficulty}<span>{$t('发起人评级')}：<span class={`rank rank-text project-grade rank-${difficultyRank(project.proposedDifficulty)}`}>{project.proposedDifficulty}</span></span>{:else}<span>{$t('发起人评级')}：{$t('待定')}</span>{/if}
                   <span>{$t('同意')}：{project.approveCount || 0}</span>
                   <span>{$t('反对')}：{project.opposeCount || 0}</span>
                   {#if project.ownerConfirmed}<span class="confirmed">✓ {$t('发起人已确认')}</span>{/if}
-                  {#if project.reviewStatus === 'approved' && project.difficulty}<span class="consensus">共识：<span class={`rank rank-text rank-${difficultyRank(project.difficulty)}`}>{project.difficulty}</span></span>{:else}<span class="consensus">共识：{$t('待定')}</span>{/if}
+                  {#if project.reviewStatus === 'approved' && project.difficulty}<span class="consensus">共识：<span class={`rank rank-text project-grade rank-${difficultyRank(project.difficulty)}`}>{project.difficulty}</span></span>{:else}<span class="consensus">共识：{$t('待定')}</span>{/if}
                 </small>
               </div>
               {#if project.status !== 'completed'}
@@ -305,7 +306,6 @@
       {#if profile.canEditProfile === false}<p class="message error" role="status">{$t('个人资料每7天只能修改一次')} · {new Date(profile.nextProfileEditAt).toLocaleString()}</p>{/if}
       {#if avatarPreview && !removeAvatar}<img class="avatar" src={avatarPreview} alt={$t('新头像预览')} />{:else if profile.avatarUrl && previews[profile.avatarUrl] && !removeAvatar}<img class="avatar" src={previews[profile.avatarUrl]} alt={$t('当前头像')} />{/if}
       <label>{$t('昵称')} <input bind:value={profile.name} maxlength="80" required /></label>
-      <label>{$t('简介')} <textarea bind:value={profile.bio} maxlength="600" rows="4"></textarea></label>
       <div class="select-field"><span>{$t('当前状态')}</span><Select bind:value={profile.currentStatus} ariaLabel={$t('当前状态')} options={[{ value: '', label: $t('未设置') }, { value: 'busy', label: $t('忙碌') }, { value: 'free', label: $t('空闲') }]} /></div>
       <AvatarCrop on:crop={selectAvatar} on:pending={(event) => cropPending = event.detail} />
       {#if profile.avatarUrl}<label class="check-label"><input type="checkbox" bind:checked={removeAvatar} on:change={() => { if (removeAvatar) { avatar = null; avatarThumb = null; } }} /> {$t('删除头像')}</label>{/if}
@@ -315,10 +315,11 @@
       <a href="/me/skills">{$t('技能管理')}</a>
     </form></section>
   {/if}
-  <section><h2>{manage ? $t('项目') : $t('自定义卡片')}</h2>
-    <div class="editor-toolbar"><button type="button" class="primary" on:click={() => edit()}>{manage ? $t('新建项目') : $t('新建卡片')}</button></div>
+  {#if !votesOnly}<section><h2>{manage ? $t('项目') : $t('自定义卡片')}</h2>
+    {#if !manage}<div class="editor-toolbar"><button type="button" class="primary" on:click={() => edit()}>{$t('新建卡片')}</button></div>{/if}
     {#if records.length}<div class="editor-list">{#each records as record}<article><h3>{record.title} {#if manage}<small>{record.published ? $t('已发布') : $t('草稿')}</small>{/if}</h3>{#if manage}<p>{record.text}</p>{:else if record.layout?.version === 1}<CardCanvas layout={record.layout} images={(record.imageUrls || []).map(url => previews[url])} />{:else}<MarkdownContent text={record.text} />{/if}{#if manage || record.layout?.version !== 1}<div class="image-grid">{#each record.imageUrls || [] as url}{#if previews[url]}<a href={previews[url]} target="_blank" rel="noreferrer"><img src={previews[url]} alt={record.title} /></a>{/if}{/each}</div>{/if}<div class="editor-actions"><button type="button" on:click={() => edit(record)}>{$t('编辑')}</button><button type="button" on:click={() => remove(record)} disabled={busy}>{$t('删除')}</button></div></article>{/each}</div>{:else}<p>{manage ? $t('暂无项目。') : $t('暂无卡片。')}</p>{/if}
   </section>
+  {/if}
 </div>
 
 {#if showEditor}

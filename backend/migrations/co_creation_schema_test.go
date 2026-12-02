@@ -76,7 +76,7 @@ func TestCoCreationSchemaCollections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"display_name", "account_status", "registration_source", "role", "bio", "avatar"} {
+	for _, name := range []string{"display_name", "account_status", "registration_source", "role", "avatar"} {
 		if users.Fields.GetByName(name) == nil {
 			t.Errorf("users collection is missing field %q", name)
 		}

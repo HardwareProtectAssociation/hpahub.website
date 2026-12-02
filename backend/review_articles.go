@@ -81,11 +81,11 @@ func reviewArticleData(article *core.Record, hardware map[string]*core.Record) m
 	for _, id := range articleHardwareIDs(article) {
 		if item := hardware[id]; item != nil {
 			category := item.GetString("kind")
-			attached = append(attached, map[string]any{"id": item.Id, "name": item.GetString("name"), "brand": item.GetString("brand"), "category": category})
+			attached = append(attached, map[string]any{"id": item.Id, "identityCode": item.GetString("identity_code"), "name": item.GetString("name"), "brand": item.GetString("brand"), "category": category})
 		}
 	}
 	return map[string]any{
-		"id": article.Id, "title": article.GetString("title"), "summary": article.GetString("summary"),
+		"id": article.Id, "identityCode": article.GetString("identity_code"), "title": article.GetString("title"), "summary": article.GetString("summary"),
 		"body": body, "images": article.GetStringSlice("images"), "visibility": article.GetString("visibility"),
 		"hardware": attached, "created": article.GetString("created"), "updated": article.GetString("updated"),
 	}
@@ -136,7 +136,7 @@ func bindReviewArticleRoutes(e *core.ServeEvent) {
 
 	e.Router.GET("/api/hpahub/review-articles/{id}", func(e *core.RequestEvent) error {
 		noCache(e)
-		article, err := e.App.FindRecordById("hardware_articles", e.Request.PathValue("id"))
+		article, err := findRecordByIdentityCode(e.App, "hardware_articles", e.Request.PathValue("id"))
 		if err != nil || !articleVisibleToViewer(e, article) {
 			return e.NotFoundError("Not found.", nil)
 		}
@@ -149,7 +149,7 @@ func bindReviewArticleRoutes(e *core.ServeEvent) {
 
 	e.Router.GET("/api/hpahub/review-articles/{id}/images/{file}", func(e *core.RequestEvent) error {
 		noCache(e)
-		article, err := e.App.FindRecordById("hardware_articles", e.Request.PathValue("id"))
+		article, err := findRecordByIdentityCode(e.App, "hardware_articles", e.Request.PathValue("id"))
 		if err != nil || !articleVisibleToViewer(e, article) {
 			return e.NotFoundError("Not found.", nil)
 		}
@@ -228,7 +228,7 @@ func bindReviewArticleRoutes(e *core.ServeEvent) {
 			}
 			article.Set("images+", file)
 		}
-		if err := e.App.Save(article); err != nil {
+		if err := e.App.RunInTransaction(func(tx core.App) error { return saveNewIdentifiedRecord(tx, article) }); err != nil {
 			return e.BadRequestError("Unable to publish article.", err)
 		}
 		hardware, err := hardwareForArticles(e.App, []*core.Record{article})

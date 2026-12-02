@@ -72,6 +72,13 @@ func main() {
 		if err := initInvitations(app); err != nil {
 			return err
 		}
+		bindIdentityCodeImmutability(app)
+		if err := ensureLocalTestAccount(app); err != nil {
+			return fmt.Errorf("prepare local test account: %w", err)
+		}
+		if err := ensureLocalTestHardware(app); err != nil {
+			return fmt.Errorf("prepare local test hardware: %w", err)
+		}
 		bindInvitationRoutes(e)
 		bindMembershipApplicationRoutes(e)
 		bindPublicRoutes(e)

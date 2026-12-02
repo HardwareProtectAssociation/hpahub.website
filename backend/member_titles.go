@@ -115,10 +115,11 @@ func bindMemberTitleRoutes(e *core.ServeEvent) {
 		}
 		var saved *core.Record
 		err = e.App.RunInTransaction(func(tx core.App) error {
-			if _, err := tx.FindRecordById("users", e.Request.PathValue("id")); err != nil {
+			member, err := findRecordByIdentityCode(tx, "users", e.Request.PathValue("id"))
+			if err != nil {
 				return e.NotFoundError("Member not found.", nil)
 			}
-			row, err := tx.FindFirstRecordByFilter("user_titles", "user_id = {:user} && name = {:name} && source_project_id = \"\" && revoked_at = \"\"", dbx.Params{"user": e.Request.PathValue("id"), "name": input.Name})
+			row, err := tx.FindFirstRecordByFilter("user_titles", "user_id = {:user} && name = {:name} && source_project_id = \"\" && revoked_at = \"\"", dbx.Params{"user": member.Id, "name": input.Name})
 			if err != nil {
 				if !errors.Is(err, sql.ErrNoRows) {
 					return err
@@ -128,7 +129,7 @@ func bindMemberTitleRoutes(e *core.ServeEvent) {
 					return findErr
 				}
 				row = core.NewRecord(collection)
-				row.Set("user_id", e.Request.PathValue("id"))
+				row.Set("user_id", member.Id)
 				row.Set("name", input.Name)
 			}
 			row.Set("is_official", true)
@@ -153,8 +154,12 @@ func bindMemberTitleRoutes(e *core.ServeEvent) {
 			return err
 		}
 		if err := e.App.RunInTransaction(func(tx core.App) error {
+			member, err := findRecordByIdentityCode(tx, "users", e.Request.PathValue("id"))
+			if err != nil {
+				return e.NotFoundError("Title not found.", nil)
+			}
 			row, err := tx.FindRecordById("user_titles", e.Request.PathValue("titleId"))
-			if err != nil || row.GetString("user_id") != e.Request.PathValue("id") {
+			if err != nil || row.GetString("user_id") != member.Id {
 				return e.NotFoundError("Title not found.", nil)
 			}
 			if row.GetString("revoked_at") == "" {
@@ -185,7 +190,7 @@ func bindMemberTitleRoutes(e *core.ServeEvent) {
 		}
 		var saved *core.Record
 		err = e.App.RunInTransaction(func(tx core.App) error {
-			project, err := tx.FindRecordById("projects", e.Request.PathValue("id"))
+			project, err := findRecordByIdentityCode(tx, "projects", e.Request.PathValue("id"))
 			if err != nil || project.GetString("deleted_at") != "" {
 				return e.NotFoundError("Not found.", nil)
 			}
@@ -206,10 +211,14 @@ func bindMemberTitleRoutes(e *core.ServeEvent) {
 			if !hasOffer || name == "" || utf8.RuneCountInString(name) > 10 {
 				return e.BadRequestError("Project title reward is not configured.", nil)
 			}
-			if _, err := tx.FindFirstRecordByFilter("project_members", `project_id = {:project} && user_id = {:user} && status = "active"`, dbx.Params{"project": project.Id, "user": input.UserID}); err != nil {
+			member, err := findRecordByIdentityCode(tx, "users", input.UserID)
+			if err != nil {
 				return e.BadRequestError("Active project member required.", nil)
 			}
-			existing, err := tx.FindFirstRecordByFilter("user_titles", `user_id = {:user} && name = {:name} && source_project_id = {:project} && revoked_at = ""`, dbx.Params{"user": input.UserID, "name": name, "project": project.Id})
+			if _, err := tx.FindFirstRecordByFilter("project_members", `project_id = {:project} && user_id = {:user} && status = "active"`, dbx.Params{"project": project.Id, "user": member.Id}); err != nil {
+				return e.BadRequestError("Active project member required.", nil)
+			}
+			existing, err := tx.FindFirstRecordByFilter("user_titles", `user_id = {:user} && name = {:name} && source_project_id = {:project} && revoked_at = ""`, dbx.Params{"user": member.Id, "name": name, "project": project.Id})
 			if err == nil {
 				saved = existing
 				return nil
@@ -222,7 +231,7 @@ func bindMemberTitleRoutes(e *core.ServeEvent) {
 				return err
 			}
 			saved = core.NewRecord(collection)
-			saved.Set("user_id", input.UserID)
+			saved.Set("user_id", member.Id)
 			saved.Set("name", name)
 			saved.Set("is_official", false)
 			saved.Set("issued_by", viewer.Id)

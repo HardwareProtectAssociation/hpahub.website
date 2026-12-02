@@ -28,7 +28,10 @@ func validProjectTaskDifficulty(value string) bool {
 	return value == "" || value == "easy" || value == "normal" || value == "hard" || value == "extreme"
 }
 
-func projectEditAvailability(project *core.Record, now time.Time) (bool, time.Time) {
+func projectEditAvailability(project *core.Record, now time.Time, superAdmin bool) (bool, time.Time) {
+	if superAdmin {
+		return true, time.Time{}
+	}
 	lastEdit := project.GetInt("project_last_edit_at")
 	if lastEdit <= 0 {
 		return true, time.Time{}
@@ -165,7 +168,7 @@ func projectSnapshotChanges(before, after map[string]any) []map[string]any {
 }
 
 var validProjectNeeds = map[string]bool{"funding": true, "technical": true, "equipment": true, "venue": true, "manpower": true, "promotion": true, "emotional": true}
-var validProjectOffers = map[string]bool{"technical": true, "funding": true, "equipment": true, "venue": true, "manpower": true, "promotion": true, "title": true}
+var validProjectOffers = map[string]bool{"technical": true, "funding": true, "equipment": true, "venue": true, "manpower": true, "promotion": true, "title": true, "custom": true}
 
 func cleanProjectSelection(values []string, allowed map[string]bool) ([]string, bool) {
 	cleaned := make([]string, 0, len(values))
@@ -389,6 +392,7 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		project.Set("adventure_style", input.AdventureStyle)
 		project.Set("project_nature", input.ProjectNature)
 		project.Set("project_needs", projectNeeds)
+		project.Set("satisfied_project_needs", []string{})
 		project.Set("provider_offers", providerOffers)
 		project.Set("project_need_details", needDetails)
 		project.Set("provider_offer_details", offerDetails)
@@ -397,15 +401,8 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if input.ProposedDifficulty != "" {
 			project.Set("owner_proposed_difficulty", input.ProposedDifficulty)
 		}
-		projectNumber := ""
 		err = e.App.RunInTransaction(func(tx core.App) error {
-			var err error
-			projectNumber, err = uniqueProjectNumber(tx)
-			if err != nil {
-				return err
-			}
-			project.Set("project_number", projectNumber)
-			if err := tx.Save(project); err != nil {
+			if err := saveNewIdentifiedRecord(tx, project); err != nil {
 				return err
 			}
 			versions, err := tx.FindCollectionByNameOrId("project_versions")
@@ -450,7 +447,7 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if err != nil {
 			return e.InternalServerError("Unable to create project.", err)
 		}
-		return e.JSON(200, map[string]any{"ok": true, "id": project.Id, "projectNumber": projectNumber})
+		return e.JSON(200, map[string]any{"ok": true, "id": project.Id, "projectNumber": project.GetString("identity_code")})
 	})
 	e.Router.POST("/api/hpahub/me/projects/{id}/cover", func(e *core.RequestEvent) error {
 		noCache(e)
@@ -464,7 +461,7 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if !ok {
 			return e.ForbiddenError("No member profile is linked to this account.", nil)
 		}
-		project, err := e.App.FindRecordById("projects", e.Request.PathValue("id"))
+		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
 		if err != nil || (project.GetString("owner_user_id") != member.Id && project.GetString("creator_user_id") != member.Id) {
 			return e.NotFoundError("Not found.", nil)
 		}
@@ -497,7 +494,7 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if !ok {
 			return nil, nil, e.ForbiddenError("No member profile is linked to this account.", nil)
 		}
-		project, err := e.App.FindRecordById("projects", e.Request.PathValue("id"))
+		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
 		if err != nil || project.GetString("deleted_at") != "" || (project.GetString("owner_user_id") != member.Id && project.GetString("creator_user_id") != member.Id) {
 			return nil, nil, e.NotFoundError("Not found.", nil)
 		}
@@ -521,33 +518,34 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if err != nil {
 			return err
 		}
-		canEdit, nextEdit := projectEditAvailability(project, time.Now().UTC())
+		canEdit, nextEdit := projectEditAvailability(project, time.Now().UTC(), siteRole(e.Auth) == "octopus")
 		nextEditAt := ""
 		if !nextEdit.IsZero() {
 			nextEditAt = nextEdit.UTC().Format(time.RFC3339)
 		}
 		return e.JSON(200, map[string]any{
-			"id":                   project.Id,
-			"projectNumber":        project.GetString("project_number"),
-			"title":                project.GetString("title"),
-			"sponsor":              project.GetString("sponsor"),
-			"dangerLevel":          project.GetString("danger_level"),
-			"taskDifficulty":       project.GetString("task_difficulty"),
-			"summary":              project.GetString("summary"),
-			"description":          projectDescriptionText(project),
-			"projectNature":        project.GetString("project_nature"),
-			"executionStatus":      project.GetString("execution_status"),
-			"repeatable":           project.GetBool("is_repeatable"),
-			"repeatLimit":          max(project.GetInt("repeat_limit"), 1),
-			"statusReason":         project.GetString("status_reason"),
-			"projectNeeds":         project.GetStringSlice("project_needs"),
-			"providerOffers":       project.GetStringSlice("provider_offers"),
-			"projectNeedDetails":   projectSelectionDetails(project, "project_need_details"),
-			"providerOfferDetails": projectSelectionDetails(project, "provider_offer_details"),
-			"version":              project.GetInt("version"),
-			"coverUrl":             projectCoverURL(project),
-			"canEdit":              canEdit,
-			"nextEditAt":           nextEditAt,
+			"id":                    project.Id,
+			"projectNumber":         project.GetString("identity_code"),
+			"title":                 project.GetString("title"),
+			"sponsor":               project.GetString("sponsor"),
+			"dangerLevel":           project.GetString("danger_level"),
+			"taskDifficulty":        project.GetString("task_difficulty"),
+			"summary":               project.GetString("summary"),
+			"description":           projectDescriptionText(project),
+			"projectNature":         project.GetString("project_nature"),
+			"executionStatus":       project.GetString("execution_status"),
+			"repeatable":            project.GetBool("is_repeatable"),
+			"repeatLimit":           max(project.GetInt("repeat_limit"), 1),
+			"statusReason":          project.GetString("status_reason"),
+			"projectNeeds":          project.GetStringSlice("project_needs"),
+			"satisfiedProjectNeeds": project.GetStringSlice("satisfied_project_needs"),
+			"providerOffers":        project.GetStringSlice("provider_offers"),
+			"projectNeedDetails":    projectSelectionDetails(project, "project_need_details"),
+			"providerOfferDetails":  projectSelectionDetails(project, "provider_offer_details"),
+			"version":               project.GetInt("version"),
+			"coverUrl":              projectCoverURL(project),
+			"canEdit":               canEdit,
+			"nextEditAt":            nextEditAt,
 		})
 	})
 	e.Router.GET("/api/hpahub/me/projects/{id}/versions", func(e *core.RequestEvent) error {
@@ -623,6 +621,7 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if err != nil {
 			return err
 		}
+		superAdmin := siteRole(e.Auth) == "octopus"
 		var input struct {
 			Title                string            `json:"title"`
 			Sponsor              string            `json:"sponsor"`
@@ -702,19 +701,21 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		}
 		now := time.Now().UTC()
 		err = e.App.RunInTransaction(func(tx core.App) error {
-			result, err := tx.DB().NewQuery(`UPDATE projects SET project_last_edit_at = {:now}
-				WHERE id = {:id} AND (COALESCE(project_last_edit_at, 0) = 0 OR project_last_edit_at <= {:cutoff})`).Bind(dbx.Params{
-				"now": now.Unix(), "id": project.Id, "cutoff": now.Add(-projectEditInterval).Unix(),
-			}).Execute()
-			if err != nil {
-				return err
+			if !superAdmin {
+				result, err := tx.DB().NewQuery(`UPDATE projects SET project_last_edit_at = {:now}
+					WHERE id = {:id} AND (COALESCE(project_last_edit_at, 0) = 0 OR project_last_edit_at <= {:cutoff})`).Bind(dbx.Params{
+					"now": now.Unix(), "id": project.Id, "cutoff": now.Add(-projectEditInterval).Unix(),
+				}).Execute()
+				if err != nil {
+					return err
+				}
+				if affected, err := result.RowsAffected(); err != nil {
+					return err
+				} else if affected != 1 {
+					return errProjectEditCooldown
+				}
+				project.Set("project_last_edit_at", now.Unix())
 			}
-			if affected, err := result.RowsAffected(); err != nil {
-				return err
-			} else if affected != 1 {
-				return errProjectEditCooldown
-			}
-			project.Set("project_last_edit_at", now.Unix())
 			project.Set("title", input.Title)
 			project.Set("sponsor", input.Sponsor)
 			project.Set("danger_level", input.DangerLevel)
@@ -727,6 +728,17 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 			project.Set("repeat_limit", input.RepeatLimit)
 			project.Set("status_reason", input.StatusReason)
 			project.Set("project_needs", needs)
+			selectedNeeds := make(map[string]bool, len(needs))
+			for _, need := range needs {
+				selectedNeeds[need] = true
+			}
+			satisfiedNeeds := make([]string, 0)
+			for _, need := range project.GetStringSlice("satisfied_project_needs") {
+				if selectedNeeds[need] {
+					satisfiedNeeds = append(satisfiedNeeds, need)
+				}
+			}
+			project.Set("satisfied_project_needs", satisfiedNeeds)
 			project.Set("provider_offers", offers)
 			project.Set("project_need_details", needDetails)
 			project.Set("provider_offer_details", offerDetails)
@@ -766,13 +778,18 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 			if findErr != nil {
 				return e.InternalServerError("Unable to check project edit limit.", findErr)
 			}
-			_, nextEdit := projectEditAvailability(latest, time.Now().UTC())
+			_, nextEdit := projectEditAvailability(latest, time.Now().UTC(), false)
 			return e.JSON(429, map[string]any{"message": errProjectEditCooldown.Error(), "nextProjectEditAt": nextEdit.UTC().Format(time.RFC3339)})
 		}
 		if err != nil {
 			return e.BadRequestError("Unable to save project.", err)
 		}
-		return e.JSON(200, map[string]any{"ok": true, "version": nextVersion, "nextProjectEditAt": now.Add(projectEditInterval).Format(time.RFC3339)})
+		canEdit, nextEdit := projectEditAvailability(project, time.Now().UTC(), superAdmin)
+		nextEditAt := ""
+		if !nextEdit.IsZero() {
+			nextEditAt = nextEdit.UTC().Format(time.RFC3339)
+		}
+		return e.JSON(200, map[string]any{"ok": true, "version": nextVersion, "canEdit": canEdit, "nextEditAt": nextEditAt})
 	})
 	e.Router.GET("/api/hpahub/me/projects", func(e *core.RequestEvent) error {
 		noCache(e)
@@ -807,7 +824,7 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 			return myProject{
 				OwnerRedacted:  ownerRedacted,
 				ID:             project.Id,
-				ProjectNumber:  project.GetString("project_number"),
+				ProjectNumber:  project.GetString("identity_code"),
 				Title:          project.GetString("title"),
 				Summary:        project.GetString("summary"),
 				Status:         project.GetString("execution_status"),
@@ -879,7 +896,7 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if !ok {
 			return e.ForbiddenError("No member profile is linked to this account.", nil)
 		}
-		project, err := e.App.FindRecordById("projects", e.Request.PathValue("id"))
+		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
 		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
 			return e.NotFoundError("Not found.", nil)
 		}

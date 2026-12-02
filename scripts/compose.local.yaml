@@ -8,12 +8,17 @@ services:
     ports: !override []
     networks: !override
       - isolated
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/api/health"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
 
   proxy:
     image: caddy:2-alpine
     depends_on:
       app:
-        condition: service_started
+        condition: service_healthy
         restart: true
     ports:
       - "127.0.0.1:${PORT:-18764}:8090"

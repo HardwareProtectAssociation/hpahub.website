@@ -102,8 +102,8 @@ func TestPublicProfilesCardsAndShowcase(t *testing.T) {
 	want(jsonRequest("GET", base+"/me/profile", superToken, ""), http.StatusForbidden)
 	want(jsonRequest("PATCH", base+"/me/profile", memberToken, `{"role":"admin"}`), http.StatusBadRequest)
 	want(jsonRequest("PATCH", base+"/me/profile", memberToken, `{"name":"","profilePublic":true}`), http.StatusBadRequest)
-	want(jsonRequest("PATCH", base+"/me/profile", memberToken, `{"name":"Member","bio":"private biography","profilePublic":false}`), http.StatusOK)
-	want(jsonRequest("PATCH", base+"/me/profile", memberToken, `{"bio":"`+strings.Repeat("x", 601)+`"}`), http.StatusBadRequest)
+	want(jsonRequest("PATCH", base+"/me/profile", memberToken, `{"name":"Member","profilePublic":false}`), http.StatusOK)
+	want(jsonRequest("PATCH", base+"/me/profile", memberToken, `{"bio":"legacy field"}`), http.StatusBadRequest)
 	want(jsonRequest("PATCH", base+"/me/profile", memberToken, `{"name":"`+strings.Repeat("x", 81)+`"}`), http.StatusBadRequest)
 	var avatarBody bytes.Buffer
 	avatarWriter := multipart.NewWriter(&avatarBody)
@@ -146,14 +146,14 @@ func TestPublicProfilesCardsAndShowcase(t *testing.T) {
 	listing := jsonRequest("GET", base+"/members", "", "")
 	want(listing, http.StatusOK)
 	noCache(listing)
-	if strings.Contains(listing.Body.String(), member.Id) || strings.Contains(listing.Body.String(), "private biography") || !strings.Contains(listing.Body.String(), "匿名成员") { t.Fatalf("private member leaked: %s", listing.Body.String()) }
+	if strings.Contains(listing.Body.String(), member.Id) || !strings.Contains(listing.Body.String(), "匿名成员") { t.Fatalf("private member leaked: %s", listing.Body.String()) }
 	want(jsonRequest("GET", base+"/members/"+member.Id, "", ""), http.StatusNotFound)
 	want(jsonRequest("GET", base+"/members/unknown", "", ""), http.StatusNotFound)
 	want(jsonRequest("PATCH", base+"/me/profile", memberToken, `{"profilePublic":true}`), http.StatusOK)
 	profile := jsonRequest("GET", base+"/members/"+member.Id, "", "")
 	want(profile, http.StatusOK)
 	noCache(profile)
-	if !strings.Contains(profile.Body.String(), "Canvas text") || !strings.Contains(profile.Body.String(), "private biography") || !strings.Contains(profile.Body.String(), cardID) { t.Fatalf("missing public profile content: %s", profile.Body.String()) }
+	if !strings.Contains(profile.Body.String(), "Canvas text") || !strings.Contains(profile.Body.String(), cardID) { t.Fatalf("missing public profile content: %s", profile.Body.String()) }
 
 	visibility := base + "/me/profile-visibility"
 	_, linkedSuperToken := identity(core.CollectionNameSuperusers, "octopus", "member")
@@ -173,17 +173,17 @@ func TestPublicProfilesCardsAndShowcase(t *testing.T) {
 	want(jsonRequest("DELETE", base+"/me/cards/"+linkedCardID, linkedSuperToken, ""), http.StatusNoContent)
 	want(jsonRequest("PUT", visibility, memberToken, `{"profilePublic":true,"hiddenSections":["unknown"]}`), http.StatusBadRequest)
 	want(jsonRequest("PUT", visibility, memberToken, `{"profilePublic":true,"hiddenSections":[]} {}`), http.StatusBadRequest)
-	want(jsonRequest("PUT", visibility, memberToken, `{"profilePublic":true,"hiddenSections":["bio","avatar","status","cards","identities","projects","career","skills"]}`), http.StatusOK)
+	want(jsonRequest("PUT", visibility, memberToken, `{"profilePublic":true,"hiddenSections":["avatar","status","cards","identities","projects","career","skills"]}`), http.StatusOK)
 	hidden := jsonRequest("GET", base+"/members/"+member.Id, "", "")
 	want(hidden, http.StatusOK)
-	if strings.Contains(hidden.Body.String(), "Canvas text") || strings.Contains(hidden.Body.String(), "private biography") || strings.Contains(hidden.Body.String(), cardID) { t.Fatalf("hidden data leaked: %s", hidden.Body.String()) }
+	if strings.Contains(hidden.Body.String(), "Canvas text") || strings.Contains(hidden.Body.String(), cardID) { t.Fatalf("hidden data leaked: %s", hidden.Body.String()) }
 	want(jsonRequest("GET", avatar, "", ""), http.StatusNotFound)
 	want(jsonRequest("GET", cardImage, "", ""), http.StatusNotFound)
 	want(jsonRequest("GET", base+"/me/profile/avatar", memberToken, ""), http.StatusOK)
 	if !strings.Contains(jsonRequest("GET", base+"/me/cards", memberToken, "").Body.String(), cardID) { t.Fatal("hidden card was lost") }
 	want(jsonRequest("PUT", visibility, memberToken, `{"profilePublic":true,"hiddenSections":[]}`), http.StatusOK)
 	restored := jsonRequest("GET", base+"/members/"+member.Id, "", "")
-	if !strings.Contains(restored.Body.String(), "private biography") || !strings.Contains(restored.Body.String(), cardID) { t.Fatalf("content not restored: %s", restored.Body.String()) }
+	if !strings.Contains(restored.Body.String(), cardID) { t.Fatalf("content not restored: %s", restored.Body.String()) }
 
 	avatarResponse := jsonRequest("GET", avatar, "", "")
 	want(avatarResponse, http.StatusOK)

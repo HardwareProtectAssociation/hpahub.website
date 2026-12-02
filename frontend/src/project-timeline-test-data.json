@@ -1,0 +1,198 @@
+{
+  "name": "电子产品研发及小批量生产",
+  "start": "2026-11-02",
+  "end": "2026-12-25",
+  "tasks": [
+    {
+      "id": "T01",
+      "name": "需求确认",
+      "category": "planning",
+      "start": "2026-11-02",
+      "end": "2026-11-04",
+      "progress": 100,
+      "dependencies": []
+    },
+    {
+      "id": "T02",
+      "name": "电路原理设计",
+      "category": "hardware",
+      "start": "2026-11-05",
+      "end": "2026-11-11",
+      "progress": 100,
+      "dependencies": [
+        {"id": "T01", "type": "FS"}
+      ]
+    },
+    {
+      "id": "T03",
+      "name": "物料采购",
+      "category": "procurement",
+      "start": "2026-11-12",
+      "end": "2026-11-16",
+      "progress": 100,
+      "dependencies": [
+        {"id": "T02", "type": "FS"}
+      ]
+    },
+    {
+      "id": "T04",
+      "name": "物料物流",
+      "category": "logistics",
+      "start": "2026-11-17",
+      "end": "2026-11-19",
+      "progress": 100,
+      "dependencies": [
+        {"id": "T03", "type": "FS"}
+      ]
+    },
+    {
+      "id": "T05",
+      "name": "电路 Layout",
+      "category": "hardware",
+      "start": "2026-11-12",
+      "end": "2026-11-18",
+      "progress": 100,
+      "dependencies": [
+        {"id": "T02", "type": "FS"}
+      ]
+    },
+    {
+      "id": "T06",
+      "name": "PCB 生产",
+      "category": "manufacturing",
+      "start": "2026-11-19",
+      "end": "2026-11-23",
+      "progress": 100,
+      "dependencies": [
+        {"id": "T05", "type": "FS"}
+      ]
+    },
+    {
+      "id": "T07",
+      "name": "PCB 贴片",
+      "category": "manufacturing",
+      "start": "2026-11-24",
+      "end": "2026-11-27",
+      "progress": 100,
+      "dependencies": [
+        {"id": "T04", "type": "FS"},
+        {"id": "T06", "type": "FS"}
+      ]
+    },
+    {
+      "id": "T08",
+      "name": "PCB 物流",
+      "category": "logistics",
+      "start": "2026-11-28",
+      "end": "2026-12-01",
+      "progress": 60,
+      "dependencies": [
+        {"id": "T07", "type": "FS"}
+      ]
+    },
+    {
+      "id": "T09",
+      "name": "Firmware Coding",
+      "category": "firmware",
+      "start": "2026-11-09",
+      "end": "2026-11-27",
+      "progress": 100,
+      "dependencies": [
+        {"id": "T02", "type": "SS", "lag": 4}
+      ]
+    },
+    {
+      "id": "T10",
+      "name": "Firmware 调试",
+      "category": "firmware",
+      "start": "2026-12-02",
+      "end": "2026-12-11",
+      "progress": 0,
+      "dependencies": [
+        {"id": "T08", "type": "FS"},
+        {"id": "T09", "type": "FS"}
+      ]
+    },
+    {
+      "id": "T11",
+      "name": "上位机软件编写",
+      "category": "software",
+      "start": "2026-11-05",
+      "end": "2026-12-01",
+      "progress": 90,
+      "dependencies": [
+        {"id": "T01", "type": "FS"}
+      ]
+    },
+    {
+      "id": "T12",
+      "name": "上位机软件调试",
+      "category": "software",
+      "start": "2026-12-04",
+      "end": "2026-12-15",
+      "progress": 0,
+      "dependencies": [
+        {"id": "T11", "type": "FS"},
+        {"id": "T10", "type": "SS", "lag": 2}
+      ]
+    },
+    {
+      "id": "T13",
+      "name": "结构件设计",
+      "category": "mechanical",
+      "start": "2026-11-05",
+      "end": "2026-11-20",
+      "progress": 100,
+      "dependencies": [
+        {"id": "T01", "type": "FS"},
+        {"id": "T05", "type": "SS"}
+      ]
+    },
+    {
+      "id": "T14",
+      "name": "结构件生产",
+      "category": "manufacturing",
+      "start": "2026-11-23",
+      "end": "2026-12-07",
+      "progress": 50,
+      "dependencies": [
+        {"id": "T13", "type": "FS"}
+      ]
+    },
+    {
+      "id": "T15",
+      "name": "结构件物流",
+      "category": "logistics",
+      "start": "2026-12-08",
+      "end": "2026-12-10",
+      "progress": 0,
+      "dependencies": [
+        {"id": "T14", "type": "FS"}
+      ]
+    },
+    {
+      "id": "T16",
+      "name": "试装配",
+      "category": "assembly",
+      "start": "2026-12-16",
+      "end": "2026-12-18",
+      "progress": 0,
+      "dependencies": [
+        {"id": "T10", "type": "FS"},
+        {"id": "T12", "type": "FS"},
+        {"id": "T15", "type": "FS"}
+      ]
+    },
+    {
+      "id": "T17",
+      "name": "正式组装",
+      "category": "assembly",
+      "start": "2026-12-21",
+      "end": "2026-12-25",
+      "progress": 0,
+      "dependencies": [
+        {"id": "T16", "type": "FS"}
+      ]
+    }
+  ]
+}

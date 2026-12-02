@@ -21,10 +21,10 @@ type centerContact struct {
 
 type centerProfile struct {
 	ID                string          `json:"id"`
+	IdentityCode      string          `json:"identityCode"`
 	Name              string          `json:"name"`
 	CanEditProfile    bool            `json:"canEditProfile"`
 	NextProfileEditAt string          `json:"nextProfileEditAt,omitempty"`
-	Bio               string          `json:"bio"`
 	AvatarURL         string          `json:"avatarUrl"`
 	ProfilePublic     bool            `json:"profilePublic"`
 	Role              string          `json:"role"`
@@ -449,7 +449,7 @@ func bindPersonalCenterRoutes(e *core.ServeEvent) {
 			return e.ForbiddenError("No member profile is linked to this account.", nil)
 		}
 		input, err := readContentInput(e, map[string]bool{
-			"name": true, "bio": true, "profilePublic": true, "avatar": true, "avatarThumb": true, "removeAvatar": true,
+			"name": true, "profilePublic": true, "avatar": true, "avatarThumb": true, "removeAvatar": true,
 			"gender": true, "personality": true, "age": true, "birthday": true, "profileTitle": true,
 			"contacts": true, "activityAreas": true, "identityIds": true, "currentStatus": true,
 		})
@@ -459,12 +459,8 @@ func bindPersonalCenterRoutes(e *core.ServeEvent) {
 		if err != nil {
 			return e.BadRequestError("Invalid profile.", err)
 		}
-		var name, bio string
+		var name string
 		hasName, err := input.get("name", &name)
-		if err != nil {
-			return e.BadRequestError("Invalid profile.", err)
-		}
-		hasBio, err := input.get("bio", &bio)
 		if err != nil {
 			return e.BadRequestError("Invalid profile.", err)
 		}
@@ -526,12 +522,6 @@ func bindPersonalCenterRoutes(e *core.ServeEvent) {
 			}
 			owner.Set("name", name)
 			owner.Set("display_name", name)
-		}
-		if hasBio {
-			if utf8.RuneCountInString(bio) > 600 {
-				return e.BadRequestError("Invalid profile.", nil)
-			}
-			owner.Set("bio", bio)
 		}
 		if hasPublic {
 			owner.Set("profilePublic", profilePublic)
@@ -1026,6 +1016,7 @@ func personalCenterData(app core.App, auth *core.Record) (centerResponse, error)
 	response := centerResponse{
 		Profile: centerProfile{
 			ID:             owner.Id,
+			IdentityCode:   owner.GetString("identity_code"),
 			Role:           siteRole(auth),
 			Member:         member,
 			OfficialTitles: []memberTitle{},
@@ -1058,7 +1049,6 @@ func personalCenterData(app core.App, auth *core.Record) (centerResponse, error)
 	if response.Profile.Name == owner.Email() {
 		response.Profile.Name = ""
 	}
-	response.Profile.Bio = owner.GetString("bio")
 	response.Profile.ProfilePublic = owner.GetBool("profilePublic")
 	response.Profile.Gender = owner.GetString("gender")
 	response.Profile.Personality = owner.GetString("personality")
@@ -1185,7 +1175,7 @@ func personalCenterData(app core.App, auth *core.Record) (centerResponse, error)
 		seen[project.Id] = true
 		item := centerProject{
 			ID:             project.Id,
-			ProjectNumber:  project.GetString("project_number"),
+			ProjectNumber:  project.GetString("identity_code"),
 			Title:          project.GetString("title"),
 			Summary:        project.GetString("summary"),
 			Status:         project.GetString("execution_status"),
@@ -1241,7 +1231,7 @@ func personalCenterData(app core.App, auth *core.Record) (centerResponse, error)
 			continue
 		}
 		item := centerProject{
-			ID: project.Id, ProjectNumber: project.GetString("project_number"), Title: project.GetString("title"), Summary: project.GetString("summary"),
+			ID: project.Id, ProjectNumber: project.GetString("identity_code"), Title: project.GetString("title"), Summary: project.GetString("summary"),
 			Status: project.GetString("execution_status"), ReviewStatus: project.GetString("review_status"), Difficulty: project.GetString("difficulty"),
 			AdventureStyle: project.GetString("adventure_style"), Relation: "member", CompletionNumber: completion.GetInt("completion_number"), Updated: completion.GetString("created"),
 		}
@@ -1268,7 +1258,7 @@ func personalCenterData(app core.App, auth *core.Record) (centerResponse, error)
 		seen[project.Id] = true
 		item := centerProject{
 			ID:             project.Id,
-			ProjectNumber:  project.GetString("project_number"),
+			ProjectNumber:  project.GetString("identity_code"),
 			Title:          project.GetString("title"),
 			Summary:        project.GetString("summary"),
 			Status:         project.GetString("execution_status"),

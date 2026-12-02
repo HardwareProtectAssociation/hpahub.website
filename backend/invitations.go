@@ -8,8 +8,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/apis"
@@ -160,7 +162,7 @@ func registerInvitation(app core.App, email, password, confirm, code string, now
 		user.Set("role", "member")
 		user.Set("registration_source", "invitation")
 		user.SetPassword(password)
-		if err := tx.Save(user); err != nil {
+		if err := saveNewIdentifiedRecord(tx, user); err != nil {
 			return err
 		}
 		if event != nil {
@@ -250,6 +252,54 @@ func bindInvitationRoutes(e *core.ServeEvent) {
 		}
 		return e.JSON(http.StatusOK, map[string]string{"id": e.Auth.Id, "role": siteRole(e.Auth)})
 	})
+	e.Router.POST("/api/hpahub/me/password", func(e *core.RequestEvent) error {
+		noCache(e)
+		if e.Auth == nil {
+			return e.UnauthorizedError("Authentication required.", nil)
+		}
+		if !e.Auth.Collection().PasswordAuth.Enabled {
+			return e.BadRequestError("无法修改密码，请检查账户设置。", nil)
+		}
+		var input struct {
+			CurrentPassword string `json:"currentPassword"`
+			NewPassword     string `json:"newPassword"`
+			ConfirmPassword string `json:"confirmPassword"`
+		}
+		if err := e.BindBody(&input); err != nil {
+			return e.BadRequestError("请输入有效的密码信息。", nil)
+		}
+		if input.CurrentPassword == "" || input.NewPassword == "" || input.ConfirmPassword == "" {
+			return e.BadRequestError("请填写所有密码字段。", nil)
+		}
+		if !e.Auth.ValidatePassword(input.CurrentPassword) {
+			return e.BadRequestError("当前密码不正确。", nil)
+		}
+		if input.NewPassword != input.ConfirmPassword {
+			return e.BadRequestError("两次输入的新密码不一致。", nil)
+		}
+		minLength, maxLength := 8, 71
+		if field, ok := e.Auth.Collection().Fields.GetByName(core.FieldNamePassword).(*core.PasswordField); ok {
+			if field.Min > 0 {
+				minLength = field.Min
+			}
+			if field.Max > 0 {
+				maxLength = field.Max
+			}
+		}
+		length := utf8.RuneCountInString(input.NewPassword)
+		if length < minLength || length > maxLength {
+			return e.BadRequestError("新密码不符合密码长度要求。", nil)
+		}
+		e.Auth.SetPassword(input.NewPassword)
+		if err := e.App.Save(e.Auth); err != nil {
+			return e.BadRequestError("无法修改密码，请稍后重试。", nil)
+		}
+		token, err := e.Auth.NewAuthToken()
+		if err != nil {
+			return e.InternalServerError("Unable to refresh authentication token.", err)
+		}
+		return e.JSON(http.StatusOK, map[string]any{"ok": true, "token": token})
+	})
 	e.Router.POST("/api/hpahub/login", func(e *core.RequestEvent) error {
 		if err := limited(e, "login", 60); err != nil {
 			return err
@@ -268,12 +318,18 @@ func bindInvitationRoutes(e *core.ServeEvent) {
 			}
 		}
 		email := strings.TrimSpace(input.Email)
-		if email == "admin" && os.Getenv("HPA_LOCAL_TEST") == "1" {
-			email = "admin@hpahub.local"
-		}
-		record, err := e.App.FindAuthRecordByEmail(core.CollectionNameSuperusers, email)
-		if errors.Is(err, sql.ErrNoRows) {
-			record, err = e.App.FindAuthRecordByEmail("users", email)
+		var record *core.Record
+		var err error
+		if email == "test" && os.Getenv("HPA_LOCAL_TEST") == "1" {
+			record, err = e.App.FindRecordById("users", localTestUserID)
+		} else {
+			if email == "admin" && os.Getenv("HPA_LOCAL_TEST") == "1" {
+				email = "admin@hpahub.local"
+			}
+			record, err = e.App.FindAuthRecordByEmail(core.CollectionNameSuperusers, email)
+			if errors.Is(err, sql.ErrNoRows) {
+				record, err = e.App.FindAuthRecordByEmail("users", email)
+			}
 		}
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return e.InternalServerError("Authentication failed.", err)
@@ -370,22 +426,40 @@ func bindInvitationRoutes(e *core.ServeEvent) {
 		if role != "member" && role != "admin" && role != "octopus" {
 			return e.ForbiddenError("Insufficient permissions.", nil)
 		}
+		query := e.Request.URL.Query()
+		offset := 0
+		if value := query.Get("offset"); value != "" {
+			parsed, err := strconv.Atoi(value)
+			if err != nil || parsed < 0 || parsed > 1_000_000_000 {
+				return e.BadRequestError("Invalid invitation offset.", nil)
+			}
+			offset = parsed
+		}
+		const pageSize = 50
 		items := []invitation{}
-		sqlText := "SELECT code, created, expires, used, used_by, created_by, max_uses, use_count FROM hpahub_invitations"
-		params := dbx.Params{}
+		conditions := []string{}
+		params := dbx.Params{"limit": pageSize + 1, "offset": offset}
+		if query.Get("history") != "true" {
+			conditions = append(conditions, "expires > {:now}")
+			params["now"] = time.Now().Unix()
+		}
 		if role == "member" {
-			sqlText += " WHERE created_by = {:user}"
+			conditions = append(conditions, "created_by = {:user}")
 			params["user"] = e.Auth.Id
 		}
-		sqlText += " ORDER BY created DESC, code DESC"
-		query := e.App.DB().NewQuery(sqlText)
-		if len(params) > 0 {
-			query = query.Bind(params)
+		sqlText := "SELECT code, created, expires, used, used_by, created_by, max_uses, use_count FROM hpahub_invitations"
+		if len(conditions) > 0 {
+			sqlText += " WHERE " + strings.Join(conditions, " AND ")
 		}
-		if err := query.All(&items); err != nil {
+		sqlText += " ORDER BY created DESC, code DESC LIMIT {:limit} OFFSET {:offset}"
+		if err := e.App.DB().NewQuery(sqlText).Bind(params).All(&items); err != nil {
 			return e.InternalServerError("Failed to load invitations.", err)
 		}
-		return e.JSON(http.StatusOK, map[string]any{"items": items})
+		hasMore := len(items) > pageSize
+		if hasMore {
+			items = items[:pageSize]
+		}
+		return e.JSON(http.StatusOK, map[string]any{"items": items, "nextOffset": offset + len(items), "hasMore": hasMore})
 	})
 }
 

@@ -5,6 +5,7 @@
   import InfiniteScroll from './InfiniteScroll.svelte';
 
   export let token;
+  export let view = 'members';
 
   let members = [];
   let applications = [];
@@ -206,8 +207,8 @@
 <section class="admin-directory">
   <div class="section-head">
     <div>
-      <h2>{$t('成员与项目')}</h2>
-      <p>{$t('查看全部成员资料、待审批申请和项目状态。')}</p>
+      <h2>{$t(view === 'projects' ? '项目管理' : '成员管理')}</h2>
+      {#if view === 'members'}<p>{$t('查看全部成员资料、待审批申请和项目状态。')}</p>{/if}
     </div>
     <button type="button" class="secondary" on:click={load} disabled={loading}>{loading ? $t('正在加载…') : $t('刷新')}</button>
   </div>
@@ -215,6 +216,7 @@
   {#if error}<p class="message error" role="alert">{$t(error)}</p>{/if}
   {#if notice}<p class="message success" role="status">{$t(notice)}</p>{/if}
 
+  {#if view !== 'projects'}
   <section class="admin-block">
     <h3>{$t('成员信息')} <span class="count">{members.length}</span></h3>
     {#if members.length}
@@ -307,7 +309,9 @@
     {:else}<p>{$t('暂无入会申请。')}</p>{/if}
     {#if membershipMore}<InfiniteScroll hasMore={membershipMore} loading={moreBusy} error={error} on:load={() => loadMore('membership-applications')} />{/if}
   </section>
+  {/if}
 
+  {#if view !== 'members'}
   <section class="admin-block">
     <h3>{$t('全部项目')} <span class="count">{projects.length}</span></h3>
     {#if projects.length}
@@ -321,7 +325,7 @@
                 <td>{project.ownerName || '—'}</td>
                 <td>{$t(projectStatusLabels[project.status] || project.status || '—')}</td>
                 <td>{$t(reviewLabels[project.reviewStatus] || project.reviewStatus || '—')}</td>
-                <td>{#if project.reviewStatus === 'approved' && project.difficulty}<span class={`rank rank-pill difficulty-badge rank-${difficultyRank(project.difficulty)}`}>{project.difficulty}</span>{:else}<span class="rank-pending">{$t('待定')}</span>{/if}</td>
+                <td>{#if project.reviewStatus === 'approved' && project.difficulty}<span class={`rank rank-text project-grade rank-${difficultyRank(project.difficulty)}`}>{project.difficulty}</span>{:else}<span class="rank-pending">{$t('待定')}</span>{/if}</td>
                 <td>{formatDate(project.updated)}</td>
               </tr>
             {/each}
@@ -332,6 +336,7 @@
       <p>{$t('暂无项目。')}</p>
     {/if}
   </section>
+  {/if}
 </section>
 
 <style>
@@ -346,6 +351,7 @@
   th, td { padding: 10px 12px; border-bottom: 1px solid var(--border-subtle); text-align: left; vertical-align: top; font-size: 13px; }
   th { color: var(--ink-muted); font-weight: 600; white-space: nowrap; background: var(--surface-soft); }
   .muted { color: var(--ink-subtle); font-size: 12px; }
+  .identity-code { display: block; margin-top: 3px; color: var(--ink-subtle); font: 600 11px/1.4 var(--font-mono); }
   .tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--surface-tint); color: var(--accent-deep); font-size: 11px; font-weight: 600; }
   .title-list, .title-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .title-tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border: 1px solid var(--border-default); border-radius: 999px; color: var(--accent-deep); white-space: nowrap; }

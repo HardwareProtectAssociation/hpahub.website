@@ -11,15 +11,49 @@
   import PublicPages from './PublicPages.svelte';
   import Editors from './Editors.svelte';
   import ProfileVisibility from './ProfileVisibility.svelte';
+  import PasswordSettings from './PasswordSettings.svelte';
   import Select from './Select.svelte';
 
   const pathname = location.pathname.replace(/\/+$/, '') || '/';
   if (pathname === '/gpu') location.replace('/hardware');
+  if (pathname === '/manage/showcase') location.replace('/?console=1&section=official');
 
-  let token = sessionStorage.getItem('authToken') || '';
-  let collection = sessionStorage.getItem('authCollection') || '';
+  const authCookie = 'hpahub_auth_token';
+  const collectionCookie = 'hpahub_auth_collection';
+  function readCookie(name) {
+    const prefix = `${name}=`;
+    const entry = document.cookie.split(';').map((value) => value.trim()).find((value) => value.startsWith(prefix));
+    if (!entry) return '';
+    try { return decodeURIComponent(entry.slice(prefix.length)); } catch { return ''; }
+  }
+  function persistAuthSession() {
+    if (!token || !collection) return;
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      const maxAge = Math.floor(Number(payload.exp) - Date.now() / 1000);
+      if (!Number.isFinite(maxAge) || maxAge <= 0) return;
+      const secure = location.protocol === 'https:' ? '; Secure' : '';
+      const attributes = `Path=/; Max-Age=${maxAge}; SameSite=Lax${secure}`;
+      document.cookie = `${authCookie}=${encodeURIComponent(token)}; ${attributes}`;
+      document.cookie = `${collectionCookie}=${encodeURIComponent(collection)}; ${attributes}`;
+      sessionStorage.setItem('authToken', token);
+      sessionStorage.setItem('authCollection', collection);
+    } catch { /* Keep the in-memory session if browser storage is unavailable. */ }
+  }
+  function clearAuthSession() {
+    const secure = location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `${authCookie}=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
+    document.cookie = `${collectionCookie}=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
+    sessionStorage.removeItem('authToken');
+    sessionStorage.removeItem('authCollection');
+  }
+
+  let token = readCookie(authCookie) || sessionStorage.getItem('authToken') || '';
+  let collection = readCookie(collectionCookie) || sessionStorage.getItem('authCollection') || '';
+  if (token && collection) persistAuthSession();
   let checking = !!token;
   let page = 'home';
+  let consoleSection = 'members';
   let menuOpen = false;
   let menuButton;
   let mainNavigation;
@@ -120,8 +154,7 @@
       });
       collection = result.record.collectionName;
       token = result.token;
-      sessionStorage.setItem('authToken', token);
-      sessionStorage.setItem('authCollection', collection);
+      persistAuthSession();
       scheduleExpiry();
       checking = true;
       role = (await request('/api/hpahub/me')).role;
@@ -146,8 +179,7 @@
       });
       collection = result.record.collectionName;
       token = result.token;
-      sessionStorage.setItem('authToken', token);
-      sessionStorage.setItem('authCollection', collection);
+      persistAuthSession();
       scheduleExpiry();
       checking = true;
       role = (await request('/api/hpahub/me')).role;
@@ -185,11 +217,26 @@
     }
   }
 
-  async function openConsole() {
+  async function openConsole(section = '') {
     menuOpen = false;
     page = 'console';
     error = '';
-    if (role === 'octopus') await refresh();
+    const aliases = { directory: 'members', backup: 'settings' };
+    const requestedSection = aliases[section] || section;
+    const defaultSection = isOctopus ? 'settings' : 'members';
+    consoleSection = ['settings', 'members', 'projects', 'database', 'reviews', 'votes', 'official'].includes(requestedSection) ? requestedSection : defaultSection;
+    if (consoleSection === 'settings' && !isOctopus) consoleSection = 'members';
+    history.replaceState(null, '', `/?console=1&section=${encodeURIComponent(consoleSection)}`);
+    if (consoleSection === 'settings' && isOctopus) await refresh();
+  }
+
+  function selectConsoleSection(section) {
+    if (section === 'settings' && !isOctopus) return;
+    consoleSection = section;
+    error = '';
+    notice = '';
+    history.replaceState(null, '', `/?console=1&section=${encodeURIComponent(section)}`);
+    if (section === 'settings') refresh();
   }
 
   function logout() {
@@ -202,14 +249,19 @@
     accountOpen = false; accountName = '';
     if (accountAvatar) URL.revokeObjectURL(accountAvatar);
     accountAvatar = '';
-    sessionStorage.removeItem('authToken');
-    sessionStorage.removeItem('authCollection');
+    clearAuthSession();
     sessionStorage.removeItem('adminToken');
     backups = [];
     password = '';
     page = 'home';
     error = '';
     notice = '';
+  }
+
+  function refreshAuthToken(event) {
+    token = event.detail;
+    persistAuthSession();
+    scheduleExpiry();
   }
 
   async function savePolicy() {
@@ -284,7 +336,7 @@
     try {
       const result = await request(`/api/collections/${collection}/auth-refresh`, { method: 'POST' });
       token = result.token;
-      sessionStorage.setItem('authToken', token);
+      persistAuthSession();
       scheduleExpiry();
       const me = await request('/api/hpahub/me');
       role = me.role;
@@ -293,7 +345,9 @@
       loadAccountAvatar();
       fetchUnreadMessages();
       messagePollTimer = setInterval(fetchUnreadMessages, 60000);
-      if (['admin', 'octopus'].includes(role) && new URLSearchParams(location.search).has('console')) await openConsole();
+      if (['admin', 'octopus'].includes(role) && new URLSearchParams(location.search).has('console')) {
+        await openConsole(new URLSearchParams(location.search).get('section') || '');
+      }
     } catch (err) {
       logout();
       error = $t('无法验证登录状态，请重新登录。');
@@ -346,8 +400,7 @@
       <a class="text-button" href="/articles" aria-current={pathname === '/articles' || pathname.startsWith('/articles/') ? 'page' : undefined}>{$t('评测文章')}</a>
       {#if token && !checking}
         {#if isAdmin}
-          <a class="text-button" href="/manage/showcase" aria-current={pathname === '/manage/showcase' ? 'page' : undefined}>{$t('项目大厅管理')}</a>
-          {#if pathname === '/'}<button class="text-button" aria-current={page === 'console' ? 'page' : undefined} on:click={openConsole}>{$t('管理控制台')}</button>
+          {#if pathname === '/'}<button class="text-button" aria-current={page === 'console' ? 'page' : undefined} on:click={() => openConsole()}>{$t('管理控制台')}</button>
           {:else}<a class="text-button" href="/?console=1">{$t('管理控制台')}</a>{/if}
         {/if}
       {/if}
@@ -356,13 +409,13 @@
           <div class="account-menu" bind:this={accountMenu}>
             <button type="button" class="account-button" bind:this={accountButton} aria-expanded={accountOpen} aria-controls="account-menu" on:click={() => accountOpen = !accountOpen}>
               {#if accountAvatar}<img src={accountAvatar} alt="" />{:else}<span class="account-avatar-default" aria-hidden="true"></span>{/if}
-              <span class="account-id">{accountName}</span><span aria-hidden="true">⌃</span>
+              <span class="account-id">{accountName}</span>
             </button>
             {#if accountOpen}
               <div id="account-menu" class="account-popover">
                 <a href="/me">{$t('个人中心')}</a>
                 {#if ['member', 'admin', 'octopus'].includes(role)}<a href="/my-projects">{$t('我的项目')}</a>{/if}
-                {#if ['member', 'admin', 'octopus'].includes(role)}<a href="/publish">{$t('发布信息')}</a><a href="/messages">{$t('站内消息')}{#if unreadMessages > 0}<span class="nav-badge">{unreadMessages}</span>{/if}</a>{/if}
+                {#if ['member', 'admin', 'octopus'].includes(role)}<a href="/publish">{$t('发布')}</a><a href="/messages">{$t('站内消息')}{#if unreadMessages > 0}<span class="nav-badge">{unreadMessages}</span>{/if}</a>{/if}
                 <button type="button" on:click={logout}>{$t('退出登录')}</button>
               </div>
             {/if}
@@ -408,9 +461,9 @@
     {:else}
       <main class="dashboard"><h1>{$t('个人中心')}</h1><p>{$t('请先登录后查看个人中心。')}</p><a href="/sign-in">{$t('登录')}</a></main>
     {/if}
-  {:else if pathname === '/settings' || pathname === '/manage/showcase'}
-    {#if token && (pathname === '/settings' ? ['member', 'admin', 'octopus'].includes(role) : isAdmin)}
-      {#if pathname === '/settings'}<ProfileVisibility {token} />{:else}<Editors {token} manage={true} />{/if}
+  {:else if pathname === '/settings'}
+    {#if token && ['member', 'admin', 'octopus'].includes(role)}
+      <ProfileVisibility {token} /><PasswordSettings {token} on:tokenChanged={refreshAuthToken} />
     {:else}
       <main class="dashboard"><h1>{$t('无权访问')}</h1><p>{$t('请使用有权限的账户登录。')}</p><a href="/sign-in">{$t('登录')}</a></main>
     {/if}
@@ -460,15 +513,20 @@
     <PublicPages {pathname} {token} />
   {:else}
     <main class="dashboard">
-      <div class="breadcrumb">{$t('管理控制台')} <span>/</span> {isOctopus ? $t('备份管理') : $t('成员与项目')}</div>
-      {#if isOctopus}
-        <div class="page-heading"><div><h1>{$t('备份管理')}<span class="heading-dot">.</span></h1><p>{$t('管理自动备份策略，或随时创建一份备份。')}</p></div><button class="primary" on:click={createBackup} disabled={creating || loading}><span class="plus" aria-hidden="true">＋</span> {creating ? $t('正在创建…') : $t('立即备份')}</button></div>
-      {:else}
-        <div class="page-heading"><div><h1>{$t('管理控制台')}<span class="heading-dot">.</span></h1><p>{$t('查看成员信息、审批加入申请和项目状态。')}</p></div></div>
-      {/if}
+      <div class="breadcrumb">{$t('管理控制台')} <span>/</span> {$t(consoleSection === 'settings' ? '设置' : consoleSection === 'members' ? '成员管理' : consoleSection === 'projects' ? '项目管理' : consoleSection === 'database' ? '数据库管理' : consoleSection === 'reviews' ? '评测文章管理' : consoleSection === 'votes' ? '投票' : '官方发布')}</div>
+      <div class="page-heading"><div><h1>{$t(consoleSection === 'settings' ? '设置' : consoleSection === 'members' ? '成员管理' : consoleSection === 'projects' ? '项目管理' : consoleSection === 'database' ? '数据库管理' : consoleSection === 'reviews' ? '评测文章管理' : consoleSection === 'votes' ? '投票' : '官方发布')}<span class="heading-dot">.</span></h1>{#if consoleSection === 'settings'}<p>{$t('管理自动备份策略，或随时创建一份备份。')}</p>{/if}</div>{#if consoleSection === 'settings' && isOctopus}<button class="primary" on:click={createBackup} disabled={creating || loading}><span class="plus" aria-hidden="true">＋</span> {creating ? $t('正在创建…') : $t('立即备份')}</button>{/if}</div>
+      <nav class="console-tabs" aria-label={$t('管理控制台')}>
+        {#if isOctopus}<button type="button" class:primary={consoleSection === 'settings'} class:secondary={consoleSection !== 'settings'} aria-pressed={consoleSection === 'settings'} on:click={() => selectConsoleSection('settings')}>{$t('设置')}</button>{/if}
+        <button type="button" class:primary={consoleSection === 'members'} class:secondary={consoleSection !== 'members'} aria-pressed={consoleSection === 'members'} on:click={() => selectConsoleSection('members')}>{$t('成员管理')}</button>
+        <button type="button" class:primary={consoleSection === 'projects'} class:secondary={consoleSection !== 'projects'} aria-pressed={consoleSection === 'projects'} on:click={() => selectConsoleSection('projects')}>{$t('项目管理')}</button>
+        <button type="button" class:primary={consoleSection === 'database'} class:secondary={consoleSection !== 'database'} aria-pressed={consoleSection === 'database'} on:click={() => selectConsoleSection('database')}>{$t('数据库管理')}</button>
+        <button type="button" class:primary={consoleSection === 'reviews'} class:secondary={consoleSection !== 'reviews'} aria-pressed={consoleSection === 'reviews'} on:click={() => selectConsoleSection('reviews')}>{$t('评测文章管理')}</button>
+        <button type="button" class:primary={consoleSection === 'votes'} class:secondary={consoleSection !== 'votes'} aria-pressed={consoleSection === 'votes'} on:click={() => selectConsoleSection('votes')}>{$t('投票')}</button>
+        <button type="button" class:primary={consoleSection === 'official'} class:secondary={consoleSection !== 'official'} aria-pressed={consoleSection === 'official'} on:click={() => selectConsoleSection('official')}>{$t('官方发布')}</button>
+      </nav>
       {#if error}<div class="message error" role="alert">{$t(error)}</div>{/if}
       {#if notice}<div class="message success" role="status">{notice}</div>{/if}
-      {#if isOctopus}
+      {#if consoleSection === 'settings' && isOctopus}
       <div class="content-grid">
         <section class="policy-section" aria-labelledby="policy-title">
           <div class="section-head"><div><div class="section-icon" aria-hidden="true">◷</div><h2 id="policy-title">{$t('自动备份')}</h2><p>{$t('设置备份频率与保留数量。')}</p></div><span class:enabled={Number(policy.intervalHours) > 0} class="status"><span></span>{Number(policy.intervalHours) > 0 ? $t('已启用') : $t('未启用')}</span></div>
@@ -492,8 +550,21 @@
           <div class="archive-footer"><span>{$t('备份文件存储于服务器')}</span><span>HPA HUB / ARCHIVE</span></div>
         </section>
       </div>
+      {:else if consoleSection === 'members'}
+        <AdminDirectory {token} view="members" />
+      {:else if consoleSection === 'projects'}
+        <AdminDirectory {token} view="projects" />
+      {:else if consoleSection === 'database'}
+        <Hardware {token} admin={true} embedded={true} />
+      {:else if consoleSection === 'reviews'}
+        <ReviewArticles {token} pathname="/articles" adminPanel={true} />
+      {:else if consoleSection === 'votes'}
+        <Editors {token} manage={true} votesOnly={true} />
+      {:else if consoleSection === 'official'}
+        <Editors {token} manage={true} />
+      {:else}
+        <AdminDirectory {token} view="members" />
       {/if}
-      <AdminDirectory {token} />
     </main>
   {/if}
   <footer class="site-footer"><span>HPA HUB</span><span>{$t('欢迎来到 HPA Hub。')}</span></footer>

@@ -4,6 +4,7 @@
   import AvatarCrop from './AvatarCrop.svelte';
   import Editors from './Editors.svelte';
   import Select from './Select.svelte';
+  import InfiniteScroll from './InfiniteScroll.svelte';
   import { difficultyRank, levelRank } from './tiers.js';
 
   export let token;
@@ -18,7 +19,6 @@
   let saving = false;
   let formError = '';
   let formName = '';
-  let formBio = '';
   let formPublic = false;
   let formGender = '';
   let formAge = '';
@@ -36,11 +36,20 @@
   let cropPending = false;
   let avatarPreview = '';
   let invitations = [];
+  let invitationView = 'active';
+  let invitationOffset = 0;
+  let invitationHasMore = false;
+  let invitationLoading = false;
+  let invitationNow = Date.now();
+  let invitationExpiryTimer;
   let invitationError = '';
   let invitationNotice = '';
   let generatingInvitation = false;
   let inviteMaxUses = 1;
   let copiedCode = '';
+  $: visibleInvitations = invitationView === 'history'
+    ? invitations
+    : invitations.filter((invitation) => invitation.expires > invitationNow / 1000);
   let hardwareConfig = [];
   let hwEditing = false;
   let hwSaving = false;
@@ -162,7 +171,6 @@
   function startEdit() {
     if (data?.profile?.canEditProfile === false) return;
     formName = data?.profile?.name || '';
-    formBio = data?.profile?.bio || '';
     formPublic = !!data?.profile?.profilePublic;
     formGender = data?.profile?.gender || '';
     formAge = data?.profile?.age || '';
@@ -253,7 +261,6 @@
     try {
       const body = new FormData();
       body.set('name', name);
-      body.set('bio', formBio);
       body.set('gender', formGender);
       body.set('age', String(formAge || 0));
       body.set('birthday', formBirthday);
@@ -284,20 +291,41 @@
     }
   }
 
-  async function loadInvitations() {
+  async function loadInvitations(append = false) {
+    if (invitationLoading) return;
+    invitationLoading = true;
+    invitationError = '';
     try {
-      const response = await fetch('/api/hpahub/invitations', {
+      const params = new URLSearchParams({ offset: String(append ? invitationOffset : 0) });
+      if (invitationView === 'history') params.set('history', 'true');
+      const response = await fetch(`/api/hpahub/invitations?${params}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.message || `请求失败（${response.status}）`);
-      invitations = body.items || [];
+      const items = body.items || [];
+      invitations = append ? [...invitations, ...items] : items;
+      invitationOffset = body.nextOffset ?? invitations.length;
+      invitationHasMore = !!body.hasMore;
     } catch (err) {
       invitationError = err.message || String(err);
+    } finally {
+      invitationLoading = false;
     }
   }
 
+  async function toggleInvitationView() {
+    if (invitationLoading) return;
+    invitationView = invitationView === 'active' ? 'history' : 'active';
+    invitationOffset = 0;
+    invitationHasMore = false;
+    invitationError = '';
+    invitations = [];
+    await loadInvitations();
+  }
+
   async function generateInvitation() {
+    if (invitationLoading) return;
     generatingInvitation = true;
     invitationError = '';
     invitationNotice = '';
@@ -309,6 +337,7 @@
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.message === 'You can hold at most 10 unused invitations.' ? $t('最多持有 10 个未使用的邀请码。') : body.message || $t('生成失败，请重试。'));
+      invitationView = 'active';
       await loadInvitations();
       invitationNotice = $t('已生成 {count} 个邀请码。', { count: 1 });
     } catch (err) {
@@ -355,9 +384,9 @@
   }
 
   function invitationStatus(invitation) {
+    if (invitation.expires > 0 && invitation.expires * 1000 <= invitationNow) return '已过期';
     if (invitation.maxUses > 1 && invitation.useCount < invitation.maxUses) return '使用中';
     if (invitation.used) return '已使用';
-    if (invitation.expires > 0 && invitation.expires * 1000 <= Date.now()) return '已过期';
     return '未使用';
   }
 
@@ -430,11 +459,13 @@
   }
 
   onMount(async () => {
+    invitationExpiryTimer = setInterval(() => invitationNow = Date.now(), 30_000);
     await load();
     await loadInvitations();
     await loadHardwareConfig();
   });
   onDestroy(() => {
+    clearInterval(invitationExpiryTimer);
     if (avatarSrc) URL.revokeObjectURL(avatarSrc);
     if (avatarPreview) URL.revokeObjectURL(avatarPreview);
   });
@@ -457,8 +488,8 @@
       {/if}
       <div class="profile-copy">
         <h1 id="center-name">{data.profile.name || $t('未设置昵称')}</h1>
+        {#if data.profile.identityCode}<small class="identity-code">{data.profile.identityCode}</small>{/if}
         {#if data.profile.officialTitles?.length}<div class="profile-meta">{#each data.profile.officialTitles as title}<span class="profile-badge title-badge">{$t(title.isOfficial ? '官方头衔' : '项目头衔')} · {title.name}{#if !title.isOfficial && title.issuedByName} · {$t('授予者')}：{title.issuedByName}{/if}</span>{/each}</div>{/if}
-        {#if data.profile.bio}<p class="center-bio">{data.profile.bio}</p>{/if}
         {#if data.profile.currentStatus || data.profile.gender || data.profile.age || data.profile.birthday || data.profile.profileTitle || data.profile.activityAreas?.length}
           <div class="profile-meta" aria-label={$t('个人资料')}>
             {#if data.profile.currentStatus}<span class={`profile-badge status-badge status-${data.profile.currentStatus}`}>{$t('当前状态')} · {$t(currentStatusLabels[data.profile.currentStatus] || data.profile.currentStatus)}</span>{/if}
@@ -483,9 +514,9 @@
               {#if data.profile.canEditProfile}<button type="button" class="link-button" on:click={startEdit}>{$t('编辑资料')}</button>
               {:else}<span class="profile-edit-lock">{$t('个人资料每7天只能修改一次')} · {new Date(data.profile.nextProfileEditAt).toLocaleString()}</span>{/if}
             {/if}
-            <a class="text-link" href="/settings">{$t('修改个人名片')}</a>
+            <a class="link-button" href="/settings">{$t('修改个人名片')}</a>
             {#if data.profile.profilePublic}
-              <a class="text-link" href={`/community/${data.profile.id}`}>{$t('查看公开主页')}</a>
+              <a class="link-button" href={`/community/${data.profile.id}`}>{$t('查看公开主页')}</a>
             {/if}
           </div>
         {/if}
@@ -518,7 +549,6 @@
           </div>
           <label class="edit-field">{$t('昵称')}<input bind:value={formName} maxlength="80" required /></label>
         </div>
-        <label class="edit-field">{$t('简介')}<textarea bind:value={formBio} maxlength="600" rows="4"></textarea></label>
         <div class="edit-grid">
           <div class="edit-field"><span>{$t('性别')}</span><Select bind:value={formGender} ariaLabel={$t('性别')} options={[{ value: '', label: $t('未填写') }, ...genderOptions.map(([value, label]) => ({ value, label: $t(label) }))]} /></div>
           <label class="edit-field">{$t('年龄')}<input type="number" min="1" max="120" bind:value={formAge} placeholder={$t('可不填')} /></label>
@@ -591,7 +621,7 @@
         <span>{completedProjects.length}</span>
         {#if completedDifficulties.length}
           <div class="stat-tags">
-            {#each shownRatingRuns as run}<span class="stat-tag"><span class={`tag-level rank rank-text rank-${difficultyRank(run.level)}`}>{run.text}</span></span>{/each}
+            {#each shownRatingRuns as run}<span class="stat-tag"><span class={`rank rank-text project-grade rank-${difficultyRank(run.level)}`}>{run.text}</span></span>{/each}
             {#if collapsedRatings}<button type="button" class="show-all" on:click={() => showAllRatings = true}>{$t('显示全部')}</button>{/if}
           </div>
         {/if}
@@ -789,14 +819,15 @@
             <div><h2 id="center-invitations">{$t('我的邀请码')}</h2><p>{$t('邀请码有效 24 小时，最多持有 10 个未使用的邀请码。')}</p></div>
             <div class="invite-controls">
               <div class="invite-count-select"><span>{$t('使用次数')}</span><Select bind:value={inviteMaxUses} ariaLabel={$t('使用次数')} options={[1, 5, 10].map((value) => ({ value, label: String(value) }))} /></div>
-              <button type="button" class="link-button" on:click={generateInvitation} disabled={generatingInvitation}>{generatingInvitation ? $t('正在生成…') : $t('生成邀请码')}</button>
+              <button type="button" class="link-button" on:click={toggleInvitationView} disabled={invitationLoading}>{$t(invitationView === 'active' ? '查看邀请记录' : '返回未过期邀请码')}</button>
+              <button type="button" class="link-button" on:click={generateInvitation} disabled={generatingInvitation || invitationLoading}>{generatingInvitation ? $t('正在生成…') : $t('生成邀请码')}</button>
             </div>
           </div>
           {#if invitationError}<p class="message error" role="alert">{invitationError}</p>{/if}
           {#if invitationNotice}<p class="message success" role="status">{invitationNotice}</p>{/if}
-          {#if invitations.length}
+          {#if visibleInvitations.length}
             <div class="invitation-list">
-              {#each invitations as invitation (invitation.code)}
+              {#each visibleInvitations as invitation (invitation.code)}
                 <article class="invitation-card">
                   <div class="invitation-head">
                     <strong>{invitation.code}</strong>
@@ -809,8 +840,9 @@
               {/each}
             </div>
           {:else}
-            <div class="center-empty"><p>{$t('还没有邀请码')}</p></div>
+            <div class="center-empty"><p>{$t(invitationView === 'active' ? '当前没有未过期的邀请码' : '还没有邀请码')}</p></div>
           {/if}
+          {#if invitationHasMore}<InfiniteScroll hasMore={invitationHasMore} loading={invitationLoading} error={invitationError} on:load={() => loadInvitations(true)} />{/if}
         </section>
       {/if}
 
@@ -841,8 +873,8 @@
   .personal-center { width: min(1200px, 88%); }
   .center-profile { align-items: flex-start; border-bottom: 1px solid var(--border-subtle); padding-bottom: 28px; }
   .center-profile h1 { margin: 0 0 6px; font-size: clamp(28px, 3vw, 40px); line-height: 1.2; letter-spacing: -0.035em; font-weight: 700; }
-  .center-bio { margin: 0 0 14px; max-width: 70ch; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-secondary); }
   .profile-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 0 10px; font-size: 12px; }
+  .identity-code { display: inline-block; margin: 0 0 10px; color: var(--ink-subtle); font: 600 12px/1.4 var(--font-mono); letter-spacing: .04em; }
   .center-contacts { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 10px; color: var(--ink-muted); font-size: 13px; }
   .center-contacts strong { color: var(--accent-deep); }
   .project-categories { display: grid; gap: 10px; }
@@ -878,7 +910,9 @@
   .profile-actions { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 16px; font-size: 13px; }
   .profile-edit-lock { color: var(--ink-subtle); font-size: 13px; }
   .text-link { color: var(--accent-deep); text-underline-offset: 3px; font-weight: 600; }
-  .link-button { padding: 0; border: 0; background: none; color: var(--accent-deep); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .link-button { display: inline-flex; align-items: center; justify-content: center; width: auto; min-height: 40px; padding: 0 14px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--accent-deep); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out); }
+  .link-button:hover:not(:disabled) { background: var(--surface-tint); border-color: var(--border-strong); }
+  .link-button:disabled { opacity: .55; cursor: not-allowed; }
   .profile-edit { display: grid; gap: 16px; max-width: 760px; margin: 0 0 26px; padding: 24px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-sm); }
   .profile-edit .section-head { margin-bottom: 0; }
   .profile-edit .message { margin: 0; }
@@ -916,20 +950,6 @@
   .stat-skills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .stat-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: baseline; }
   .stat-tag { display: inline-flex; align-items: baseline; position: relative; }
-  .tag-level { display: inline-block; background-size: 220% 100%; animation: rating-flow 3.4s linear infinite; }
-  .stat .tag-level { color: transparent; }
-  .tag-level.rank-5 { filter: brightness(1.25) drop-shadow(0 0 3px #78a0ffcc) drop-shadow(0 0 10px #62ff9b66); }
-  .tag-level.rank-4 { filter: brightness(2.4) drop-shadow(0 0 4px #ffd76a99); }
-  .tag-level.rank-3 { filter: brightness(2.2) drop-shadow(0 0 3px #cfd8e080); }
-  .tag-level.rank-2 { filter: brightness(2.2) drop-shadow(0 0 3px #d59a6a80); }
-  .tag-level.rank-1 { filter: brightness(2.0) drop-shadow(0 0 3px #c9ced380); }
-  @keyframes rating-flow {
-    from { background-position: 0% 50%; }
-    to { background-position: -220% 50%; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .tag-level { animation: none; }
-  }
   .show-all { border: 0; background: none; padding: 0; color: var(--ink-subtle); font-size: 11px; text-decoration: underline; cursor: pointer; white-space: nowrap; }
   .center-grid { grid-template-columns: minmax(0, 1fr); align-items: start; }
   .center-section { min-width: 0; padding: 24px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-sm); }

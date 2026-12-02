@@ -1,15 +1,16 @@
 # 当前数据库结构与优化
 
-数据库使用 PocketBase / SQLite。此文记录当前代码的数据归属和迁移 `1760000054`—`1760000056` 的优化，不能作为生产环境已部署版本的证明。生产升级前应核对实际版本及备份中的迁移记录。
+数据库使用 PocketBase / SQLite。此文记录当前代码的数据归属和迁移优化，不能作为生产环境已部署版本的证明。生产升级前应核对实际版本及备份中的迁移记录。
 
 ## 数据归属
 
 | 领域 | 主记录 | 关联记录 | 保存方式 |
 | --- | --- | --- | --- |
-| 账号与个人资料 | `users` | `user_identities`、`user_skills`、`user_titles`、`user_collaboration_preferences` | 身份、技能和头衔通过关系关联；获授头衔与佩戴头衔分开保存 |
-| 个人卡片 | `member_cards` | `users` | 卡片归属用户；布局 JSON 保存位置、大小、旋转、字体和背景 |
+| 账号与个人资料 | `users` | `user_identities`、`user_skills`、`user_titles`、`user_collaboration_preferences` | 身份、技能和头衔通过关系关联；成员共享全局 HAM 编号，注册时将其用作默认昵称 |
+| 个人卡片 | `member_cards` | `users` | 卡片归属用户；布局 JSON 保存位置、大小、旋转、字体和背景；历史个人简介迁移为个人简介卡片 |
 | 项目信息 | `projects` | `project_versions`、`project_stages` | 当前信息用于查询；版本快照用于追溯修改者和修改内容 |
-| 项目参与和权限 | `project_members` | `project_join_requests`、`project_permission_grants`、`project_member_departure_requests` | 成员关系、申请、权限、退出/请离流程分开保存 |
+| 项目参与和权限 | `project_members` | `project_join_requests`、`project_permission_grants`、`project_member_departure_requests` | 成员关系记录核心成员/赞助商展示身份；申请、权限、退出/请离流程分开保存 |
+| 项目需求状态 | `projects.project_needs`、`projects.satisfied_project_needs` | `project_need_details` | 已满足状态只允许对应当前需求，按需求分别保存；自定义需求使用需求说明填写内容 |
 | 重复项目 | `projects` | `project_completion_requests` | 项目可持续进行；每次通过的完成申请分别保存用户、次数和审核者 |
 | 硬件目录 | `hardware` | `hw_types`、`users` | 只存硬件基本信息；旧 `data` JSON 保留但不再由新录入流程使用 |
 | 评测文章 | `hardware_articles`；旧成员评测 `hardware_reviews` | 最多 20 个 `hardware` 关联、`hardware_review_likes` | 文章独立于硬件目录，可公开或仅内部成员可见 |
@@ -17,6 +18,8 @@
 | 消息与成长 | `messages`、`career_xp_ledger` | 项目、用户、职业、任务 | 消息与经验账本保留独立的事件记录 |
 
 `projects.sponsor` 是展示用的赞助者姓名/组织文本；实际赞助承诺、履约和奖励数据仍属于 `project_sponsorships` 等关系表。两者用途不同，不用名称文字替代用户关系。
+
+项目、硬件物品、成员、项目文档、硬件评测文章和内容卡片共用 `entity_identifiers` 登记表分配 HAM 编号；每条记录同时保存只读 `identity_code` 并在所属集合建立唯一索引。编号不可经业务接口修改，删除记录后编号也不会重新分配。
 
 `warehouse_*`、`showcase_projects` 等已有集合的保留和下线应按具体功能单独处理；本次优化不删除这些集合或其中的记录。
 

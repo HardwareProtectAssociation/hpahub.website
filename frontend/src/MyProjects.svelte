@@ -15,12 +15,13 @@
   const statusFilters = ['not_started', 'ongoing', 'long_term', 'paused', 'completed', 'terminated'];
   const reviewLabels = { pending: '待审核', approved: '已通过', rejected: '已拒绝' };
   const natureLabels = { commercial: '商业盈利', learning: '学习交流', showcase: '技术展示', research: '科学研究' };
-  const needOptions = [['funding', '资金支持'], ['technical', '技术支持'], ['equipment', '设备支持'], ['venue', '场地支持'], ['manpower', '人手支持'], ['promotion', '宣传支持'], ['emotional', '情绪支持']];
-  const offerOptions = [['technical', '技术'], ['funding', '资金'], ['equipment', '设备'], ['venue', '场地'], ['manpower', '人手'], ['promotion', '宣传'], ['title', '头衔认证']];
+  const needOptions = [['funding', '资金支持'], ['technical', '技术支持'], ['equipment', '设备支持'], ['venue', '场地支持'], ['manpower', '人手支持'], ['promotion', '宣传支持'], ['emotional', '自定义需求']];
+  const offerOptions = [['technical', '技术'], ['funding', '资金'], ['equipment', '设备'], ['venue', '场地'], ['manpower', '人手'], ['promotion', '宣传'], ['title', '头衔认证'], ['custom', '自定义需求']];
   let manageProject = null;
   let editForm = null;
   let versions = [];
   let manageBusy = false;
+  let satisfiedNeedBusy = '';
   let manageError = '';
   let manageNotice = '';
   let canEditProject = true;
@@ -104,6 +105,8 @@
         repeatLimit: detail.repeatLimit || 1,
         statusReason: detail.statusReason || '',
         projectNeeds: detail.projectNeeds || [],
+        savedProjectNeeds: detail.projectNeeds || [],
+        satisfiedProjectNeeds: detail.satisfiedProjectNeeds || [],
         providerOffers: detail.providerOffers || [],
         projectNeedDetails: detail.projectNeedDetails || {},
         providerOfferDetails: detail.providerOfferDetails || {},
@@ -170,6 +173,24 @@
     }
   }
 
+  async function toggleSatisfiedNeed(need, satisfied) {
+    if (!manageProject || satisfiedNeedBusy) return;
+    satisfiedNeedBusy = need;
+    manageError = '';
+    try {
+      const result = await request(`/api/hpahub/projects/${encodeURIComponent(manageProject.id)}/needs/${encodeURIComponent(need)}/satisfied`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ satisfied }),
+      });
+      editForm = { ...editForm, satisfiedProjectNeeds: result.satisfiedProjectNeeds || [] };
+    } catch (err) {
+      manageError = err.message || String(err);
+    } finally {
+      satisfiedNeedBusy = '';
+    }
+  }
+
   async function saveManage() {
     if (!manageProject || !editForm) return;
     manageBusy = true;
@@ -199,10 +220,15 @@
         coverPreview = '';
       }
       removeCover = false;
+      editForm = {
+        ...editForm,
+        savedProjectNeeds: [...editForm.projectNeeds],
+        satisfiedProjectNeeds: editForm.satisfiedProjectNeeds.filter((need) => editForm.projectNeeds.includes(need)),
+      };
       manageNotice = coverError ? '' : $t('项目已保存为版本 {version}。', { version: result.version });
       manageError = coverError;
-      canEditProject = false;
-      nextProjectEditAt = result.nextProjectEditAt || '';
+      canEditProject = result.canEdit !== false;
+      nextProjectEditAt = result.nextEditAt || '';
       manageProject = { ...manageProject, title: editForm.title, version: result.version };
       const versionList = await request(`/api/hpahub/me/projects/${encodeURIComponent(manageProject.id)}/versions`);
       versions = versionList.items || [];
@@ -273,7 +299,7 @@
       <div class="project-list">
         {#each projectsFor(activeTab) as project}
           <article class="project-card">
-            {#if project.difficulty}<span class={`difficulty-star star-${difficultyRank(project.difficulty)}`} title={`${$t('项目级别')} ${project.difficulty}`} aria-label={`${$t('项目级别')} ${project.difficulty}`}>{project.difficulty}</span>{:else}<span class="difficulty-star star-0" title={$t('项目级别')} aria-label={$t('项目级别')}>?</span>{/if}
+            {#if project.difficulty}<span class={`difficulty-star star-${difficultyRank(project.difficulty)}`} title={`${$t('项目级别')} ${project.difficulty}`} aria-label={`${$t('项目级别')} ${project.difficulty}`}><span class={`rank rank-text project-grade rank-${difficultyRank(project.difficulty)}`}>{project.difficulty}</span></span>{:else}<span class="difficulty-star star-0" title={$t('项目级别')} aria-label={$t('项目级别')}>?</span>{/if}
             <div class="project-meta">
               <span class:done={project.status === 'completed'} class="project-status">{$t(statusLabels[project.status] || project.status)}</span>
               {#if activeTab === 'initiated'}<span class="review">{$t(reviewLabels[project.reviewStatus] || project.reviewStatus)}</span><span class="version">{$t('版本')} {project.version || 1}</span>{/if}
@@ -324,7 +350,7 @@
         </div>
         <fieldset class="manage-options"><legend>{$t('重复项目')}</legend><label><input type="checkbox" bind:checked={editForm.repeatable} on:change={() => { if (editForm.repeatable && editForm.executionStatus === 'completed') editForm.executionStatus = 'ongoing'; }} />{$t('允许每位参与者重复完成任务')}</label>{#if editForm.repeatable}<label>{$t('每位参与者最多完成次数')}<input type="number" min="1" max="9999" step="1" bind:value={editForm.repeatLimit} required /></label><p class="muted">{$t('每次完成都需提交申请，经项目管理者通过后计入个人完成项目。项目本身保持进行中。')}</p>{/if}</fieldset>
         {#if ['paused', 'terminated'].includes(editForm.executionStatus)}<label>{$t('暂停或中止原因')}<textarea bind:value={editForm.statusReason} maxlength="2000" rows="3" required></textarea></label>{/if}
-        <fieldset class="manage-options"><legend>{$t('项目需要')}</legend>{#each needOptions as [value, label]}<div class="manage-option"><label><input type="checkbox" bind:group={editForm.projectNeeds} value={value} />{$t(label)}</label>{#if editForm.projectNeeds.includes(value)}<label class="detail-input">{$t(label)} · {$t('具体补充（可选）')}<textarea rows="2" maxlength="500" bind:value={editForm.projectNeedDetails[value]}></textarea></label>{/if}</div>{/each}</fieldset>
+        <fieldset class="manage-options"><legend>{$t('项目需要')}</legend>{#each needOptions as [value, label]}<div class="manage-option"><label><input type="checkbox" bind:group={editForm.projectNeeds} value={value} />{$t(label)}</label>{#if editForm.projectNeeds.includes(value)}{#if editForm.savedProjectNeeds.includes(value)}<label class="satisfied-need-option"><input type="checkbox" checked={editForm.satisfiedProjectNeeds.includes(value)} disabled={satisfiedNeedBusy === value} on:change={(event) => toggleSatisfiedNeed(value, event.currentTarget.checked)} />{$t('已满足')}</label>{/if}<label class="detail-input">{$t(label)} · {$t('具体补充（可选）')}<textarea rows="2" maxlength="500" bind:value={editForm.projectNeedDetails[value]}></textarea></label>{/if}</div>{/each}</fieldset>
         <fieldset class="manage-options"><legend>{$t('发起人可提供')}</legend>{#each offerOptions as [value, label]}<div class="manage-option"><label><input type="checkbox" bind:group={editForm.providerOffers} value={value} />{$t(label)}</label>{#if editForm.providerOffers.includes(value)}<label class="detail-input">{#if value === 'title'}{$t('头衔名称')}<input bind:value={editForm.providerOfferDetails[value]} maxlength="10" required placeholder="最多10个字" />{:else}{$t(label)} · {$t('具体补充（可选）')}<textarea rows="2" maxlength="500" bind:value={editForm.providerOfferDetails[value]}></textarea>{/if}</label>{/if}</div>{/each}</fieldset>
         <div class="manage-actions"><button class="primary" type="submit" disabled={manageBusy || !canEditProject}>{manageBusy ? $t('正在保存…') : $t('保存修改')}</button><button type="button" class="secondary" on:click={closeManage}>{$t('取消')}</button></div>
       </form>
@@ -369,10 +395,12 @@
   .status-filters button:hover { background: var(--surface-tint); border-color: var(--border-strong); }
   .status-filters button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   .project-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
-  .project-card { padding: 20px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-xs); transition: transform var(--t-med) var(--ease-out), border-color var(--t-med) var(--ease-out), box-shadow var(--t-med) var(--ease-out); }
+  .project-card { position: relative; padding: 20px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-xs); transition: transform var(--t-med) var(--ease-out), border-color var(--t-med) var(--ease-out), box-shadow var(--t-med) var(--ease-out); }
   .project-card:hover { transform: translateY(-2px); border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
   .project-card h2 { margin: 10px 0 8px; font-size: 20px; }
   .project-card h2 a { color: var(--ink-primary); text-decoration: none; transition: color var(--t-fast) var(--ease-out); }
+  .project-card h2 a::after { position: absolute; inset: 0; content: ''; }
+  .project-card h2 a:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-md); }
   .project-card:hover h2 a { color: var(--accent-deep); }
   .project-card p { margin: 0 0 8px; color: var(--ink-muted); font-size: 13px; }
   .project-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -384,7 +412,7 @@
   .empty { padding: 30px 0; color: var(--ink-subtle); }
   .heading-actions { display: flex; gap: 10px; align-items: center; }
   .version { color: var(--ink-subtle); font-family: var(--font-mono); font-size: 11.5px; }
-  .card-actions { display: flex; gap: 8px; margin-top: 12px; }
+  .card-actions { position: relative; z-index: 2; display: flex; gap: 8px; margin-top: 12px; }
   .manage-button { padding: 5px 12px; border: 1px solid var(--border-default); border-radius: 999px; background: transparent; color: var(--ink-secondary); font-size: 12px; cursor: pointer; transition: border-color var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
   .manage-button:hover { border-color: var(--accent); color: var(--accent-deep); background: var(--accent-soft); }
   .manage-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: #1c302266; }
@@ -408,6 +436,7 @@
   .manage-options label { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--border-default); border-radius: 999px; font-size: 12px; cursor: pointer; }
   .manage-option:has(.detail-input) { flex: 1 1 100%; }
   .manage-options .detail-input { display: grid; margin-top: 8px; padding: 0; border: 0; border-radius: 0; cursor: text; }
+  .manage-options .satisfied-need-option { color: var(--accent-deep); }
   .manage-options label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-deep); }
   .manage-actions { display: flex; gap: 10px; }
   .manage-actions .secondary { width: auto; min-height: 44px; padding: 0 18px; justify-content: center; }

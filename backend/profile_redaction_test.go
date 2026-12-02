@@ -26,7 +26,6 @@ func TestPublicProfileIndividualRedaction(t *testing.T) {
 	defer app.Cleanup()
 	owner := publicProjectTestUser(t, app, "redact-owner@example.com", "绝密负责人")
 	owner.Set("profilePublic", true)
-	owner.Set("bio", "我的保密简介")
 	owner.Set("current_status", "busy")
 	owner.Set("gender", "female")
 	centerTestSave(t, app, owner)
@@ -120,13 +119,13 @@ func TestPublicProfileIndividualRedaction(t *testing.T) {
 			t.Fatalf("save: %d %s", r.Code, r.Body.String())
 		}
 	}
-	put(token, []string{"bio", "status", "card:" + card.Id, "skill:" + skillRow.Id, "identity:" + identity.Id, "project:" + project.Id})
+	put(token, []string{"status", "card:" + card.Id, "skill:" + skillRow.Id, "identity:" + identity.Id, "project:" + project.Id})
 	put(otherToken, []string{"project:" + project.Id})
 	res := call("GET", "/api/hpahub/members/"+owner.Id, "", "")
 	if res.Code != 200 {
 		t.Fatal(res.Code, res.Body.String())
 	}
-	for _, secret := range []string{"我的保密简介", "busy", "保密卡片", "保密卡片正文", card.Id, "绝密能力", "https://secret.invalid/hidden", skillRow.Id, identity.GetString("name"), identity.Id, "公开项目甲", "项目公开介绍", project.Id} {
+	for _, secret := range []string{"busy", "保密卡片", "保密卡片正文", card.Id, "绝密能力", "https://secret.invalid/hidden", skillRow.Id, identity.GetString("name"), identity.Id, "公开项目甲", "项目公开介绍", project.Id} {
 		if strings.Contains(res.Body.String(), secret) {
 			t.Fatalf("public profile leaked %q: %s", secret, res.Body.String())
 		}
@@ -140,7 +139,6 @@ func TestPublicProfileIndividualRedaction(t *testing.T) {
 		t.Fatalf("public gender missing: %s", res.Body.String())
 	}
 	var data struct {
-		Bio   string `json:"bio"`
 		Cards []struct {
 			Redacted   bool   `json:"redacted"`
 			Title      string `json:"title"`
@@ -150,9 +148,6 @@ func TestPublicProfileIndividualRedaction(t *testing.T) {
 	}
 	if err := json.Unmarshal(res.Body.Bytes(), &data); err != nil {
 		t.Fatal(err)
-	}
-	if data.Bio != maskedText("我的保密简介") {
-		t.Fatalf("wrong mask: %q", data.Bio)
 	}
 	found := false
 	for _, item := range data.Cards {
