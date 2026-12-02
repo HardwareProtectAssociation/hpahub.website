@@ -83,6 +83,7 @@ func main() {
 		bindMembershipApplicationRoutes(e)
 		bindPublicRoutes(e)
 		bindPublicProjectRoutes(e)
+		bindProjectWorkspaceRoutes(e)
 		bindHomeRoutes(e)
 		bindAdminConsoleRoutes(e)
 		bindMemberTitleRoutes(e)

@@ -1,0 +1,88 @@
+<script>
+  import { onMount } from 'svelte';
+  import { t } from './i18n.js';
+  import Select from './Select.svelte';
+  import InfiniteScroll from './InfiniteScroll.svelte';
+  export let projectId;
+  export let token = '';
+
+  const statuses = [['open', '待处理'], ['in_progress', '进行中'], ['submitted', '待审核'], ['completed', '已完成'], ['cancelled', '已取消']];
+  let view = 'board', tasks = [], offset = 0, hasMore = false, loading = false, canWrite = false, error = '';
+  let editing = null, title = '', description = '', status = 'open', start = '', end = '', saving = false;
+  $: dated = tasks.filter((task) => task.start && task.end);
+  $: minDate = dated.length ? Math.min(...dated.map((task) => Date.parse(task.start + 'T00:00:00Z'))) : 0;
+  $: maxDate = dated.length ? Math.max(...dated.map((task) => Date.parse(task.end + 'T00:00:00Z'))) : 0;
+  $: days = Math.max(1, Math.round((maxDate - minDate) / 86400000) + 1);
+
+  async function load(append = false) {
+    if (loading) return;
+    loading = true; error = '';
+    try {
+      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(projectId)}/tasks?offset=${append ? offset : 0}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
+      if (!response.ok) throw new Error('任务加载失败。');
+      const body = await response.json();
+      tasks = append ? [...tasks, ...body.items] : body.items;
+      offset = body.nextOffset; hasMore = body.hasMore; canWrite = body.canWrite;
+    } catch (err) { error = err.message; } finally { loading = false; }
+  }
+  function edit(task = null) {
+    editing = task || {}; title = task?.title || ''; description = task?.description || ''; status = task?.status || 'open'; start = task?.start || ''; end = task?.end || '';
+  }
+  async function save() {
+    if (saving || !title.trim()) return;
+    saving = true; error = '';
+    try {
+      const suffix = editing.id ? '/' + encodeURIComponent(editing.id) : '';
+      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(projectId)}/tasks${suffix}`, { method: editing.id ? 'PATCH' : 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), description, status, start, end }) });
+      if (!response.ok) throw new Error('任务保存失败，请检查日期后重试。');
+      const item = await response.json();
+      const wasEditing = !!editing.id;
+      if (wasEditing) tasks = tasks.map((task) => task.id === item.id ? item : task);
+      editing = null;
+      if (!wasEditing) await load();
+    } catch (err) { error = err.message; } finally { saving = false; }
+  }
+  function barStyle(task) {
+    const left = Math.round((Date.parse(task.start + 'T00:00:00Z') - minDate) / 86400000);
+    const width = Math.round((Date.parse(task.end + 'T00:00:00Z') - Date.parse(task.start + 'T00:00:00Z')) / 86400000) + 1;
+    return `left:${left / days * 100}%;width:${width / days * 100}%`;
+  }
+  onMount(() => load());
+</script>
+
+<section class="workspace" aria-label={$t('项目工作区')}>
+  <header><div><p class="eyebrow">{$t('项目工作区')}</p><h2>{$t('任务与进度')}</h2></div>{#if canWrite}<button class="primary" type="button" on:click={() => edit()}>{$t('新建任务')}</button>{/if}</header>
+  <div class="tabs" aria-label={$t('项目视图')}>
+    <button type="button" class:active={view === 'board'} aria-pressed={view === 'board'} on:click={() => view = 'board'}>{$t('看板')}</button>
+    <button type="button" class:active={view === 'gantt'} aria-pressed={view === 'gantt'} on:click={() => view = 'gantt'}>{$t('甘特图')}</button>
+  </div>
+  {#if error}<p class="message error" role="alert">{$t(error)}</p>{/if}
+  {#if editing}
+    <form class="task-form" on:submit|preventDefault={save}>
+      <label>{$t('任务名称')}<input bind:value={title} maxlength="160" required /></label>
+      <label>{$t('任务说明')}<textarea bind:value={description} maxlength="20000" rows="3"></textarea></label>
+      <div class="fields"><div><span>{$t('状态')}</span><Select bind:value={status} ariaLabel={$t('状态')} options={statuses.map(([value, label]) => ({ value, label: $t(label) }))} /></div><label>{$t('开始日期')}<input type="date" bind:value={start} /></label><label>{$t('结束日期')}<input type="date" bind:value={end} min={start || undefined} /></label></div>
+      <div class="actions"><button class="primary" type="submit" disabled={saving}>{$t('保存')}</button><button type="button" on:click={() => editing = null}>{$t('取消')}</button></div>
+    </form>
+  {/if}
+  {#if !tasks.length && !loading}<p class="empty">{$t('暂无任务。')}</p>{/if}
+  {#if view === 'board' && tasks.length}
+    <div class="board">{#each statuses as [key, label]}<section class="column"><h3>{$t(label)}</h3>{#each tasks.filter((task) => task.status === key) as task (task.id)}<article class="task"><strong>{task.title}</strong>{#if task.description}<p>{task.description}</p>{/if}{#if task.start || task.end}<small>{task.start || '—'} → {task.end || '—'}</small>{/if}{#if canWrite}<button type="button" on:click={() => edit(task)}>{$t('编辑')}</button>{/if}</article>{/each}</section>{/each}</div>
+  {:else if view === 'gantt' && tasks.length}
+    {#if dated.length}<div class="gantt-scroll"><div class="gantt"><div class="gantt-head"><span>{$t('任务名称')}</span><div><time>{new Date(minDate).toISOString().slice(0, 10)}</time><time>{new Date(maxDate).toISOString().slice(0, 10)}</time></div></div>{#each dated as task (task.id)}<div class="gantt-row"><button type="button" disabled={!canWrite} on:click={() => edit(task)}>{task.title}</button><div class="track"><span class="bar" style={barStyle(task)} title={`${task.start} — ${task.end}`}></span></div></div>{/each}</div></div>{/if}
+    {#if tasks.some((task) => !task.start || !task.end)}<p class="empty">{$t('未设置起止日期的任务不会显示在甘特图中。')}</p>{/if}
+  {/if}
+  {#if loading}<p role="status">{$t('正在加载…')}</p>{/if}
+  {#if hasMore}<InfiniteScroll {hasMore} {loading} {error} on:load={() => load(true)} />{/if}
+</section>
+
+<style>
+  .workspace { margin: 28px 0; padding: 24px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); }
+  header, .actions { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; } h2,h3,p { margin:0; } .eyebrow { color:var(--ink-muted); font-size:12px; margin-bottom:5px; } h2 { font-size:24px; }
+  .tabs { display:flex; gap:8px; margin:20px 0; border-bottom:1px solid var(--border-subtle); } .tabs button { border:0; border-bottom:2px solid transparent; padding:10px 14px; background:transparent; color:var(--ink-muted); cursor:pointer; } .tabs button.active { color:var(--accent-deep); border-color:var(--accent); }
+  .board { display:grid; grid-auto-columns:minmax(210px, 1fr); grid-auto-flow:column; gap:12px; overflow-x:auto; align-items:start; } .column { min-height:130px; padding:12px; border-radius:var(--radius-sm); background:var(--surface-soft); } .column h3 { display:flex; justify-content:space-between; margin:0 0 12px; font-size:14px; } .column h3 span { color:var(--ink-muted); }
+  .task { display:grid; gap:10px; margin-top:8px; padding:14px; border:1px solid var(--border-subtle); border-radius:var(--radius-sm); background:var(--surface-elevated); } .task p, .task small { color:var(--ink-muted); font-size:12px; overflow-wrap:anywhere; } .task button { justify-self:start; }
+  .task-form { display:grid; gap:14px; padding:18px; margin-bottom:20px; border:1px solid var(--border-default); border-radius:var(--radius-sm); } label, .fields > div { display:grid; gap:6px; font-size:13px; } input, textarea { width:100%; padding:10px; border:1px solid var(--border-default); border-radius:var(--radius-sm); background:var(--surface-elevated); color:var(--ink-primary); font:inherit; } .fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; } .actions { justify-content:flex-start; }
+  .gantt-scroll { overflow-x:auto; } .gantt { min-width:600px; } .gantt-head,.gantt-row { display:grid; grid-template-columns:180px 1fr; gap:16px; align-items:center; min-height:48px; border-bottom:1px solid var(--border-subtle); } .gantt-head { color:var(--ink-muted); font-size:12px; } .gantt-head div { display:flex; justify-content:space-between; } .gantt-row button { overflow:hidden; text-align:left; text-overflow:ellipsis; white-space:nowrap; border:0; background:none; color:var(--ink-primary); } .track { position:relative; height:24px; background:var(--surface-soft); border-radius:4px; } .bar { position:absolute; top:5px; height:14px; min-width:4px; border-radius:4px; background:var(--accent); } .empty { padding:16px 0; color:var(--ink-muted); }
+  @media (max-width:600px) { .workspace { padding:16px; } .board { grid-auto-columns:230px; } }
+</style>

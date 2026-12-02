@@ -1,0 +1,237 @@
+package main
+
+import (
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/pocketbase/dbx"
+	"github.com/pocketbase/pocketbase/core"
+)
+
+func projectWriter(app core.App, project *core.Record, auth *core.Record) bool {
+	if auth == nil || !internalRole(auth) {
+		return false
+	}
+	viewer, linked, err := personalCenterOwner(app, auth)
+	if err != nil || !linked {
+		return false
+	}
+	if canManageProject(app, project, viewer.Id) {
+		return true
+	}
+	_, err = app.FindFirstRecordByFilter("project_permission_grants", `project_id = {:project} && user_id = {:user} && permission_code = "write" && revoked_at = ""`, dbx.Params{"project": project.Id, "user": viewer.Id})
+	if err != nil {
+		return false
+	}
+	_, err = app.FindFirstRecordByFilter("project_members", `project_id = {:project} && user_id = {:user} && status = "active"`, dbx.Params{"project": project.Id, "user": viewer.Id})
+	return err == nil
+}
+
+func workspaceTaskData(task *core.Record) map[string]any {
+	date := func(field string) string {
+		if task.GetString(field) == "" {
+			return ""
+		}
+		return task.GetDateTime(field).Time().Format("2006-01-02")
+	}
+	return map[string]any{"id": task.Id, "title": task.GetString("title"), "description": task.GetString("description"), "status": task.GetString("status"), "start": date("planned_start"), "end": date("planned_end")}
+}
+
+func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
+	getProject := func(e *core.RequestEvent) (*core.Record, error) {
+		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
+		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
+			return nil, e.NotFoundError("Not found.", nil)
+		}
+		return project, nil
+	}
+	e.Router.GET("/api/hpahub/projects/{id}/tasks", func(e *core.RequestEvent) error {
+		noCache(e)
+		project, err := getProject(e)
+		if err != nil {
+			return err
+		}
+		offset := 0
+		if raw := e.Request.URL.Query().Get("offset"); raw != "" {
+			offset, err = strconv.Atoi(raw)
+			if err != nil || offset < 0 || offset%20 != 0 {
+				return e.BadRequestError("Invalid task offset.", nil)
+			}
+		}
+		rows, err := e.App.FindRecordsByFilter("project_tasks", "project_id = {:project}", "created,id", 21, offset, dbx.Params{"project": project.Id})
+		if err != nil {
+			return e.InternalServerError("Unable to load tasks.", err)
+		}
+		more := len(rows) > 20
+		if more {
+			rows = rows[:20]
+		}
+		items := make([]map[string]any, 0, len(rows))
+		for _, row := range rows {
+			items = append(items, workspaceTaskData(row))
+		}
+		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": offset + len(items), "canWrite": projectWriter(e.App, project, e.Auth)})
+	})
+	save := func(e *core.RequestEvent, create bool) error {
+		noCache(e)
+		project, err := getProject(e)
+		if err != nil {
+			return err
+		}
+		if !projectWriter(e.App, project, e.Auth) {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
+		var input struct {
+			Title       string `json:"title"`
+			Description string `json:"description"`
+			Status      string `json:"status"`
+			Start       string `json:"start"`
+			End         string `json:"end"`
+		}
+		if err := e.BindBody(&input); err != nil {
+			return e.BadRequestError("Invalid task.", err)
+		}
+		input.Title = strings.TrimSpace(input.Title)
+		input.Description = strings.TrimSpace(input.Description)
+		if input.Title == "" || utf8.RuneCountInString(input.Title) > 160 || utf8.RuneCountInString(input.Description) > 20000 {
+			return e.BadRequestError("Invalid task.", nil)
+		}
+		if input.Status != "open" && input.Status != "in_progress" && input.Status != "submitted" && input.Status != "completed" && input.Status != "cancelled" {
+			return e.BadRequestError("Invalid task status.", nil)
+		}
+		for _, date := range []string{input.Start, input.End} {
+			if date != "" {
+				if _, err := time.Parse("2006-01-02", date); err != nil {
+					return e.BadRequestError("Invalid task date.", nil)
+				}
+			}
+		}
+		if input.Start != "" && input.End != "" && input.Start > input.End {
+			return e.BadRequestError("Invalid task date.", nil)
+		}
+		var task *core.Record
+		if create {
+			collection, err := e.App.FindCollectionByNameOrId("project_tasks")
+			if err != nil {
+				return e.InternalServerError("Unable to create task.", err)
+			}
+			task = core.NewRecord(collection)
+			task.Set("project_id", project.Id)
+			viewer, _, err := personalCenterOwner(e.App, e.Auth)
+			if err != nil {
+				return e.InternalServerError("Unable to load member.", err)
+			}
+			task.Set("creator_user_id", viewer.Id)
+		} else {
+			task, err = e.App.FindRecordById("project_tasks", e.Request.PathValue("task"))
+			if err != nil || task.GetString("project_id") != project.Id {
+				return e.NotFoundError("Not found.", nil)
+			}
+		}
+		task.Set("title", input.Title)
+		task.Set("description", input.Description)
+		task.Set("status", input.Status)
+		task.Set("planned_start", input.Start)
+		task.Set("planned_end", input.End)
+		if err := e.App.Save(task); err != nil {
+			return e.BadRequestError("Unable to save task.", err)
+		}
+		return e.JSON(200, workspaceTaskData(task))
+	}
+	e.Router.POST("/api/hpahub/projects/{id}/tasks", func(e *core.RequestEvent) error { return save(e, true) })
+	e.Router.PATCH("/api/hpahub/projects/{id}/tasks/{task}", func(e *core.RequestEvent) error { return save(e, false) })
+	e.Router.GET("/api/hpahub/projects/{id}/requests", func(e *core.RequestEvent) error {
+		noCache(e)
+		project, err := getProject(e)
+		if err != nil {
+			return err
+		}
+		offset := 0
+		if raw := e.Request.URL.Query().Get("offset"); raw != "" {
+			offset, err = strconv.Atoi(raw)
+			if err != nil || offset < 0 || offset%20 != 0 {
+				return e.BadRequestError("Invalid request offset.", nil)
+			}
+		}
+		rows, err := e.App.FindRecordsByFilter("project_resource_requests", "project_id = {:project}", "-created,-id", 21, offset, dbx.Params{"project": project.Id})
+		if err != nil {
+			return e.InternalServerError("Unable to load requests.", err)
+		}
+		more := len(rows) > 20
+		if more {
+			rows = rows[:20]
+		}
+		items := make([]map[string]any, 0, len(rows))
+		for _, row := range rows {
+			items = append(items, map[string]any{"id": row.Id, "title": row.GetString("title"), "description": row.GetString("description"), "status": row.GetString("status"), "created": row.GetString("created")})
+		}
+		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": offset + len(items), "canWrite": projectWriter(e.App, project, e.Auth)})
+	})
+	e.Router.POST("/api/hpahub/projects/{id}/requests", func(e *core.RequestEvent) error {
+		noCache(e)
+		project, err := getProject(e)
+		if err != nil {
+			return err
+		}
+		if !projectWriter(e.App, project, e.Auth) {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
+		var input struct {
+			Title       string `json:"title"`
+			Description string `json:"description"`
+		}
+		if err := e.BindBody(&input); err != nil {
+			return e.BadRequestError("Invalid request.", err)
+		}
+		input.Title = strings.TrimSpace(input.Title)
+		input.Description = strings.TrimSpace(input.Description)
+		if input.Title == "" || utf8.RuneCountInString(input.Title) > 160 || input.Description == "" || utf8.RuneCountInString(input.Description) > 20000 {
+			return e.BadRequestError("Invalid request.", nil)
+		}
+		collection, err := e.App.FindCollectionByNameOrId("project_resource_requests")
+		if err != nil {
+			return e.InternalServerError("Unable to create request.", err)
+		}
+		viewer, _, err := personalCenterOwner(e.App, e.Auth)
+		if err != nil {
+			return e.InternalServerError("Unable to load member.", err)
+		}
+		item := core.NewRecord(collection)
+		item.Set("project_id", project.Id)
+		item.Set("creator_user_id", viewer.Id)
+		item.Set("title", input.Title)
+		item.Set("description", input.Description)
+		item.Set("status", "open")
+		if err := e.App.Save(item); err != nil {
+			return e.BadRequestError("Unable to create request.", err)
+		}
+		return e.JSON(200, map[string]any{"id": item.Id})
+	})
+	e.Router.PATCH("/api/hpahub/projects/{id}/requests/{request}", func(e *core.RequestEvent) error {
+		noCache(e)
+		project, err := getProject(e)
+		if err != nil {
+			return err
+		}
+		if !projectWriter(e.App, project, e.Auth) {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
+		var input struct {
+			Status string `json:"status"`
+		}
+		if err := e.BindBody(&input); err != nil || (input.Status != "open" && input.Status != "closed") {
+			return e.BadRequestError("Invalid request status.", nil)
+		}
+		item, err := e.App.FindRecordById("project_resource_requests", e.Request.PathValue("request"))
+		if err != nil || item.GetString("project_id") != project.Id {
+			return e.NotFoundError("Not found.", nil)
+		}
+		item.Set("status", input.Status)
+		if err := e.App.Save(item); err != nil {
+			return e.BadRequestError("Unable to update request.", err)
+		}
+		return e.JSON(200, map[string]any{"status": input.Status})
+	})
+}

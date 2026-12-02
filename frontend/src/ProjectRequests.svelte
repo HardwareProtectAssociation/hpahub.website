@@ -1,0 +1,49 @@
+<script>
+  import { onMount } from 'svelte';
+  import { t } from './i18n.js';
+  import InfiniteScroll from './InfiniteScroll.svelte';
+  export let projectId;
+  export let token = '';
+  let items = [], offset = 0, hasMore = false, loading = false, canWrite = false, error = '', open = false, title = '', description = '', busy = false;
+  const base = `/api/hpahub/projects/${encodeURIComponent(projectId)}/requests`;
+  async function load(append = false) {
+    if (loading) return; loading = true; error = '';
+    try {
+      const res = await fetch(`${base}?offset=${append ? offset : 0}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
+      if (!res.ok) throw new Error('资源请求加载失败。');
+      const data = await res.json(); items = append ? [...items, ...data.items] : data.items; offset = data.nextOffset; hasMore = data.hasMore; canWrite = data.canWrite;
+    } catch (err) { error = err.message; } finally { loading = false; }
+  }
+  async function submit() {
+    if (busy || !title.trim() || !description.trim()) return; busy = true; error = '';
+    try {
+      const res = await fetch(base, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), description: description.trim() }) });
+      if (!res.ok) throw new Error('资源请求保存失败。');
+      title = ''; description = ''; open = false; await load();
+    } catch (err) { error = err.message; } finally { busy = false; }
+  }
+  async function toggle(item) {
+    if (busy) return; busy = true; error = '';
+    try {
+      const status = item.status === 'open' ? 'closed' : 'open';
+      const res = await fetch(`${base}/${encodeURIComponent(item.id)}`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) });
+      if (!res.ok) throw new Error('资源请求保存失败。');
+      items = items.map((row) => row.id === item.id ? { ...row, status } : row);
+    } catch (err) { error = err.message; } finally { busy = false; }
+  }
+  onMount(() => load());
+</script>
+
+<section class="requests" aria-labelledby="requests-title">
+  <header><div><p>{$t('对外协作')}</p><h2 id="requests-title">{$t('资源请求')}</h2></div>{#if canWrite}<button class="primary" type="button" on:click={() => open = !open}>{$t('新建请求')}</button>{/if}</header>
+  {#if open}<form on:submit|preventDefault={submit}><label>{$t('请求标题')}<input bind:value={title} maxlength="160" required /></label><label>{$t('请求说明')}<textarea bind:value={description} maxlength="20000" rows="4" required></textarea></label><div class="actions"><button class="primary" disabled={busy}>{$t('提交请求')}</button><button type="button" on:click={() => open = false}>{$t('取消')}</button></div></form>{/if}
+  {#if error}<p class="message error" role="alert">{$t(error)}</p>{/if}
+  {#if items.length}<ul>{#each items as item (item.id)}<li><div><span class:closed={item.status === 'closed'} class="status">{$t(item.status === 'open' ? '进行中' : '已关闭')}</span><h3>{item.title}</h3><p>{item.description}</p></div>{#if canWrite}<button type="button" disabled={busy} on:click={() => toggle(item)}>{$t(item.status === 'open' ? '关闭请求' : '重新开启')}</button>{/if}</li>{/each}</ul>{:else if !loading}<p class="empty">{$t('暂无资源请求。')}</p>{/if}
+  {#if loading}<p role="status">{$t('正在加载…')}</p>{/if}
+  {#if hasMore}<InfiniteScroll {hasMore} {loading} {error} on:load={() => load(true)} />{/if}
+</section>
+
+<style>
+  .requests { margin:28px 0; padding:24px; border:1px solid var(--border-subtle); border-radius:var(--radius-md); background:var(--surface); }
+  header, li, .actions { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; } header p { margin:0 0 5px; color:var(--ink-muted); font-size:12px; } h2 { margin:0; font-size:24px; } ul { padding:0; margin:20px 0 0; list-style:none; } li { padding:16px 0; border-top:1px solid var(--border-subtle); } h3 { display:inline; margin:0 0 0 8px; font-size:16px; } li p { margin:10px 0 0; color:var(--ink-muted); white-space:pre-wrap; overflow-wrap:anywhere; } .status { display:inline-block; padding:3px 8px; border-radius:999px; background:var(--accent-soft); color:var(--accent-deep); font-size:12px; } .status.closed { background:var(--surface-soft); color:var(--ink-muted); } form { display:grid; gap:14px; margin-top:20px; } label { display:grid; gap:6px; } input, textarea { padding:10px; border:1px solid var(--border-default); border-radius:var(--radius-sm); background:var(--surface-elevated); color:var(--ink-primary); font:inherit; } .actions { justify-content:flex-start; } .empty { color:var(--ink-muted); margin:20px 0 0; } @media(max-width:600px) { .requests { padding:16px; } }
+</style>
