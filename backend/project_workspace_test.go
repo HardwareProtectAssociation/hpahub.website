@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/pocketbase/pocketbase/apis"
 	"github.com/pocketbase/pocketbase/core"
@@ -153,10 +154,42 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	if (a == http.StatusOK) == (b == http.StatusOK) {
 		t.Fatalf("concurrent cycle: %d %d", a, b)
 	}
-	if a == http.StatusOK {
-		call("DELETE", dependency, token, "")
-	} else {
-		call("DELETE", path+"/"+firstID+"/predecessors/"+id, token, "")
+	call("DELETE", dependency, token, "")
+	call("DELETE", path+"/"+firstID+"/predecessors/"+id, token, "")
+	if res := call("POST", dependency, token, ""); res.Code != http.StatusOK {
+		t.Fatalf("relink: %d %s", res.Code, res.Body.String())
+	}
+	before := call("GET", path+"/"+id, token, "").Body.String()
+	if res := call("DELETE", path+"/"+firstID, "", ""); res.Code != http.StatusForbidden {
+		t.Fatalf("anonymous delete: %d", res.Code)
+	}
+	if res := call("DELETE", path+"/"+firstID, token, ""); res.Code != http.StatusOK {
+		t.Fatalf("delete task: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("GET", path+"/"+firstID, token, ""); res.Code != http.StatusNotFound {
+		t.Fatalf("deleted detail: %d", res.Code)
+	}
+	var beforeTask, afterTask struct {
+		Start string `json:"start"`
+		End   string `json:"end"`
+	}
+	if err := json.Unmarshal([]byte(before), &beforeTask); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(call("GET", path+"/"+id, token, "").Body.Bytes(), &afterTask); err != nil {
+		t.Fatal(err)
+	}
+	if beforeTask != afterTask {
+		t.Fatalf("successor dates changed: %+v %+v", beforeTask, afterTask)
+	}
+	if res := call("GET", "/api/hpahub/projects/"+project.Id+"/deleted-tasks", token, ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), firstID) {
+		t.Fatalf("recycle list: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("POST", path+"/"+firstID+"/restore", token, ""); res.Code != http.StatusOK {
+		t.Fatalf("restore task: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("GET", path+"/"+id+"/predecessors", token, ""); strings.Contains(res.Body.String(), firstID) {
+		t.Fatalf("dependency restored: %s", res.Body.String())
 	}
 	if res := call("GET", path, "", ""); strings.Contains(res.Body.String(), "Private details") {
 		t.Fatalf("public list exposed description: %s", res.Body.String())
@@ -196,6 +229,70 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	}
 	if err := json.Unmarshal(res.Body.Bytes(), &page); err != nil || len(page.Items) != 1 || page.HasMore {
 		t.Fatalf("second page: %s %v", res.Body.String(), err)
+	}
+	expired, err := app.FindRecordById("project_tasks", firstID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseTime := time.Now().UTC().Truncate(time.Second)
+	expired.Set("deleted_at", baseTime.Add(-14*24*time.Hour+time.Second))
+	if err := app.Save(expired); err != nil {
+		t.Fatal(err)
+	}
+	if err := purgeExpiredTasks(app, baseTime); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.FindRecordById("project_tasks", firstID); err != nil {
+		t.Fatalf("purged too early: %v", err)
+	}
+	expired.Set("deleted_at", baseTime.Add(-14*24*time.Hour))
+	if err := app.Save(expired); err != nil {
+		t.Fatal(err)
+	}
+	if res := call("POST", path+"/"+firstID+"/restore", token, ""); res.Code != http.StatusNotFound {
+		t.Fatalf("expired restore: %d", res.Code)
+	}
+	if err := purgeExpiredTasks(app, baseTime); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.FindRecordById("project_tasks", firstID); err == nil {
+		t.Fatal("expired task retained")
+	}
+	ballots, err := app.FindCollectionByNameOrId("task_xp_ballots")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ballot := core.NewRecord(ballots)
+	ballot.Set("task_id", id)
+	ballot.Set("round_number", 1)
+	ballot.Set("opened_by", owner.Id)
+	ballot.Set("status", "open")
+	ballot.Set("rules_snapshot", map[string]any{"rule": "test"})
+	ballot.Set("opens_at", baseTime)
+	ballot.Set("closes_at", baseTime.Add(time.Hour))
+	if err := app.Save(ballot); err != nil {
+		t.Fatal(err)
+	}
+	retained, err := app.FindRecordById("project_tasks", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retained.Set("deleted_at", baseTime.Add(-14*24*time.Hour))
+	if err := app.Save(retained); err != nil {
+		t.Fatal(err)
+	}
+	if err := purgeExpiredTasks(app, baseTime); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.FindRecordById("project_tasks", id); err != nil {
+		t.Fatalf("task with ballot lost: %v", err)
+	}
+	if _, err := app.FindRecordById("task_xp_ballots", ballot.Id); err != nil {
+		t.Fatalf("ballot lost: %v", err)
+	}
+	retained.Set("deleted_at", "")
+	if err := app.Save(retained); err != nil {
+		t.Fatal(err)
 	}
 	if res := call("POST", path, token, `{"title":"Duration","status":"open","start":"2026-12-01","duration":3}`); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"end":"2026-12-03"`) {
 		t.Fatalf("start and duration: %d %s", res.Code, res.Body.String())
@@ -416,6 +513,12 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	if res := call("GET", path, visitorToken, ""); res.Code != http.StatusOK {
 		t.Fatalf("visitor read access: %d", res.Code)
 	}
+	if res := call("GET", path+"/"+id, visitorToken, ""); res.Code != http.StatusOK {
+		t.Fatalf("visitor participant detail: %d", res.Code)
+	}
+	if res := call("POST", comments, visitorToken, `{"body":"Participant comment"}`); res.Code != http.StatusOK {
+		t.Fatalf("visitor participant comment: %d %s", res.Code, res.Body.String())
+	}
 	if res := call("GET", "/api/hpahub/me/collaborations", visitorToken, ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), project.Id) {
 		t.Fatalf("visitor collaboration list: %d %s", res.Code, res.Body.String())
 	}
@@ -436,6 +539,15 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	}
 	if res := call("PUT", projectPath+"/collaborators", token, fmt.Sprintf(`{"userId":%q,"permission":"write"}`, guest.Id)); res.Code != http.StatusOK {
 		t.Fatalf("grant write: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("DELETE", path+"/"+id, guestToken, ""); res.Code != http.StatusOK {
+		t.Fatalf("writer delete: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("POST", path+"/"+id+"/restore", guestToken, ""); res.Code != http.StatusForbidden {
+		t.Fatalf("writer restore: %d", res.Code)
+	}
+	if res := call("POST", path+"/"+id+"/restore", token, ""); res.Code != http.StatusOK {
+		t.Fatalf("manager restore: %d %s", res.Code, res.Body.String())
 	}
 	if res := call("POST", path, guestToken, body); res.Code != http.StatusOK {
 		t.Fatalf("writer task: %d %s", res.Code, res.Body.String())

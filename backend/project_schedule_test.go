@@ -46,3 +46,22 @@ func TestLongTaskDurationIsPreserved(t *testing.T) {
 		t.Fatalf("duration changed: %v", tasks["long"].End)
 	}
 }
+
+func TestUnchangedPredecessorKeepsFrozenDates(t *testing.T) {
+	date := func(day int) time.Time { return time.Date(2026, 12, day, 0, 0, 0, 0, time.UTC) }
+	tasks := map[string]*scheduleTask{
+		"old":     {ID: "old", Status: "open", End: date(1)},
+		"frozen":  {ID: "frozen", Status: "open", Start: date(5), End: date(6), Predecessors: []string{"old"}},
+		"changed": {ID: "changed", Status: "open", End: date(7)},
+		"next":    {ID: "next", Status: "open", Start: date(8), End: date(8), Predecessors: []string{"frozen", "changed"}},
+	}
+	if err := scheduleAffectedDependencies(tasks, date(10), map[string]bool{"changed": true, "next": true}); err != nil {
+		t.Fatal(err)
+	}
+	if !tasks["frozen"].Start.Equal(date(5)) || !tasks["frozen"].End.Equal(date(6)) {
+		t.Fatalf("unaffected task moved: %+v", tasks["frozen"])
+	}
+	if !tasks["next"].Start.Equal(date(10)) {
+		t.Fatalf("successor did not follow overdue predecessor: %+v", tasks["next"])
+	}
+}

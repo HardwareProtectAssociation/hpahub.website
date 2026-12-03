@@ -158,6 +158,8 @@ func main() {
 				} else if day := time.Now().In(location).Format("2006-01-02"); day != lastScheduleDay {
 					if err := rollOverdueProjectSchedules(app, day); err != nil {
 						app.Logger().Error("roll overdue project schedules", "error", err)
+					} else if err := purgeExpiredTasks(app, time.Now()); err != nil {
+						app.Logger().Error("purge expired tasks", "error", err)
 					} else {
 						lastScheduleDay = day
 					}

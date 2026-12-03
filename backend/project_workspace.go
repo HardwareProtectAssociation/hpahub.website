@@ -69,8 +69,8 @@ func projectParticipant(app core.App, project, auth *core.Record) bool {
 	if auth == nil {
 		return false
 	}
-	viewer, linked, err := personalCenterOwner(app, auth)
-	if err != nil || !linked {
+	viewer, _, err := personalCenterOwner(app, auth)
+	if err != nil || viewer == nil || viewer.Collection().Name != "users" {
 		return false
 	}
 	if project.GetString("owner_user_id") == viewer.Id {
@@ -92,6 +92,14 @@ func projectCanComment(app core.App, project, auth *core.Record) bool {
 		}
 	}
 	return projectParticipant(app, project, auth) || internalRole(auth)
+}
+
+func projectManager(app core.App, project, auth *core.Record) bool {
+	if auth == nil {
+		return false
+	}
+	viewer, linked, err := personalCenterOwner(app, auth)
+	return err == nil && linked && canManageProject(app, project, viewer.Id)
 }
 
 func workspaceTaskData(task *core.Record) map[string]any {
@@ -125,7 +133,7 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 				return e.BadRequestError("Invalid task offset.", nil)
 			}
 		}
-		rows, err := e.App.FindRecordsByFilter("project_tasks", "project_id = {:project}", "created,id", 21, offset, dbx.Params{"project": project.Id})
+		rows, err := e.App.FindRecordsByFilter("project_tasks", "project_id = {:project} && deleted_at = \"\"", "created,id", 21, offset, dbx.Params{"project": project.Id})
 		if err != nil {
 			return e.InternalServerError("Unable to load tasks.", err)
 		}
@@ -139,7 +147,7 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 			delete(item, "description")
 			items = append(items, item)
 		}
-		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": offset + len(items), "canWrite": projectWriter(e.App, project, e.Auth), "canViewDetail": projectParticipant(e.App, project, e.Auth)})
+		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": offset + len(items), "canWrite": projectWriter(e.App, project, e.Auth), "canViewDetail": projectParticipant(e.App, project, e.Auth), "canManage": projectManager(e.App, project, e.Auth)})
 	})
 	e.Router.GET("/api/hpahub/projects/{id}/tasks/{task}", func(e *core.RequestEvent) error {
 		noCache(e)
@@ -151,7 +159,7 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 			return e.ForbiddenError("Insufficient permissions.", nil)
 		}
 		task, err := e.App.FindRecordById("project_tasks", e.Request.PathValue("task"))
-		if err != nil || task.GetString("project_id") != project.Id {
+		if err != nil || task.GetString("project_id") != project.Id || task.GetString("deleted_at") != "" {
 			return e.NotFoundError("Not found.", nil)
 		}
 		return e.JSON(200, workspaceTaskData(task))
@@ -241,7 +249,7 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 				task.Set("creator_user_id", viewer.Id)
 			} else {
 				task, err = tx.FindRecordById("project_tasks", e.Request.PathValue("task"))
-				if err != nil || task.GetString("project_id") != project.Id {
+				if err != nil || task.GetString("project_id") != project.Id || task.GetString("deleted_at") != "" {
 					return e.NotFoundError("Not found.", nil)
 				}
 				if input.Revision == nil || *input.Revision != task.GetInt("revision") {
@@ -297,6 +305,123 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 	}
 	e.Router.POST("/api/hpahub/projects/{id}/tasks", func(e *core.RequestEvent) error { return save(e, true) })
 	e.Router.PATCH("/api/hpahub/projects/{id}/tasks/{task}", func(e *core.RequestEvent) error { return save(e, false) })
+	e.Router.GET("/api/hpahub/projects/{id}/deleted-tasks", func(e *core.RequestEvent) error {
+		noCache(e)
+		project, err := getProject(e)
+		if err != nil {
+			return err
+		}
+		if e.Auth == nil {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
+		viewer, linked, err := personalCenterOwner(e.App, e.Auth)
+		if err != nil || !linked || !canManageProject(e.App, project, viewer.Id) {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
+		offset := 0
+		if raw := e.Request.URL.Query().Get("offset"); raw != "" {
+			offset, err = strconv.Atoi(raw)
+			if err != nil || offset < 0 || offset%20 != 0 {
+				return e.BadRequestError("Invalid offset.", nil)
+			}
+		}
+		cutoff := time.Now().Add(-14 * 24 * time.Hour).UTC().Format("2006-01-02 15:04:05.000Z")
+		rows, err := e.App.FindRecordsByFilter("project_tasks", `project_id = {:project} && deleted_at != "" && deleted_at > {:cutoff}`, "-deleted_at,-id", 21, offset, dbx.Params{"project": project.Id, "cutoff": cutoff})
+		if err != nil {
+			return e.InternalServerError("Unable to load deleted tasks.", err)
+		}
+		more := len(rows) > 20
+		if more {
+			rows = rows[:20]
+		}
+		items := make([]map[string]any, 0, len(rows))
+		for _, row := range rows {
+			items = append(items, map[string]any{"id": row.Id, "title": row.GetString("title"), "deletedAt": row.GetString("deleted_at")})
+		}
+		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": offset + len(rows)})
+	})
+	e.Router.DELETE("/api/hpahub/projects/{id}/tasks/{task}", func(e *core.RequestEvent) error {
+		noCache(e)
+		project, err := getProject(e)
+		if err != nil {
+			return err
+		}
+		if !projectWriter(e.App, project, e.Auth) {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
+		err = e.App.RunInTransaction(func(tx core.App) error {
+			latest, err := tx.FindRecordById("projects", project.Id)
+			if err != nil || !projectCanView(tx, latest, e.Auth) || !projectWriter(tx, latest, e.Auth) {
+				return e.ForbiddenError("Insufficient permissions.", nil)
+			}
+			task, err := tx.FindRecordById("project_tasks", e.Request.PathValue("task"))
+			if err != nil || task.GetString("project_id") != project.Id || task.GetString("deleted_at") != "" {
+				return e.NotFoundError("Not found.", nil)
+			}
+			for {
+				rows, err := tx.FindRecordsByFilter("project_task_dependencies", "task_id = {:id} || predecessor_id = {:id}", "id", 100, 0, dbx.Params{"id": task.Id})
+				if err != nil {
+					return err
+				}
+				for _, row := range rows {
+					if row.GetString("predecessor_id") == task.Id {
+						successor, err := tx.FindRecordById("project_tasks", row.GetString("task_id"))
+						if err != nil {
+							return err
+						}
+						successor.Set("revision", successor.GetInt("revision")+1)
+						if err := tx.Save(successor); err != nil {
+							return err
+						}
+					}
+					if err := tx.Delete(row); err != nil {
+						return err
+					}
+				}
+				if len(rows) < 100 {
+					break
+				}
+			}
+			task.Set("deleted_at", time.Now())
+			task.Set("revision", task.GetInt("revision")+1)
+			return tx.Save(task)
+		})
+		if err != nil {
+			return err
+		}
+		return e.JSON(200, map[string]any{"ok": true})
+	})
+	e.Router.POST("/api/hpahub/projects/{id}/tasks/{task}/restore", func(e *core.RequestEvent) error {
+		noCache(e)
+		project, err := getProject(e)
+		if err != nil {
+			return err
+		}
+		if e.Auth == nil {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
+		viewer, linked, err := personalCenterOwner(e.App, e.Auth)
+		if err != nil || !linked || !canManageProject(e.App, project, viewer.Id) {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
+		err = e.App.RunInTransaction(func(tx core.App) error {
+			latest, err := tx.FindRecordById("projects", project.Id)
+			if err != nil || !projectCanView(tx, latest, e.Auth) || !canManageProject(tx, latest, viewer.Id) {
+				return e.ForbiddenError("Insufficient permissions.", nil)
+			}
+			task, err := tx.FindRecordById("project_tasks", e.Request.PathValue("task"))
+			if err != nil || task.GetString("project_id") != project.Id || task.GetString("deleted_at") == "" || !task.GetDateTime("deleted_at").Time().Add(14*24*time.Hour).After(time.Now()) {
+				return e.NotFoundError("Not found.", nil)
+			}
+			task.Set("deleted_at", "")
+			task.Set("revision", task.GetInt("revision")+1)
+			return tx.Save(task)
+		})
+		if err != nil {
+			return err
+		}
+		return e.JSON(200, map[string]any{"ok": true})
+	})
 	e.Router.GET("/api/hpahub/projects/{id}/tasks/{task}/predecessors", func(e *core.RequestEvent) error {
 		noCache(e)
 		project, err := getProject(e)
@@ -307,7 +432,7 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 			return e.ForbiddenError("Insufficient permissions.", nil)
 		}
 		task, err := e.App.FindRecordById("project_tasks", e.Request.PathValue("task"))
-		if err != nil || task.GetString("project_id") != project.Id {
+		if err != nil || task.GetString("project_id") != project.Id || task.GetString("deleted_at") != "" {
 			return e.NotFoundError("Not found.", nil)
 		}
 		offset := 0
@@ -350,7 +475,7 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 				return e.ForbiddenError("Insufficient permissions.", nil)
 			}
 			task, err := tx.FindRecordById("project_tasks", e.Request.PathValue("task"))
-			if err != nil || task.GetString("project_id") != project.Id {
+			if err != nil || task.GetString("project_id") != project.Id || task.GetString("deleted_at") != "" {
 				return e.NotFoundError("Not found.", nil)
 			}
 			dependency, err := tx.FindFirstRecordByFilter("project_task_dependencies", "task_id = {:task} && predecessor_id = {:predecessor}", dbx.Params{"task": task.Id, "predecessor": e.Request.PathValue("predecessor")})
@@ -397,11 +522,11 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 				return e.ForbiddenError("Insufficient permissions.", nil)
 			}
 			task, err := tx.FindRecordById("project_tasks", e.Request.PathValue("task"))
-			if err != nil || task.GetString("project_id") != project.Id {
+			if err != nil || task.GetString("project_id") != project.Id || task.GetString("deleted_at") != "" {
 				return e.NotFoundError("Not found.", nil)
 			}
 			predecessor, err := tx.FindRecordById("project_tasks", e.Request.PathValue("predecessor"))
-			if err != nil || predecessor.GetString("project_id") != project.Id || predecessor.Id == task.Id {
+			if err != nil || predecessor.GetString("project_id") != project.Id || predecessor.GetString("deleted_at") != "" || predecessor.Id == task.Id {
 				return e.BadRequestError("Invalid predecessor.", nil)
 			}
 			if predecessor.GetString("planned_end") == "" && predecessor.GetString("completed_at") == "" {
@@ -506,8 +631,8 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 				if _, err := tx.FindRecordById("project_resource_requests", request.Id); err != nil {
 					return e.NotFoundError("Not found.", nil)
 				}
-				viewer, linked, err := personalCenterOwner(tx, e.Auth)
-				if err != nil || !linked {
+				viewer, _, err := personalCenterOwner(tx, e.Auth)
+				if err != nil || viewer == nil || viewer.Collection().Name != "users" {
 					return e.ForbiddenError("Insufficient permissions.", nil)
 				}
 				collection, err := tx.FindCollectionByNameOrId("project_request_comments")

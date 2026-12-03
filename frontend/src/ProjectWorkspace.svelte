@@ -1,15 +1,17 @@
 <script>
   import { onMount } from 'svelte';
+  import { get } from 'svelte/store';
   import { t } from './i18n.js';
   import Select from './Select.svelte';
   import InfiniteScroll from './InfiniteScroll.svelte';
   import TaskPredecessors from './TaskPredecessors.svelte';
+  import DeletedTasks from './DeletedTasks.svelte';
   export let projectId;
   export let token = '';
   export let view = 'board';
 
   const statuses = [['open', '待处理'], ['in_progress', '进行中'], ['submitted', '待审核'], ['completed', '已完成'], ['cancelled', '已取消']];
-  let tasks = [], offset = 0, hasMore = false, loading = false, canWrite = false, canViewDetail = false, error = '';
+  let tasks = [], offset = 0, hasMore = false, loading = false, canWrite = false, canViewDetail = false, canManage = false, error = '', showDeleted = false;
   let editing = null, title = '', description = '', status = 'open', start = '', end = '', duration = '', saving = false;
   let draggedId = '';
   let hasPredecessors = false;
@@ -38,7 +40,7 @@
       if (!response.ok) throw new Error('任务加载失败。');
       const body = await response.json();
       tasks = append ? [...tasks, ...body.items] : body.items;
-      offset = body.nextOffset; hasMore = body.hasMore; canWrite = body.canWrite; canViewDetail = body.canViewDetail;
+      offset = body.nextOffset; hasMore = body.hasMore; canWrite = body.canWrite; canViewDetail = body.canViewDetail; canManage = body.canManage;
     } catch (err) { error = err.message; } finally { loading = false; }
   }
   async function edit(task = null) {
@@ -76,6 +78,16 @@
       if (!wasEditing) await load();
     } catch (err) { error = err.message; } finally { saving = false; }
   }
+  async function deleteTask() {
+    if (saving || !editing?.id || !confirm(get(t)('删除任务？管理员可在 14 天内恢复。'))) return;
+    saving = true; error = '';
+    try {
+      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(editing.id)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+      if (!response.ok) throw new Error('任务删除失败。');
+      editing = null;
+      await load();
+    } catch (err) { error = err.message; } finally { saving = false; }
+  }
   function barStyle(task) {
     const left = Math.round((Date.parse(task.start + 'T00:00:00Z') - minDate) / 86400000);
     const width = Math.round((Date.parse(task.end + 'T00:00:00Z') - Date.parse(task.start + 'T00:00:00Z')) / 86400000) + 1;
@@ -101,7 +113,8 @@
 </script>
 
 <section class="workspace" aria-label={$t('项目工作区')}>
-  <header><div><p class="eyebrow">{$t('项目工作区')}</p><h2>{$t('任务与进度')}</h2></div>{#if canWrite}<button class="primary" type="button" on:click={() => edit()}>{$t('新建任务')}</button>{/if}</header>
+  <header><div><p class="eyebrow">{$t('项目工作区')}</p><h2>{$t('任务与进度')}</h2></div><div class="actions">{#if canManage}<button type="button" on:click={() => showDeleted = !showDeleted}>{$t('已删除任务')}</button>{/if}{#if canWrite}<button class="primary" type="button" on:click={() => edit()}>{$t('新建任务')}</button>{/if}</div></header>
+  {#if showDeleted && canManage}<DeletedTasks {projectId} {token} on:restored={() => load()} />{/if}
   {#if error}<p class="message error" role="alert">{$t(error)}</p>{#if !tasks.length && !editing}<button type="button" class="secondary" on:click={() => load()}>{$t('重试')}</button>{/if}{/if}
   {#if editing}
     <form class="task-form" on:submit|preventDefault={save}>
@@ -116,7 +129,7 @@
         <h3>{title}</h3><p>{description}</p><p>{$t(statuses.find(([key]) => key === status)?.[1])} · {start || '—'} → {end || '—'}</p>
       {/if}
       {#if editing.id}{#key editing.id}<TaskPredecessors {projectId} taskId={editing.id} {token} {canWrite} on:change={(event) => hasPredecessors = event.detail.hasPredecessors} on:updated={refreshSchedule} />{/key}{/if}
-      <div class="actions">{#if canWrite}<button class="primary" type="submit" disabled={saving}>{$t('保存')}</button>{/if}<button type="button" on:click={() => editing = null}>{$t('关闭')}</button></div>
+      <div class="actions">{#if canWrite}<button class="primary" type="submit" disabled={saving}>{$t('保存')}</button>{#if editing.id}<button type="button" disabled={saving} on:click={deleteTask}>{$t('删除任务')}</button>{/if}{/if}<button type="button" on:click={() => editing = null}>{$t('关闭')}</button></div>
     </form>
   {/if}
   {#if !tasks.length && !loading && !error}<p class="empty">{$t('暂无任务。')}</p>{/if}

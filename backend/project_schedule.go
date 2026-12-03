@@ -20,6 +20,10 @@ type scheduleTask struct {
 
 // scheduleDependencies computes a project's schedule in dependency order.
 func scheduleDependencies(tasks map[string]*scheduleTask, today time.Time) error {
+	return scheduleAffectedDependencies(tasks, today, nil)
+}
+
+func scheduleAffectedDependencies(tasks map[string]*scheduleTask, today time.Time, affected map[string]bool) error {
 	states := make(map[string]uint8, len(tasks))
 	var visit func(string) error
 	visit = func(id string) error {
@@ -53,7 +57,7 @@ func scheduleDependencies(tasks map[string]*scheduleTask, today time.Time) error
 				latest = date
 			}
 		}
-		if len(task.Predecessors) > 0 && task.Status != "completed" {
+		if len(task.Predecessors) > 0 && task.Status != "completed" && (affected == nil || affected[id]) {
 			duration := 1
 			if !task.Start.IsZero() && !task.End.IsZero() {
 				duration = int((task.End.Unix()-task.Start.Unix())/86400) + 1
@@ -143,7 +147,7 @@ func updateProjectSchedule(app core.App, projectID, changedID string, today time
 			return err
 		}
 	}
-	if err := scheduleDependencies(tasks, today); err != nil {
+	if err := scheduleAffectedDependencies(tasks, today, affected); err != nil {
 		return err
 	}
 	for id := range affected {
