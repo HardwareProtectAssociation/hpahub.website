@@ -8,7 +8,7 @@
   export let view = 'board';
 
   const statuses = [['open', '待处理'], ['in_progress', '进行中'], ['submitted', '待审核'], ['completed', '已完成'], ['cancelled', '已取消']];
-  let tasks = [], offset = 0, hasMore = false, loading = false, canWrite = false, error = '';
+  let tasks = [], offset = 0, hasMore = false, loading = false, canWrite = false, canViewDetail = false, error = '';
   let editing = null, title = '', description = '', status = 'open', start = '', end = '', saving = false;
   let draggedId = '';
   $: dated = tasks.filter((task) => task.start && task.end);
@@ -25,10 +25,17 @@
       if (!response.ok) throw new Error('任务加载失败。');
       const body = await response.json();
       tasks = append ? [...tasks, ...body.items] : body.items;
-      offset = body.nextOffset; hasMore = body.hasMore; canWrite = body.canWrite;
+      offset = body.nextOffset; hasMore = body.hasMore; canWrite = body.canWrite; canViewDetail = body.canViewDetail;
     } catch (err) { error = err.message; } finally { loading = false; }
   }
-  function edit(task = null) {
+  async function edit(task = null) {
+    if (task) {
+      try {
+        const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(task.id)}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+        if (!response.ok) throw new Error('任务加载失败。');
+        task = await response.json();
+      } catch (err) { error = err.message; return; }
+    }
     editing = task || {}; title = task?.title || ''; description = task?.description || ''; status = task?.status || 'open'; start = task?.start || ''; end = task?.end || '';
   }
   async function save() {
@@ -56,7 +63,10 @@
     if (!task || !canWrite || task.status === nextStatus || saving) return;
     saving = true; error = '';
     try {
-      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(task.id)}`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...task, status: nextStatus }) });
+      const url = `/api/hpahub/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(task.id)}`;
+      const detail = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+      if (!detail.ok) throw new Error('任务加载失败。');
+      const response = await fetch(url, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...await detail.json(), status: nextStatus }) });
       if (!response.ok) throw new Error('任务保存失败，请检查日期后重试。');
       const item = await response.json();
       tasks = tasks.map((row) => row.id === item.id ? item : row);
@@ -70,17 +80,21 @@
   {#if error}<p class="message error" role="alert">{$t(error)}</p>{#if !tasks.length && !editing}<button type="button" class="secondary" on:click={() => load()}>{$t('重试')}</button>{/if}{/if}
   {#if editing}
     <form class="task-form" on:submit|preventDefault={save}>
-      <label>{$t('任务名称')}<input bind:value={title} maxlength="160" required /></label>
-      <label>{$t('任务说明')}<textarea bind:value={description} maxlength="20000" rows="3"></textarea></label>
-      <div class="fields"><div><span>{$t('状态')}</span><Select bind:value={status} ariaLabel={$t('状态')} options={statuses.map(([value, label]) => ({ value, label: $t(label) }))} /></div><label>{$t('开始日期')}<input type="date" bind:value={start} /></label><label>{$t('结束日期')}<input type="date" bind:value={end} min={start || undefined} /></label></div>
-      <div class="actions"><button class="primary" type="submit" disabled={saving}>{$t('保存')}</button><button type="button" on:click={() => editing = null}>{$t('取消')}</button></div>
+      {#if canWrite}
+        <label>{$t('任务名称')}<input bind:value={title} maxlength="160" required /></label>
+        <label>{$t('任务说明')}<textarea bind:value={description} maxlength="20000" rows="3"></textarea></label>
+        <div class="fields"><div><span>{$t('状态')}</span><Select bind:value={status} ariaLabel={$t('状态')} options={statuses.map(([value, label]) => ({ value, label: $t(label) }))} /></div><label>{$t('开始日期')}<input type="date" bind:value={start} /></label><label>{$t('结束日期')}<input type="date" bind:value={end} min={start || undefined} /></label></div>
+      {:else}
+        <h3>{title}</h3><p>{description}</p><p>{$t(statuses.find(([key]) => key === status)?.[1])} · {start || '—'} → {end || '—'}</p>
+      {/if}
+      <div class="actions">{#if canWrite}<button class="primary" type="submit" disabled={saving}>{$t('保存')}</button>{/if}<button type="button" on:click={() => editing = null}>{$t('关闭')}</button></div>
     </form>
   {/if}
   {#if !tasks.length && !loading && !error}<p class="empty">{$t('暂无任务。')}</p>{/if}
   {#if view === 'board' && tasks.length}
-    <div class="board">{#each statuses as [key, label]}<section class="column" role="region" aria-label={$t(label)} on:dragover|preventDefault on:drop|preventDefault={() => moveTask(key)}><h3>{$t(label)}</h3>{#each tasks.filter((task) => task.status === key) as task (task.id)}<article class="task" draggable={canWrite} on:dragstart={() => draggedId = task.id} on:dragend={() => draggedId = ''}><strong>{task.title}</strong>{#if task.description}<p>{task.description}</p>{/if}{#if task.start || task.end}<small>{task.start || '—'} → {task.end || '—'}</small>{/if}{#if canWrite}<button type="button" on:click={() => edit(task)}>{$t('编辑')}</button>{/if}</article>{/each}</section>{/each}</div>
+    <div class="board">{#each statuses as [key, label]}<section class="column" role="region" aria-label={$t(label)} on:dragover|preventDefault on:drop|preventDefault={() => moveTask(key)}><h3>{$t(label)}</h3>{#each tasks.filter((task) => task.status === key) as task (task.id)}<article class="task" draggable={canWrite} on:dragstart={() => draggedId = task.id} on:dragend={() => draggedId = ''}><strong>{task.title}</strong>{#if task.description}<p>{task.description}</p>{/if}{#if task.start || task.end}<small>{task.start || '—'} → {task.end || '—'}</small>{/if}{#if canViewDetail}<button type="button" on:click={() => edit(task)}>{$t(canWrite ? '编辑' : '查看')}</button>{/if}</article>{/each}</section>{/each}</div>
   {:else if view === 'gantt' && tasks.length}
-    {#if dated.length}<div class="gantt-scroll"><div class="gantt"><div class="gantt-head"><span>{$t('任务名称')}</span><div>{#each ticks as tick}<time>{tick}</time>{/each}</div></div>{#each dated as task (task.id)}<div class="gantt-row"><button type="button" disabled={!canWrite} on:click={() => edit(task)}>{task.title}</button><div class="track" role="img" aria-label={`${task.title} · ${task.start} — ${task.end} · ${$t(statuses.find(([key]) => key === task.status)?.[1])}`}><span class="bar" class:done={task.status === 'completed'} class:cancelled={task.status === 'cancelled'} style={barStyle(task)}></span></div></div>{/each}</div></div>{/if}
+    {#if dated.length}<div class="gantt-scroll"><div class="gantt"><div class="gantt-head"><span>{$t('任务名称')}</span><div>{#each ticks as tick}<time>{tick}</time>{/each}</div></div>{#each dated as task (task.id)}<div class="gantt-row"><button type="button" disabled={!canViewDetail} on:click={() => edit(task)}>{task.title}</button><div class="track" role="img" aria-label={`${task.title} · ${task.start} — ${task.end} · ${$t(statuses.find(([key]) => key === task.status)?.[1])}`}><span class="bar" class:done={task.status === 'completed'} class:cancelled={task.status === 'cancelled'} style={barStyle(task)}></span></div></div>{/each}</div></div>{/if}
     {#if tasks.some((task) => !task.start || !task.end)}<p class="empty">{$t('未设置起止日期的任务不会显示在甘特图中。')}</p>{/if}
   {/if}
   {#if loading}<p role="status">{$t('正在加载…')}</p>{/if}

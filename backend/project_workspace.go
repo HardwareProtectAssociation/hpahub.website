@@ -64,6 +64,21 @@ func projectWriter(app core.App, project *core.Record, auth *core.Record) bool {
 	return err == nil
 }
 
+func projectParticipant(app core.App, project, auth *core.Record) bool {
+	if auth == nil {
+		return false
+	}
+	viewer, linked, err := personalCenterOwner(app, auth)
+	if err != nil || !linked {
+		return false
+	}
+	if project.GetString("owner_user_id") == viewer.Id {
+		return true
+	}
+	_, err = app.FindFirstRecordByFilter("project_members", `project_id = {:project} && user_id = {:user} && status = "active"`, dbx.Params{"project": project.Id, "user": viewer.Id})
+	return err == nil
+}
+
 func workspaceTaskData(task *core.Record) map[string]any {
 	date := func(field string) string {
 		if task.GetString(field) == "" {
@@ -105,9 +120,26 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 		}
 		items := make([]map[string]any, 0, len(rows))
 		for _, row := range rows {
-			items = append(items, workspaceTaskData(row))
+			item := workspaceTaskData(row)
+			delete(item, "description")
+			items = append(items, item)
 		}
-		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": offset + len(items), "canWrite": projectWriter(e.App, project, e.Auth)})
+		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": offset + len(items), "canWrite": projectWriter(e.App, project, e.Auth), "canViewDetail": projectParticipant(e.App, project, e.Auth)})
+	})
+	e.Router.GET("/api/hpahub/projects/{id}/tasks/{task}", func(e *core.RequestEvent) error {
+		noCache(e)
+		project, err := getProject(e)
+		if err != nil {
+			return err
+		}
+		if !projectParticipant(e.App, project, e.Auth) {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
+		task, err := e.App.FindRecordById("project_tasks", e.Request.PathValue("task"))
+		if err != nil || task.GetString("project_id") != project.Id {
+			return e.NotFoundError("Not found.", nil)
+		}
+		return e.JSON(200, workspaceTaskData(task))
 	})
 	save := func(e *core.RequestEvent, create bool) error {
 		noCache(e)

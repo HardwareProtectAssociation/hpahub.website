@@ -93,7 +93,7 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 		mux.ServeHTTP(res, req)
 		return res
 	}
-	body := `{"title":"Task","status":"open","start":"2026-12-01","end":"2026-12-10"}`
+	body := `{"title":"Task","description":"Private details","status":"open","start":"2026-12-01","end":"2026-12-10"}`
 	if res := call("POST", path, "", body); res.Code != http.StatusForbidden {
 		t.Fatalf("anonymous write: %d", res.Code)
 	}
@@ -113,6 +113,15 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 			t.Fatal(err)
 		}
 		id = item.ID
+	}
+	if res := call("GET", path, "", ""); strings.Contains(res.Body.String(), "Private details") {
+		t.Fatalf("public list exposed description: %s", res.Body.String())
+	}
+	if res := call("GET", path+"/"+id, "", ""); res.Code != http.StatusForbidden {
+		t.Fatalf("anonymous detail: %d", res.Code)
+	}
+	if res := call("GET", path+"/"+id, token, ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "Private details") {
+		t.Fatalf("owner detail: %d %s", res.Code, res.Body.String())
 	}
 	res := call("PATCH", path+"/"+id, token, `{"title":"Updated","status":"completed","start":"2026-12-01","end":"2026-12-11"}`)
 	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"completed"`) {
@@ -154,6 +163,27 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	guestToken, err := guest.NewAuthToken()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if res := call("GET", path+"/"+id, guestToken, ""); res.Code != http.StatusForbidden {
+		t.Fatalf("nonparticipant detail: %d", res.Code)
+	}
+	members, err := app.FindCollectionByNameOrId("project_members")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readonly := core.NewRecord(members)
+	readonly.Set("project_id", project.Id)
+	readonly.Set("user_id", guest.Id)
+	readonly.Set("status", "active")
+	readonly.Set("joined_at", "2026-12-01 00:00:00.000Z")
+	if err := app.Save(readonly); err != nil {
+		t.Fatal(err)
+	}
+	if res := call("GET", path+"/"+id, guestToken, ""); res.Code != http.StatusOK {
+		t.Fatalf("readonly participant detail: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("PATCH", path+"/"+id, guestToken, body); res.Code != http.StatusForbidden {
+		t.Fatalf("readonly participant write: %d", res.Code)
 	}
 	visitor := core.NewRecord(users)
 	visitor.SetEmail("task-visitor@example.com")
