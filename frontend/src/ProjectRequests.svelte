@@ -37,8 +37,8 @@
 <section class="requests" aria-labelledby="requests-title">
   <header><div><p>{$t('对外协作')}</p><h2 id="requests-title">{$t('资源请求')}</h2></div>{#if canWrite}<button class="primary" type="button" on:click={() => open = !open}>{$t('新建请求')}</button>{/if}</header>
   {#if open}<form on:submit|preventDefault={submit}><label>{$t('请求标题')}<input bind:value={title} maxlength="160" required /></label><label>{$t('请求说明')}<textarea bind:value={description} maxlength="20000" rows="4" required></textarea></label><div class="actions"><button class="primary" disabled={busy}>{$t('提交请求')}</button><button type="button" on:click={() => open = false}>{$t('取消')}</button></div></form>{/if}
-  {#if error}<p class="message error" role="alert">{$t(error)}</p>{/if}
-  {#if items.length}<ul>{#each items as item (item.id)}<li><div><span class:closed={item.status === 'closed'} class="status">{$t(item.status === 'open' ? '进行中' : '已关闭')}</span><h3>{item.title}</h3><p>{item.description}</p></div>{#if canWrite}<button type="button" disabled={busy} on:click={() => toggle(item)}>{$t(item.status === 'open' ? '关闭请求' : '重新开启')}</button>{/if}</li>{/each}</ul>{:else if !loading}<p class="empty">{$t('暂无资源请求。')}</p>{/if}
+  {#if error}<p class="message error" role="alert">{$t(error)}</p>{#if !items.length}<button type="button" class="secondary" on:click={() => load()}>{$t('重试')}</button>{/if}{/if}
+  {#if items.length}<ul>{#each items as item (item.id)}<li><div><span class:closed={item.status === 'closed'} class="status">{$t(item.status === 'open' ? '进行中' : '已关闭')}</span><h3>{item.title}</h3><p>{item.description}</p></div>{#if canWrite}<button type="button" disabled={busy} on:click={() => toggle(item)}>{$t(item.status === 'open' ? '关闭请求' : '重新开启')}</button>{/if}</li>{/each}</ul>{:else if !loading && !error}<p class="empty">{$t('暂无资源请求。')}</p>{/if}
   {#if loading}<p role="status">{$t('正在加载…')}</p>{/if}
   {#if hasMore}<InfiniteScroll {hasMore} {loading} {error} on:load={() => load(true)} />{/if}
 </section>

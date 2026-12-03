@@ -33,8 +33,11 @@
 
 <div bind:this={sentinel} class="infinite-scroll-sentinel" aria-live="polite">
   {#if loading}<span role="status">{loadingLabel}</span>{/if}
+  {#if error && hasMore && !loading}<button type="button" on:click={() => dispatch('load')}>{$t('重试')}</button>{/if}
 </div>
 
 <style>
   .infinite-scroll-sentinel { min-height: 1px; display: grid; place-items: center; color: var(--ink-muted); font-size: 13px; }
+  button { min-height: 44px; padding: 8px 16px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--ink-primary); }
+  button:hover { border-color: var(--border-strong); background: var(--surface-tint); }
 </style>

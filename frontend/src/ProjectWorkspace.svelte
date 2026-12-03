@@ -67,7 +67,7 @@
 
 <section class="workspace" aria-label={$t('项目工作区')}>
   <header><div><p class="eyebrow">{$t('项目工作区')}</p><h2>{$t('任务与进度')}</h2></div>{#if canWrite}<button class="primary" type="button" on:click={() => edit()}>{$t('新建任务')}</button>{/if}</header>
-  {#if error}<p class="message error" role="alert">{$t(error)}</p>{/if}
+  {#if error}<p class="message error" role="alert">{$t(error)}</p>{#if !tasks.length && !editing}<button type="button" class="secondary" on:click={() => load()}>{$t('重试')}</button>{/if}{/if}
   {#if editing}
     <form class="task-form" on:submit|preventDefault={save}>
       <label>{$t('任务名称')}<input bind:value={title} maxlength="160" required /></label>
@@ -76,7 +76,7 @@
       <div class="actions"><button class="primary" type="submit" disabled={saving}>{$t('保存')}</button><button type="button" on:click={() => editing = null}>{$t('取消')}</button></div>
     </form>
   {/if}
-  {#if !tasks.length && !loading}<p class="empty">{$t('暂无任务。')}</p>{/if}
+  {#if !tasks.length && !loading && !error}<p class="empty">{$t('暂无任务。')}</p>{/if}
   {#if view === 'board' && tasks.length}
     <div class="board">{#each statuses as [key, label]}<section class="column" role="region" aria-label={$t(label)} on:dragover|preventDefault on:drop|preventDefault={() => moveTask(key)}><h3>{$t(label)}</h3>{#each tasks.filter((task) => task.status === key) as task (task.id)}<article class="task" draggable={canWrite} on:dragstart={() => draggedId = task.id} on:dragend={() => draggedId = ''}><strong>{task.title}</strong>{#if task.description}<p>{task.description}</p>{/if}{#if task.start || task.end}<small>{task.start || '—'} → {task.end || '—'}</small>{/if}{#if canWrite}<button type="button" on:click={() => edit(task)}>{$t('编辑')}</button>{/if}</article>{/each}</section>{/each}</div>
   {:else if view === 'gantt' && tasks.length}

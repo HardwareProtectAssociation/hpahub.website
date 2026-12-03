@@ -80,7 +80,7 @@
           <label class="hardware-search">{$t('搜索硬件')}<input type="search" bind:value={hardwareQuery} on:input={searchHardware} /></label>
           {#if selectedHardware.length}<div class="selected-hardware"><strong>{$t('已选择的硬件')}</strong>{#each selectedHardware as item (item.id)}<label class="hardware-option"><input type="checkbox" checked on:change={() => toggleHardware(item)} /><span>{item.brand} {item.name}</span></label>{/each}</div>{/if}
           <div class="hardware-results">{#each hardware as item (item.id)}<label class="hardware-option"><input type="checkbox" checked={selectedHardware.some((selected) => selected.id === item.id)} on:change={() => toggleHardware(item)} /><span>{item.brand} {item.name}</span></label>{/each}
-            {#if hwError}<p role="alert">{hwError}</p><button type="button" on:click={loadHardware}>{$t('重试')}</button>{:else if !hardware.length && !hwLoading && !hwHasMore}<p>{$t('暂无可关联硬件。')}</p>{/if}
+            {#if hwError}<p role="alert">{hwError}</p>{:else if !hardware.length && !hwLoading && !hwHasMore}<p>{$t('暂无可关联硬件。')}</p>{/if}
             <InfiniteScroll hasMore={hwHasMore} loading={hwLoading} error={hwError} on:load={loadHardware} />
           </div>
         </fieldset>
