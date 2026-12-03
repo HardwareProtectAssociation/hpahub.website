@@ -30,7 +30,7 @@
       <label><input type="radio" bind:group={value} value={value} /> {selectedName}</label>
     {/if}
     {#each items as member (member.id)}
-      <label><input type="radio" bind:group={value} value={member.id} /> <span>{member.name || member.identityCode}</span>{#if member.identityCode}<small>{member.identityCode}</small>{/if}</label>
+      <label><input type="radio" bind:group={value} value={member.id} on:change={() => selectedName = member.name || member.identityCode} /> <span>{member.name || member.identityCode}</span>{#if member.identityCode}<small>{member.identityCode}</small>{/if}</label>
     {/each}
     {#if error}<p role="alert">{$t(error)}</p>{:else if !items.length && !loading && !hasMore}<p>{$t('没有匹配的成员。')}</p>{/if}
     <InfiniteScroll {hasMore} {loading} {error} on:load={load} />

@@ -14,6 +14,7 @@
   let notice = '';
   let sending = false;
   let recipientId = '';
+  let recipientName = '';
   let subject = '';
   let content = '';
   let ownId = '';
@@ -79,6 +80,7 @@
     replyContext = msg;
     activeTab = 'compose';
     recipientId = msg.senderId;
+    recipientName = msg.senderName || msg.senderId;
     subject = msg.subject ? (/^re:\s/i.test(msg.subject) ? msg.subject : `Re: ${msg.subject}`) : '';
     content = '';
     notice = '';
@@ -88,6 +90,7 @@
   function cancelReply() {
     replyContext = null;
     recipientId = '';
+    recipientName = '';
     subject = '';
     content = '';
   }
@@ -106,6 +109,7 @@
       subject = '';
       content = '';
       recipientId = '';
+      recipientName = '';
       replyContext = null;
       notice = '消息已发送。';
     } catch (err) {
@@ -141,7 +145,7 @@
           <button type="button" class="reply-cancel" on:click={cancelReply}>{$t('取消回复')}</button>
         </div>
       {/if}
-      <MemberPicker {token} bind:value={recipientId} excludeId={ownId} selectedName={replyContext?.senderName || replyContext?.senderId || ''} />
+      <MemberPicker {token} bind:value={recipientId} bind:selectedName={recipientName} excludeId={ownId} />
       <label>{$t('主题')}<input bind:value={subject} maxlength="200" /></label>
       <label>{$t('内容')}<textarea bind:value={content} maxlength="5000" rows="5" required></textarea></label>
       <button type="submit" class="primary" disabled={sending}>{sending ? $t('正在发送…') : $t('发送')}</button>
