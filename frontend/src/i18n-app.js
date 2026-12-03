@@ -1,4 +1,5 @@
 export default {
+  '消息分类': ['訊息分類', 'メッセージの分類', 'Message categories'],
   '最多10个字': ['最多10個字', '10文字以内', 'Up to 10 characters'],
   '官方头衔名称': ['官方頭銜名稱', '公式称号名', 'Official title name'],
   '撤销官方头衔 {name}': ['撤銷官方頭銜 {name}', '公式称号 {name} を取り消す', 'Revoke official title {name}'],

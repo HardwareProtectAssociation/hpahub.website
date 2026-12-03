@@ -1,7 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { t } from './i18n.js';
-  import Select from './Select.svelte';
+  import MemberPicker from './MemberPicker.svelte';
   import InfiniteScroll from './InfiniteScroll.svelte';
 
   export let token;
@@ -15,7 +15,7 @@
   let recipientId = '';
   let subject = '';
   let content = '';
-  let members = [];
+  let ownId = '';
   let activeTab = 'inbox';
   let hasMore = false;
   let offset = 0;
@@ -38,9 +38,8 @@
     loading = true;
     error = '';
     try {
-      const [msgData, memberData, center] = await Promise.all([
+      const [msgData, center] = await Promise.all([
         request(`/api/hpahub/me/messages?limit=51&offset=${append ? offset : 0}`),
-        members.length ? Promise.resolve(null) : request('/api/hpahub/members'),
         request('/api/hpahub/me/center'),
       ]);
       const page = msgData.items || [];
@@ -48,7 +47,7 @@
       messages = append ? [...messages, ...page.slice(0, 50)] : page.slice(0, 50);
       offset = messages.length;
       unreadCount = msgData.unreadCount || 0;
-      if (memberData) members = (memberData.items || []).filter((m) => m.id && m.id !== center.profile.id);
+      ownId = center.profile.id;
     } catch (err) {
       error = err.message || String(err);
     } finally {
@@ -77,9 +76,6 @@
     replyContext = msg;
     activeTab = 'compose';
     recipientId = msg.senderId;
-    if (!members.some((member) => member.id === msg.senderId)) {
-      members = [...members, { id: msg.senderId, name: msg.senderName || msg.senderId }];
-    }
     subject = msg.subject ? (/^re:\s/i.test(msg.subject) ? msg.subject : `Re: ${msg.subject}`) : '';
     content = '';
     notice = '';
@@ -143,7 +139,7 @@
           <button type="button" class="reply-cancel" on:click={cancelReply}>{$t('取消回复')}</button>
         </div>
       {/if}
-      <div class="select-field"><span>{$t('收件人')}</span><Select bind:value={recipientId} ariaLabel={$t('选择成员')} options={[{ value: '', label: $t('选择成员') }, ...members.map((member) => ({ value: member.id, label: member.name || member.id }))]} /></div>
+      <MemberPicker {token} bind:value={recipientId} excludeId={ownId} selectedName={replyContext?.senderName || replyContext?.senderId || ''} />
       <label>{$t('主题')}<input bind:value={subject} maxlength="200" /></label>
       <label>{$t('内容')}<textarea bind:value={content} maxlength="5000" rows="5" required></textarea></label>
       <button type="submit" class="primary" disabled={sending}>{sending ? $t('正在发送…') : $t('发送')}</button>
