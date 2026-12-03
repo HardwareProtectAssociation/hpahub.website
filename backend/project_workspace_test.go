@@ -88,6 +88,8 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	}
 	path := "/api/hpahub/projects/" + project.Id + "/tasks"
 	participantsPath := "/api/hpahub/projects/" + project.Id + "/participants"
+	publicParticipantsPath := "/api/hpahub/projects/" + project.Id + "/public-participants"
+	projectHomePath := "/api/hpahub/projects/" + project.Id + "/home"
 	call := func(method, url, auth, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, url, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
@@ -110,6 +112,26 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	}
 	if res := call("GET", participantsPath, token, ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), owner.Id) {
 		t.Fatalf("project owner missing from assignees: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("GET", publicParticipantsPath, "", ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), owner.Id) || strings.Contains(res.Body.String(), "duties") {
+		t.Fatalf("public participant page should expose only avatar cards: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("GET", projectHomePath, "", ""); res.Code != http.StatusOK || strings.Contains(res.Body.String(), "description") || strings.Contains(res.Body.String(), "members") {
+		t.Fatalf("project home should return its compact view: %d %s", res.Code, res.Body.String())
+	}
+	project.Set("is_private", true)
+	if err := app.Save(project); err != nil {
+		t.Fatal(err)
+	}
+	if res := call("GET", publicParticipantsPath, "", ""); res.Code != http.StatusNotFound {
+		t.Fatalf("private project participants visible anonymously: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("GET", projectHomePath, "", ""); res.Code != http.StatusNotFound {
+		t.Fatalf("private project home visible anonymously: %d %s", res.Code, res.Body.String())
+	}
+	project.Set("is_private", false)
+	if err := app.Save(project); err != nil {
+		t.Fatal(err)
 	}
 	if res := call("POST", path, token, `{"title":"Task","status":"open","start":"2026-12-10","end":"2026-12-01"}`); res.Code != http.StatusBadRequest {
 		t.Fatalf("invalid dates: %d", res.Code)

@@ -95,6 +95,19 @@ func TestPublicProjectRoutes(t *testing.T) {
 	if listed.Items[0].OwnerName != "项目负责人" {
 		t.Fatalf("owner name = %q", listed.Items[0].OwnerName)
 	}
+	home := request("/api/hpahub/projects/" + approved.Id + "/home")
+	if home.Code != http.StatusOK {
+		t.Fatalf("project home status = %d: %s", home.Code, home.Body.String())
+	}
+	var homePayload map[string]json.RawMessage
+	if err := json.Unmarshal(home.Body.Bytes(), &homePayload); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"members", "description", "stages", "duties"} {
+		if _, exists := homePayload[key]; exists {
+			t.Fatalf("project home includes full-detail field %q: %s", key, home.Body.String())
+		}
+	}
 
 	detail := request("/api/hpahub/projects/" + approved.Id)
 	if detail.Code != http.StatusOK {

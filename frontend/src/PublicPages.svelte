@@ -64,6 +64,11 @@
   let memberHasMore = false;
   let memberLoading = false;
   let memberPageError = '';
+  let projectParticipants = [];
+  let participantOffset = 0;
+  let participantHasMore = false;
+  let participantLoading = false;
+  let participantError = '';
   const parts = pathname.split('/').filter(Boolean);
   const section = parts[0];
   const id = parts[1];
@@ -96,8 +101,8 @@
       return;
     }
     try {
-      const endpoint = section === 'community' ? 'members' : 'projects';
-      const response = await fetch(`/api/hpahub/${endpoint}${id ? '/' + encodeURIComponent(id) : ''}`, {
+      const endpoint = section === 'community' ? `members${id ? '/' + encodeURIComponent(id) : ''}` : id && pageAction !== 'content' ? `projects/${encodeURIComponent(id)}/home` : `projects${id ? '/' + encodeURIComponent(id) : ''}`;
+      const response = await fetch(`/api/hpahub/${endpoint}`, {
         cache: 'no-store',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
@@ -108,17 +113,18 @@
           const cover = await fetch(data.coverUrl, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
           if (cover.ok) privateCover = URL.createObjectURL(await cover.blob());
         }
-        await loadPublicProjectVersions();
-        if (token) {
-          await loadManagement();
+        if (pageAction === 'content') {
+          await loadPublicProjectVersions();
+          if (token) await loadManagement();
         }
-        if (data.canApply && token) {
+        if (pageAction === 'apply' && data.canApply && token) {
           try {
             const response = await fetch('/api/hpahub/me/center', { cache: 'no-store', headers: { Authorization: `Bearer ${token}` } });
             if (!response.ok) throw new Error();
             identityOptions = (await response.json()).identityOptions || [];
           } catch { applyError = '身份列表加载失败，请刷新页面重试。'; }
         }
+        if (!pageAction) await loadProjectParticipants();
       }
       if (section === 'community' && id) {
         const candidates = [
@@ -132,6 +138,23 @@
     } catch (e) { error = e.message; } finally { loading = false; }
   });
   onDestroy(() => { if (privateCover) URL.revokeObjectURL(privateCover); });
+  async function loadProjectParticipants() {
+    if (participantLoading || (participantOffset > 0 && !participantHasMore)) return;
+    participantLoading = true;
+    participantError = '';
+    try {
+      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(id)}/public-participants?offset=${participantOffset}`, {
+        cache: 'no-store',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!response.ok) throw new Error(translate('成员加载失败。'));
+      const page = await response.json();
+      projectParticipants = [...projectParticipants, ...(page.items || [])];
+      participantOffset = page.nextOffset ?? participantOffset + (page.items || []).length;
+      participantHasMore = !!page.hasMore;
+    } catch (e) { participantError = e.message; }
+    finally { participantLoading = false; }
+  }
   async function loadMoreProjects() {
     if (projectPageLoading || (projectOffset > 0 && !projectHasMore)) return;
     projectPageLoading = true;
@@ -743,16 +766,29 @@
           </div>{/if}
         </header>
         <TabList bind:value={projectContentTab} idPrefix="project" label={$t('项目页面分类')} options={[{ value: 'content', label: $t('项目内容') }, { value: 'people', label: $t('人员安排') }, { value: 'planning', label: $t('项目规划') }, { value: 'progress', label: $t('项目进度') }]} />
+      {:else if pageAction === 'workspace'}
+        <a class="project-back-link" href={'/showcase/' + encodeURIComponent(data.id)}>{$t('返回项目信息')}</a>
+        <header class="project-workspace-heading"><h1>{data.title}</h1></header>
+        <ProjectDetailWorkspace projectId={data.id} {token} isOwner={data.isOwner} canManage={data.canManage} canWrite={data.canWrite} canViewApplications={data.alreadyMember || data.isOwner} />
       {:else}
       <a class="project-back-link" href="/showcase">{$t('返回项目列表')}</a>
       <header class="project-detail-head">
-        <div class="project-meta">{#if data.projectNumber}<span class="project-number">{data.projectNumber}</span>{/if}{#if data.private}<span class="project-status">{$t('私有项目')}</span>{/if}</div>
         <h1>{data.title}</h1>
-        <p class="project-description">{data.summary || $t('未填写')}</p>
-        {#if data.description}<details><summary>{$t('查看项目详情')}</summary><MarkdownContent text={data.description} /></details>{/if}
+        {#if data.summary}<p class="project-description">{data.summary}</p>{/if}
         {#if data.private ? privateCover : data.coverUrl}<img class="project-detail-cover" src={data.private ? privateCover : data.coverUrl} alt={data.title} />{/if}
       </header>
-      <ProjectDetailWorkspace projectId={data.id} {token} isOwner={data.isOwner} canManage={data.canManage} canWrite={data.canWrite} canViewApplications={data.alreadyMember || data.isOwner} />
+      <section class="project-home-participants" aria-label={$t('项目参与者')}>
+        {#each projectParticipants as member (member.id)}
+          {#if member.avatarUrl}<img src={member.avatarUrl} alt={member.name} title={member.name} loading="lazy" />{:else}<span class="relationship-avatar" title={member.name} aria-label={member.name}></span>{/if}
+        {/each}
+      </section>
+      {#if participantError}<p class="message error" role="alert">{$t(participantError)}</p>{/if}
+      {#if !projectParticipants.length && participantLoading}<p role="status">{$t('正在加载…')}</p>{:else if !projectParticipants.length && !participantError}<p class="relationship-empty">{$t('暂无协作成员。')}</p>{/if}
+      {#if participantHasMore}<InfiniteScroll hasMore={participantHasMore} loading={participantLoading} error={participantError} on:load={loadProjectParticipants} />{/if}
+      <nav class="project-home-actions" aria-label={$t('项目工作区')}>
+        <a class="primary" href={'/showcase/' + encodeURIComponent(data.id) + '/workspace'}>{$t('项目工作区')}</a>
+        {#if data.canApply}<a class="secondary" href={'/showcase/' + encodeURIComponent(data.id) + '/apply'}>{$t('申请加入')}</a>{/if}
+      </nav>
       {/if}
       {#if pageAction === 'content'}
       {#if projectContentTab === 'content'}
@@ -1237,6 +1273,11 @@
   .project-card p.project-owner { margin-bottom: 0; }
   .project-description { margin-top: 16px; max-width: 70ch; white-space: pre-wrap; color: var(--ink-secondary); }
   .project-detail-head { margin: 24px 0 32px; }
+  .project-workspace-heading { margin: 20px 0; }
+  .project-workspace-heading h1 { margin: 0; }
+  .project-home-participants { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0; }
+  .project-home-participants img, .project-home-participants .relationship-avatar { width: 40px; height: 40px; flex: 0 0 40px; border: 1px solid var(--border-subtle); border-radius: 50%; object-fit: cover; }
+  .project-home-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 24px 0; }
   .project-detail-head a { text-decoration: none; }
   .project-information { margin: 20px 0; }
   .project-information-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 10px; }

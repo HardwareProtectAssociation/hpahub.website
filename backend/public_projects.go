@@ -114,6 +114,21 @@ type publicProjectDetail struct {
 	CanManage                bool                  `json:"canManage"`
 }
 
+type publicProjectHome struct {
+	ID                       string `json:"id"`
+	Title                    string `json:"title"`
+	Summary                  string `json:"summary"`
+	CoverURL                 string `json:"coverUrl,omitempty"`
+	Private                  bool   `json:"private"`
+	ConfidentialityRequested bool   `json:"confidentialityRequested"`
+	CanApply                 bool   `json:"canApply"`
+	ApplicationPending       bool   `json:"applicationPending"`
+	AlreadyMember            bool   `json:"alreadyMember"`
+	IsOwner                  bool   `json:"isOwner"`
+	CanManage                bool   `json:"canManage"`
+	CanWrite                 bool   `json:"canWrite"`
+}
+
 type managedProject struct {
 	ID                 string `json:"id"`
 	ProjectNumber      string `json:"projectNumber"`
@@ -150,6 +165,41 @@ func publicProjectInfoSnapshot(project *core.Record) map[string]any {
 // pending and rejected projects stay private.
 func bindPublicProjectRoutes(e *core.ServeEvent) {
 	bindProjectManagementRoutes(e)
+	e.Router.GET("/api/hpahub/projects/{id}/home", func(e *core.RequestEvent) error {
+		noCache(e)
+		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
+		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" || !projectCanView(e.App, project, e.Auth) {
+			return e.NotFoundError("Not found.", nil)
+		}
+		home := publicProjectHome{
+			ID: project.Id, Title: project.GetString("title"), Summary: project.GetString("summary"),
+			CoverURL: projectCoverURL(project), Private: project.GetBool("is_private"),
+			ConfidentialityRequested: project.GetBool("confidentiality_requested"),
+			AlreadyMember:            projectParticipant(e.App, project, e.Auth),
+			CanManage:                projectManager(e.App, project, e.Auth), CanWrite: projectWriter(e.App, project, e.Auth),
+		}
+		if e.Auth != nil {
+			viewer, linked, err := personalCenterOwner(e.App, e.Auth)
+			if err != nil {
+				return e.InternalServerError("Unable to load project access.", err)
+			}
+			if linked && viewer.Id == project.GetString("owner_user_id") {
+				home.IsOwner = true
+			}
+			if linked && !home.IsOwner {
+				hasPending := false
+				pending, err := e.App.FindFirstRecordByFilter("project_join_requests", `project_id = {:project} && user_id = {:user} && status = "pending"`, dbx.Params{"project": project.Id, "user": viewer.Id})
+				if err == nil {
+					hasPending = true
+					home.ApplicationPending = pending.GetString("source") != "improvement"
+				} else if !errors.Is(err, sql.ErrNoRows) {
+					return e.InternalServerError("Unable to load project application.", err)
+				}
+				home.CanApply = !home.AlreadyMember && !hasPending && internalRole(viewer) && project.GetString("execution_status") != "completed" && project.GetString("collaboration_mode") != "independent"
+			}
+		}
+		return e.JSON(200, home)
+	})
 	e.Router.GET("/api/hpahub/projects/{id}/cover", func(e *core.RequestEvent) error {
 		noCache(e)
 		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))

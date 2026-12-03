@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"errors"
 	"strconv"
 	"strings"
@@ -93,6 +94,65 @@ func projectCanComment(app core.App, project, auth *core.Record) bool {
 		}
 	}
 	return projectParticipant(app, project, auth) || internalRole(auth)
+}
+
+func projectParticipantsPage(app core.App, project, viewer *core.Record, offset int) (map[string]any, error) {
+	ownerID := project.GetString("owner_user_id")
+	ownerIsMember := false
+	if _, err := app.FindFirstRecordByFilter("project_members", `project_id = {:project} && user_id = {:user} && status = "active"`, dbx.Params{"project": project.Id, "user": ownerID}); err == nil {
+		ownerIsMember = true
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	memberOffset := offset
+	if !ownerIsMember && offset > 0 {
+		memberOffset--
+	}
+	rows, err := app.FindRecordsByFilter("project_members", `project_id = {:project} && status = "active"`, "joined_at,id", 21, memberOffset, dbx.Params{"project": project.Id})
+	if err != nil {
+		return nil, err
+	}
+	items := make([]map[string]string, 0, 20)
+	limit := 20
+	ownerAdded := false
+	if !ownerIsMember && offset == 0 {
+		owner, err := app.FindRecordById("users", ownerID)
+		if err != nil {
+			return nil, err
+		}
+		ownerAdded = true
+		items = append(items, projectParticipantCard(app, owner, project, viewer))
+		limit--
+	}
+	more := len(rows) > limit
+	if more {
+		rows = rows[:limit]
+	}
+	for _, row := range rows {
+		user, err := app.FindRecordById("users", row.GetString("user_id"))
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, projectParticipantCard(app, user, project, viewer))
+	}
+	nextOffset := offset + len(rows)
+	if ownerAdded {
+		nextOffset++
+	}
+	return map[string]any{"items": items, "hasMore": more, "nextOffset": nextOffset}, nil
+}
+
+func projectParticipantCard(app core.App, user, project, viewer *core.Record) map[string]string {
+	name := publicPersonName(user)
+	hidden := profileSectionHidden(user, "projects") || profileSectionHiddenForViewer(app, user, "project:"+project.Id, viewer)
+	if hidden {
+		name = maskedText(name)
+	}
+	avatar := ""
+	if !hidden && user.GetBool("profilePublic") && !profileSectionHidden(user, "avatar") && user.GetString("avatar") != "" {
+		avatar = contentURL("members", user.Id, "avatar")
+	}
+	return map[string]string{"id": user.Id, "name": name, "avatarUrl": avatar}
 }
 
 func projectManager(app core.App, project, auth *core.Record) bool {
@@ -281,82 +341,32 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 		}
 		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": offset + len(items), "canWrite": projectWriter(e.App, project, e.Auth), "canViewDetail": projectParticipant(e.App, project, e.Auth), "canManage": projectManager(e.App, project, e.Auth)})
 	})
-	e.Router.GET("/api/hpahub/projects/{id}/participants", func(e *core.RequestEvent) error {
-		noCache(e)
-		project, err := getProject(e)
-		if err != nil {
-			return err
-		}
-		if !projectParticipant(e.App, project, e.Auth) {
-			return e.ForbiddenError("Insufficient permissions.", nil)
-		}
-		offset := 0
-		if raw := e.Request.URL.Query().Get("offset"); raw != "" {
-			offset, err = strconv.Atoi(raw)
-			if err != nil || offset < 0 || offset%20 != 0 {
-				return e.BadRequestError("Invalid participant offset.", nil)
-			}
-		}
-		ownerIsMember := false
-		if _, err := e.App.FindFirstRecordByFilter("project_members", `project_id = {:project} && user_id = {:user} && status = "active"`, dbx.Params{"project": project.Id, "user": project.GetString("owner_user_id")}); err == nil {
-			ownerIsMember = true
-		}
-		memberOffset := offset
-		if !ownerIsMember && offset > 0 {
-			memberOffset--
-		}
-		rows, err := e.App.FindRecordsByFilter("project_members", `project_id = {:project} && status = "active"`, "joined_at,id", 21, memberOffset, dbx.Params{"project": project.Id})
-		if err != nil {
-			return e.InternalServerError("Unable to load participants.", err)
-		}
-		items := make([]map[string]string, 0, 20)
-		limit := 20
-		ownerAdded := false
-		if !ownerIsMember {
-			if offset == 0 {
-				owner, err := e.App.FindRecordById("users", project.GetString("owner_user_id"))
-				if err == nil {
-					ownerAdded = true
-					name := publicPersonName(owner)
-					hidden := profileSectionHidden(owner, "projects") || profileSectionHiddenForViewer(e.App, owner, "project:"+project.Id, e.Auth)
-					if hidden {
-						name = maskedText(name)
-					}
-					avatar := ""
-					if !hidden && owner.GetBool("profilePublic") && !profileSectionHidden(owner, "avatar") && owner.GetString("avatar") != "" {
-						avatar = contentURL("members", owner.Id, "avatar")
-					}
-					items = append(items, map[string]string{"id": owner.Id, "name": name, "avatarUrl": avatar})
-				}
-				limit--
-			}
-		}
-		more := len(rows) > limit
-		if more {
-			rows = rows[:limit]
-		}
-		for _, row := range rows {
-			user, err := e.App.FindRecordById("users", row.GetString("user_id"))
+	participantsRoute := func(requireParticipant bool) func(*core.RequestEvent) error {
+		return func(e *core.RequestEvent) error {
+			noCache(e)
+			project, err := getProject(e)
 			if err != nil {
-				continue
+				return err
 			}
-			name := publicPersonName(user)
-			hidden := profileSectionHidden(user, "projects") || profileSectionHiddenForViewer(e.App, user, "project:"+project.Id, e.Auth)
-			if hidden {
-				name = maskedText(name)
+			if requireParticipant && !projectParticipant(e.App, project, e.Auth) {
+				return e.ForbiddenError("Insufficient permissions.", nil)
 			}
-			avatar := ""
-			if !hidden && user.GetBool("profilePublic") && !profileSectionHidden(user, "avatar") && user.GetString("avatar") != "" {
-				avatar = contentURL("members", user.Id, "avatar")
+			offset := 0
+			if raw := e.Request.URL.Query().Get("offset"); raw != "" {
+				offset, err = strconv.Atoi(raw)
+				if err != nil || offset < 0 || offset%20 != 0 {
+					return e.BadRequestError("Invalid participant offset.", nil)
+				}
 			}
-			items = append(items, map[string]string{"id": user.Id, "name": name, "avatarUrl": avatar})
+			page, err := projectParticipantsPage(e.App, project, e.Auth, offset)
+			if err != nil {
+				return e.InternalServerError("Unable to load participants.", err)
+			}
+			return e.JSON(200, page)
 		}
-		nextOffset := offset + len(rows)
-		if ownerAdded {
-			nextOffset++
-		}
-		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": nextOffset})
-	})
+	}
+	e.Router.GET("/api/hpahub/projects/{id}/participants", participantsRoute(true))
+	e.Router.GET("/api/hpahub/projects/{id}/public-participants", participantsRoute(false))
 	e.Router.POST("/api/hpahub/projects/{id}/tasks/{task}/position", func(e *core.RequestEvent) error {
 		noCache(e)
 		project, err := getProject(e)
