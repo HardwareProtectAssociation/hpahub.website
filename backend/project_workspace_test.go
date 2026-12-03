@@ -98,7 +98,13 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 		mux.ServeHTTP(res, req)
 		return res
 	}
-	body := `{"title":"Task","description":"Private details","status":"open","start":"2026-12-01","end":"2026-12-10"}`
+	location, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseStart := time.Now().In(location).AddDate(0, 0, -2)
+	baseEnd := baseStart.AddDate(0, 0, 9)
+	body := fmt.Sprintf(`{"title":"Task","description":"Private details","status":"open","start":%q,"end":%q}`, baseStart.Format("2006-01-02"), baseEnd.Format("2006-01-02"))
 	if res := call("POST", path, "", body); res.Code != http.StatusForbidden {
 		t.Fatalf("anonymous write: %d", res.Code)
 	}
@@ -312,11 +318,68 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	if res := call("POST", dependency, token, ""); res.Code != http.StatusOK {
 		t.Fatalf("add dependency: %d %s", res.Code, res.Body.String())
 	}
+	type taskSchedule struct {
+		Start    string `json:"start"`
+		End      string `json:"end"`
+		Revision int    `json:"revision"`
+	}
+	decodeSchedule := func(taskID string) taskSchedule {
+		t.Helper()
+		response := call("GET", path+"/"+taskID, token, "")
+		var schedule taskSchedule
+		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &schedule) != nil {
+			t.Fatalf("load schedule: %d %s", response.Code, response.Body.String())
+		}
+		return schedule
+	}
+	successorStart := baseEnd.AddDate(0, 0, 12)
+	successorEnd := successorStart.AddDate(0, 0, 2)
+	var successorID string
+	if res := call("POST", path, token, fmt.Sprintf(`{"title":"Schedule successor","status":"open","start":%q,"end":%q}`, successorStart.Format("2006-01-02"), successorEnd.Format("2006-01-02"))); res.Code != http.StatusOK {
+		t.Fatalf("create schedule successor: %d %s", res.Code, res.Body.String())
+	} else {
+		var successor struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(res.Body.Bytes(), &successor); err != nil || successor.ID == "" {
+			t.Fatalf("successor id missing: %v %s", err, res.Body.String())
+		}
+		successorID = successor.ID
+		if res := call("POST", path+"/"+successorID+"/predecessors/"+id, token, ""); res.Code != http.StatusOK {
+			t.Fatalf("link schedule successor: %d %s", res.Code, res.Body.String())
+		}
+		targetSchedule := decodeSchedule(id)
+		lockedStart, _ := time.Parse("2006-01-02", targetSchedule.Start)
+		if res := call("PATCH", path+"/"+id+"/schedule", token, fmt.Sprintf(`{"start":%q,"end":%q,"revision":%d}`, lockedStart.AddDate(0, 0, 1).Format("2006-01-02"), targetSchedule.End, targetSchedule.Revision)); res.Code != http.StatusBadRequest {
+			t.Fatalf("schedule changed dependency-controlled start: %d %s", res.Code, res.Body.String())
+		}
+		oldEnd, _ := time.Parse("2006-01-02", targetSchedule.End)
+		resizedEnd := oldEnd.AddDate(0, 0, 6)
+		if res := call("PATCH", path+"/"+id+"/schedule", token, fmt.Sprintf(`{"start":%q,"end":%q,"revision":%d}`, targetSchedule.Start, resizedEnd.Format("2006-01-02"), targetSchedule.Revision)); res.Code != http.StatusOK {
+			t.Fatalf("resize task end: %d %s", res.Code, res.Body.String())
+		}
+		if schedule := decodeSchedule(id); schedule.Start != targetSchedule.Start || schedule.End != resizedEnd.Format("2006-01-02") {
+			t.Fatalf("unexpected resized task dates: %+v", schedule)
+		}
+		if schedule := decodeSchedule(successorID); schedule.Start != resizedEnd.Format("2006-01-02") || schedule.End != resizedEnd.AddDate(0, 0, 2).Format("2006-01-02") {
+			t.Fatalf("successor did not follow resized task: %+v", schedule)
+		}
+	}
 	if err := rollOverdueProjectSchedules(app, "2090-01-10"); err != nil {
 		t.Fatal(err)
 	}
-	if res := call("GET", path+"/"+id, token, ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"start":"2090-01-10"`) {
-		t.Fatalf("overdue rollover: %d %s", res.Code, res.Body.String())
+	if schedule := decodeSchedule(id); schedule.Start != "2090-01-10" || schedule.End != "2090-01-25" {
+		t.Fatalf("overdue rollover: %+v", schedule)
+	}
+	if schedule := decodeSchedule(successorID); schedule.Start != "2090-01-25" || schedule.End != "2090-01-27" {
+		t.Fatalf("overdue successor rollover: %+v", schedule)
+	}
+	predecessorSchedule := decodeSchedule(firstID)
+	if res := call("PATCH", path+"/"+firstID+"/schedule", token, fmt.Sprintf(`{"start":"2090-01-20","end":"2090-01-30","revision":%d}`, predecessorSchedule.Revision)); res.Code != http.StatusOK {
+		t.Fatalf("move task without predecessors: %d %s", res.Code, res.Body.String())
+	}
+	if schedule := decodeSchedule(id); schedule.Start != "2090-01-30" || schedule.End != "2090-02-14" {
+		t.Fatalf("dependent task did not follow moved predecessor: %+v", schedule)
 	}
 	current, err := app.FindRecordById("project_tasks", id)
 	if err != nil {
@@ -414,7 +477,7 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 		Items   []map[string]any `json:"items"`
 		HasMore bool             `json:"hasMore"`
 	}
-	if err := json.Unmarshal(res.Body.Bytes(), &page); err != nil || len(page.Items) != 1 || page.HasMore {
+	if err := json.Unmarshal(res.Body.Bytes(), &page); err != nil || len(page.Items) != 2 || page.HasMore {
 		t.Fatalf("second page: %s %v", res.Body.String(), err)
 	}
 	expired, err := app.FindRecordById("project_tasks", firstID)

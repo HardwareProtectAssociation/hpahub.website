@@ -141,6 +141,11 @@ func workspaceTaskAssignees(app core.App, project, task *core.Record, auth *core
 func workspaceTaskPayload(app core.App, project, task *core.Record, auth *core.Record) (map[string]any, error) {
 	data := workspaceTaskData(task)
 	data["borderColor"] = task.GetString("border_color")
+	var predecessorCount int
+	if err := app.DB().NewQuery(`SELECT COUNT(*) FROM project_task_dependencies WHERE task_id = {:task}`).Bind(dbx.Params{"task": task.Id}).Row(&predecessorCount); err != nil {
+		return nil, err
+	}
+	data["hasPredecessors"] = predecessorCount > 0
 	location, err := time.LoadLocation("Asia/Shanghai")
 	if err == nil && task.GetString("planned_end") != "" && task.GetString("status") != "completed" && task.GetString("status") != "cancelled" {
 		data["overdue"] = data["end"].(string) < time.Now().In(location).Format("2006-01-02")
@@ -383,6 +388,70 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 		})
 		if err != nil {
 			return e.BadRequestError("Unable to move task.", err)
+		}
+		return e.JSON(200, map[string]any{"ok": true})
+	})
+	e.Router.PATCH("/api/hpahub/projects/{id}/tasks/{task}/schedule", func(e *core.RequestEvent) error {
+		noCache(e)
+		project, err := getProject(e)
+		if err != nil {
+			return err
+		}
+		if !projectWriter(e.App, project, e.Auth) {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
+		var input struct {
+			Start    string `json:"start"`
+			End      string `json:"end"`
+			Revision *int   `json:"revision"`
+		}
+		if err := e.BindBody(&input); err != nil || input.Revision == nil || input.Start == "" || input.End == "" {
+			return e.BadRequestError("Invalid task schedule.", nil)
+		}
+		start, startErr := time.Parse("2006-01-02", input.Start)
+		end, endErr := time.Parse("2006-01-02", input.End)
+		if startErr != nil || endErr != nil || end.Before(start) {
+			return e.BadRequestError("Invalid task schedule.", nil)
+		}
+		err = e.App.RunInTransaction(func(tx core.App) error {
+			latest, err := tx.FindRecordById("projects", project.Id)
+			if err != nil || !projectCanView(tx, latest, e.Auth) || !projectWriter(tx, latest, e.Auth) {
+				return e.ForbiddenError("Insufficient permissions.", nil)
+			}
+			task, err := tx.FindRecordById("project_tasks", e.Request.PathValue("task"))
+			if err != nil || task.GetString("project_id") != project.Id || task.GetString("deleted_at") != "" {
+				return e.NotFoundError("Not found.", nil)
+			}
+			if task.GetInt("revision") != *input.Revision {
+				return router.NewApiError(409, "Task has changed.", nil)
+			}
+			if input.Start != task.GetDateTime("planned_start").Time().Format("2006-01-02") {
+				predecessors, err := tx.FindRecordsByFilter("project_task_dependencies", "task_id = {:task}", "id", 1, 0, dbx.Params{"task": task.Id})
+				if err != nil {
+					return err
+				}
+				if len(predecessors) > 0 {
+					return e.BadRequestError("Start date is controlled by predecessors.", nil)
+				}
+			}
+			task.Set("planned_start", input.Start)
+			task.Set("planned_end", input.End)
+			task.Set("revision", task.GetInt("revision")+1)
+			if err := tx.Save(task); err != nil {
+				return e.BadRequestError("Unable to update task schedule.", err)
+			}
+			location, err := time.LoadLocation("Asia/Shanghai")
+			if err != nil {
+				return err
+			}
+			today, err := time.Parse("2006-01-02", time.Now().In(location).Format("2006-01-02"))
+			if err != nil {
+				return err
+			}
+			return updateProjectSchedule(tx, project.Id, task.Id, today)
+		})
+		if err != nil {
+			return err
 		}
 		return e.JSON(200, map[string]any{"ok": true})
 	})
