@@ -1,5 +1,5 @@
 <script>
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { t } from './i18n.js';
   import InfiniteScroll from './InfiniteScroll.svelte';
 
@@ -8,19 +8,21 @@
   export let excludeId = '';
   export let selectedName = '';
   let items = [], offset = 0, hasMore = true, loading = false, error = '';
+  const controller = new AbortController();
 
   async function load() {
     if (loading || !hasMore) return;
     loading = true; error = '';
     try {
-      const response = await fetch(`/api/hpahub/members?offset=${offset}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
+      const response = await fetch(`/api/hpahub/members?offset=${offset}`, { signal: controller.signal, headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
       if (!response.ok) throw new Error('成员加载失败。');
       const page = await response.json();
       items = [...items, ...page.items.filter((item) => item.id && item.id !== excludeId)];
       offset = page.nextOffset; hasMore = page.hasMore;
-    } catch (err) { error = err.message; } finally { loading = false; }
+    } catch (err) { if (err.name !== 'AbortError') error = err.message; } finally { loading = false; }
   }
   onMount(load);
+  onDestroy(() => controller.abort());
 </script>
 
 <fieldset class="member-picker">

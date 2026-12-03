@@ -39,7 +39,7 @@
     dispatch('load');
   }
 
-  onDestroy(() => observer?.disconnect());
+  onDestroy(() => { observer?.disconnect(); observer = null; });
 </script>
 
 <div bind:this={sentinel} class="infinite-scroll-sentinel" aria-live="polite" tabindex="-1">
