@@ -1,11 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { get } from 'svelte/store';
+import { readdir, readFile } from 'node:fs/promises';
 
 const storage = new Map([['language', 'ja']]);
 globalThis.localStorage = { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) };
 globalThis.document = { documentElement: {} };
 const { locale, t } = await import('./i18n.js');
+
+test('literal interface translations cover every supported language', async () => {
+  const dictionaries = await Promise.all(['./i18n-app.js', './i18n-hardware.js', './i18n-warehouse.js', './i18n-public.js'].map(path => import(path)));
+  const translations = Object.assign({}, ...dictionaries.map(module => module.default));
+  for (const file of (await readdir(new URL('.', import.meta.url))).filter(name => name.endsWith('.svelte'))) {
+    const source = await readFile(new URL(file, import.meta.url), 'utf8');
+    for (const [, key] of source.matchAll(/\$t\('([^']+)'/g)) {
+      if (/[\u4e00-\u9fff]/.test(key)) assert.ok(translations[key]?.length === 3 && translations[key].every(Boolean), `${file}: missing translation for ${key}`);
+    }
+  }
+});
 
 test('project workspace and personal homepage use all four languages', () => {
   const expected = {
