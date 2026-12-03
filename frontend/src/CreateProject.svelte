@@ -32,7 +32,7 @@
           throw new Error(failure.message || '项目已创建，但封面上传失败。');
         }
       }
-      location.assign('/showcase/' + encodeURIComponent(result.id));
+      location.assign('/showcase/' + encodeURIComponent(result.id) + '/workspace?view=manage');
     } catch (err) {
       error = err.message || String(err);
       creating = false;

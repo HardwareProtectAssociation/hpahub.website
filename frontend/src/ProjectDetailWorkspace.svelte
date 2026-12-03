@@ -11,7 +11,7 @@
   export let canManage = false;
   export let canWrite = false;
   export let canViewApplications = false;
-  let view = 'board';
+  let view = new URLSearchParams(location.search).get('view') === 'manage' && canManage ? 'manage' : 'board';
 </script>
 
 <TabList bind:value={view} idPrefix="workspace" label={$t('项目视图')} options={[
