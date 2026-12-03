@@ -35,12 +35,12 @@
 
 <section aria-label={$t('评论')}>
   <h4>{$t('评论')}</h4>
-  {#if error}<p class="message error" role="alert">{$t(error)}</p>{#if !items.length}<button type="button" on:click={() => load()}>{$t('重试')}</button>{/if}{/if}
+  {#if error}<p class="message error" role="alert">{$t(error)}</p>{#if !items.length}<button type="button" class="secondary" on:click={() => load()}>{$t('重试')}</button>{/if}{/if}
   {#if sent}<p role="status">{$t('评论已发送，请继续向下查看。')}</p>{/if}
   {#if !loading && !error && !items.length}<p>{$t('暂无评论。')}</p>{/if}
   <ol>{#each items as item (item.id)}<li><strong>{item.author}</strong> <time>{item.created}</time><p>{item.body}</p></li>{/each}</ol>
   {#if hasMore}<InfiniteScroll {hasMore} {loading} {error} on:load={() => load(true)} />{:else if loading}<p role="status">{$t('正在加载…')}</p>{/if}
-  {#if canComment}<form on:submit|preventDefault={submit}><label>{$t('发表评论')}<textarea bind:value={body} maxlength="20000" required rows="3"></textarea></label><button type="submit" disabled={saving || loading || !body.trim()}>{$t('发送')}</button></form>{/if}
+  {#if canComment}<form on:submit|preventDefault={submit}><label>{$t('发表评论')}<textarea bind:value={body} maxlength="20000" required rows="3"></textarea></label><button class="primary" type="submit" disabled={saving || loading || !body.trim()}>{$t('发送')}</button></form>{/if}
 </section>
 
 <style>

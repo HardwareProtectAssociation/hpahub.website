@@ -53,7 +53,7 @@
   onDestroy(() => { if (coverPreview) URL.revokeObjectURL(coverPreview); });
 </script>
 
-<svelte:element this={embedded ? 'section' : 'main'} class="dashboard create-project" class:embedded>
+<svelte:element this={embedded ? 'section' : 'main'} class="dashboard create-project project-flow" class:embedded>
   {#if !embedded}<div class="page-heading"><div><h1>{$t('发起项目')}<span class="heading-dot">.</span></h1></div></div>{/if}
   <form on:submit|preventDefault={createProject}>
     <label>{$t('项目名称')}<input bind:value={title} maxlength="160" required /></label>

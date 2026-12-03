@@ -53,7 +53,7 @@
   {#if !items.length && !loading && !error}<p>{$t('暂无评论。')}</p>{/if}
   <ol>{#each items as item (item.id)}<li><strong>{item.author}</strong> <time>{item.created}</time><p>{item.body}</p><div class="images">{#each item.urls as url}<a href={url} target="_blank" rel="noopener noreferrer"><img src={url} alt={$t('评论图片')} /></a>{/each}</div></li>{/each}</ol>
   {#if hasMore}<InfiniteScroll {hasMore} {loading} {error} on:load={() => load()} />{/if}
-  {#if canWrite}<div class="compose"><label>{$t('发表评论')}<textarea bind:value={body} maxlength="20000" rows="3"></textarea></label><label>{$t('添加图片（最多四张）')}<input bind:this={input} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple bind:files /></label><button type="button" disabled={busy || loading || (!body.trim() && !files?.length)} on:click={submit}>{$t('发送')}</button></div>{/if}
+  {#if canWrite}<div class="compose"><label>{$t('发表评论')}<textarea bind:value={body} maxlength="20000" rows="3"></textarea></label><label>{$t('添加图片（最多四张）')}<input bind:this={input} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple bind:files /></label><button class="primary" type="button" disabled={busy || loading || (!body.trim() && !files?.length)} on:click={submit}>{$t('发送')}</button></div>{/if}
 </section>
 <style>
   h4 { margin: 0 0 8px; } ol { list-style: none; padding: 0; } li { display: block; border-top: 1px solid var(--border-subtle); padding: 10px 0; } li p { white-space: pre-wrap; overflow-wrap: anywhere; } time { color: var(--ink-muted); font-size: 12px; } .images { display: flex; flex-wrap: wrap; gap: 8px; } img { max-width: 140px; max-height: 140px; object-fit: contain; } .compose { display: grid; gap: 8px; } .compose button { justify-self: start; }

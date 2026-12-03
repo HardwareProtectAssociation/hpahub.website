@@ -33,7 +33,7 @@
   onMount(() => load());
 </script>
 
-<section class="applications" aria-labelledby="applications-title">
+<section class="applications project-panel" aria-labelledby="applications-title">
   <header><div><p>{$t('项目协作')}</p><h2 id="applications-title">{$t('加入申请')}</h2></div><span>{$t('申请审批')}</span></header>
   {#if error}<p class="message error" role="alert">{$t(error)}</p>{/if}
   {#if items.length}
@@ -44,7 +44,7 @@
 </section>
 
 <style>
-  .applications { margin:28px 0; padding:24px; border:1px solid var(--border-subtle); border-radius:var(--radius-md); background:var(--surface); }
+  .applications { margin:28px 0; }
   header,li,.review-actions { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; }
   header p { margin:0; color:var(--ink-muted); font-size:12px; } h2 { margin:2px 0 0; font-size:22px; }
   header > span { color:var(--ink-muted); font-size:13px; }
@@ -53,5 +53,5 @@
   .applicant { flex:1 1 260px; min-width:0; } .applicant p { margin:6px 0; overflow-wrap:anywhere; } .applicant small { color:var(--ink-muted); }
   .review-actions { justify-content:flex-end; } .review-actions > span { color:var(--ink-muted); font-size:13px; }
   .empty { padding:20px 0; color:var(--ink-muted); }
-  @media(max-width:600px) { .applications { padding:16px; } .review-actions { justify-content:flex-start; } }
+  @media(max-width:600px) { .review-actions { justify-content:flex-start; } }
 </style>

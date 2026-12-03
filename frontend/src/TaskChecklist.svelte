@@ -36,9 +36,9 @@
   <h4>{$t('任务清单')}</h4>
   {#if error}<p role="alert">{$t(error)}</p>{/if}
   {#if !items.length && !loading && !error}<p>{$t('暂无清单项目。')}</p>{/if}
-  <ul>{#each items as item (item.id)}<li><label><input type="checkbox" checked={item.done} disabled={!canWrite || busy || loading} on:change={() => change('PATCH', item)} /> <span>{item.title}</span></label>{#if canWrite}<button type="button" disabled={busy || loading} on:click={() => change('DELETE', item)}>{$t('移除')}</button>{/if}</li>{/each}</ul>
+  <ul>{#each items as item (item.id)}<li><label><input type="checkbox" checked={item.done} disabled={!canWrite || busy || loading} on:change={() => change('PATCH', item)} /> <span>{item.title}</span></label>{#if canWrite}<button type="button" class="secondary" disabled={busy || loading} on:click={() => change('DELETE', item)}>{$t('移除')}</button>{/if}</li>{/each}</ul>
   {#if hasMore}<InfiniteScroll {hasMore} {loading} {error} on:load={() => load()} />{/if}
-  {#if canWrite}<div class="add"><label>{$t('新增清单项目')}<input bind:value={title} maxlength="500" /></label><button type="button" disabled={busy || loading || !title.trim()} on:click={() => change('POST')}>{$t('添加')}</button></div>{/if}
+  {#if canWrite}<div class="add"><label>{$t('新增清单项目')}<input bind:value={title} maxlength="500" /></label><button class="primary" type="button" disabled={busy || loading || !title.trim()} on:click={() => change('POST')}>{$t('添加')}</button></div>{/if}
 </section>
 <style>
   h4 { margin: 0 0 8px; } ul { padding: 0; list-style: none; } li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; } li label { display: flex; align-items: center; gap: 8px; } input[type="checkbox"] { width: auto; } .add { display: flex; align-items: end; gap: 8px; } .add label { flex: 1; }

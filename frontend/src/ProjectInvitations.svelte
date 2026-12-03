@@ -61,7 +61,7 @@
 </script>
 
 {#if invitations.length || loading || error || notice}
-  <section class="invitations" aria-labelledby="invitations-title">
+  <section class="invitations project-panel" aria-labelledby="invitations-title">
     <header><div><p>{$t('项目协作')}</p><h2 id="invitations-title">{$t('项目邀请')}</h2></div></header>
     {#if notice}<p class="message success" role="status">{$t(notice)} {#if acceptedProject}<a href={'/showcase/' + encodeURIComponent(acceptedProject.id)}>{$t('查看项目')} · {acceptedProject.title}</a>{/if}</p>{/if}
     {#if error}<p class="message error" role="alert">{$t(error)}</p>{/if}
@@ -79,7 +79,7 @@
 {/if}
 
 <style>
-  .invitations { margin: 0 0 24px; padding: 20px 24px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); }
+  .invitations { margin: 0 0 24px; }
   header, li, .actions { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; }
   header p { margin:0; color:var(--ink-muted); font-size:12px; }
   h2 { margin:2px 0 0; font-size:20px; }
@@ -90,5 +90,5 @@
   li small, .empty { color:var(--ink-muted); }
   .actions { justify-content:flex-end; }
   .message a { margin-left:8px; color:var(--accent-deep); }
-  @media(max-width:600px) { .invitations { padding:16px; } .actions { justify-content:flex-start; } }
+  @media(max-width:600px) { .actions { justify-content:flex-start; } }
 </style>

@@ -284,7 +284,7 @@
   onMount(load);
 </script>
 
-<main class="dashboard my-projects">
+<main class="dashboard my-projects project-flow">
   <div class="page-heading">
     <div><h1>{$t('我的项目')}<span class="heading-dot">.</span></h1><p>{$t('查看我发起、参与和关注的项目。')}</p></div>
     <div class="heading-actions"><a class="secondary" href="/showcase">{$t('项目大厅')}</a></div>
@@ -311,15 +311,15 @@
       <div class="project-list">
         {#each projectsFor(activeTab) as project}
           <article class="project-card">
-            {#if project.difficulty}<span class={`difficulty-star star-${difficultyRank(project.difficulty)}`} title={`${$t('项目级别')} ${project.difficulty}`} aria-label={`${$t('项目级别')} ${project.difficulty}`}><span class={`rank rank-text project-grade rank-${difficultyRank(project.difficulty)}`}>{project.difficulty}</span></span>{:else}<span class="difficulty-star star-0" title={$t('项目级别')} aria-label={$t('项目级别')}>?</span>{/if}
             <div class="project-meta">
+              <span class="project-level">{$t('项目级别')} {#if project.difficulty}<span class={`rank rank-text project-grade rank-${difficultyRank(project.difficulty)}`}>{project.difficulty}</span>{:else}{$t('待定')}{/if}</span>
               <span class:done={project.status === 'completed'} class="project-status">{$t(statusLabels[project.status] || project.status)}</span>
               {#if activeTab === 'initiated'}<span class="review">{$t(reviewLabels[project.reviewStatus] || project.reviewStatus)}</span><span class="version">{$t('版本')} {project.version || 1}</span>{/if}
             </div>
             <h2><a href={'/showcase/' + encodeURIComponent(project.id)}>{project.title}</a></h2>
             {#if project.projectNumber}<small class="project-number">{project.projectNumber}</small>{/if}
             <p class="project-owner">{#if project.ownerAvatarUrl}<img class="owner-avatar" src={project.ownerAvatarUrl} alt="" loading="lazy" />{:else}<span class="owner-avatar" aria-hidden="true"></span>{/if}{$t('负责人')}：<RedactedText text={project.ownerName || '—'} hidden={!!project.ownerRedacted} />{#if project.updated} · {$t('更新于')} {new Date(project.updated).toLocaleDateString()}{/if}</p>
-            {#if activeTab === 'initiated'}<div class="card-actions"><button type="button" class="manage-button" on:click={() => openManage(project)}>{$t('管理项目')}</button></div>{/if}
+            {#if activeTab === 'initiated'}<div class="card-actions"><button type="button" class="manage-button secondary" on:click={() => openManage(project)}>{$t('管理项目')}</button></div>{/if}
           </article>
         {/each}
       </div>
@@ -397,19 +397,20 @@
   .my-projects .page-heading { margin-top: 0; align-items: center; gap: 20px; }
   .my-projects .page-heading .secondary { width: auto; min-height: 44px; padding: 0 18px; justify-content: center; gap: 0; white-space: nowrap; }
   .status-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: -12px 0 20px; }
-  .status-filters button { padding: 5px 13px; border: 1px solid var(--border-default); border-radius: 999px; background: var(--surface-elevated); color: var(--ink-secondary); font-size: 12px; cursor: pointer; transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out); }
+  .status-filters button { min-height:36px; padding: 5px 13px; border: 1px solid var(--border-default); border-radius: 999px; background: var(--surface-elevated); color: var(--ink-secondary); font-size: 12px; cursor: pointer; transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out); }
   .status-filters button:hover { background: var(--surface-tint); border-color: var(--border-strong); }
   .status-filters button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   .project-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
   .project-card { position: relative; padding: 20px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-xs); transition: transform var(--t-med) var(--ease-out), border-color var(--t-med) var(--ease-out), box-shadow var(--t-med) var(--ease-out); }
   .project-card:hover { transform: translateY(-2px); border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
-  .project-card h2 { margin: 10px 0 8px; font-size: 20px; }
+  .project-card h2 { margin: 10px 0 8px; padding-right:0; font-size: 20px; }
   .project-card h2 a { color: var(--ink-primary); text-decoration: none; transition: color var(--t-fast) var(--ease-out); }
   .project-card h2 a::after { position: absolute; inset: 0; content: ''; }
   .project-card h2 a:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-md); }
   .project-card:hover h2 a { color: var(--accent-deep); }
   .project-card p { margin: 0 0 8px; color: var(--ink-muted); font-size: 13px; }
   .project-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .project-level { display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border:1px solid var(--border-default); border-radius:999px; background:var(--surface-soft); color:var(--ink-secondary); font-size:12px; }
   .project-status { display: inline-block; padding: 3px 10px; border: 1px solid var(--border-default); border-radius: 999px; background: var(--surface-soft); color: var(--ink-secondary); font-size: 12px; }
   .project-status.done { background: var(--surface-tint); border-color: var(--border-strong); color: var(--accent-deep); }
   .review { color: var(--ink-subtle); font-size: 12px; }
@@ -419,8 +420,7 @@
   .heading-actions { display: flex; gap: 10px; align-items: center; }
   .version { color: var(--ink-subtle); font-family: var(--font-mono); font-size: 11.5px; }
   .card-actions { position: relative; z-index: 2; display: flex; gap: 8px; margin-top: 12px; }
-  .manage-button { padding: 5px 12px; border: 1px solid var(--border-default); border-radius: 999px; background: transparent; color: var(--ink-secondary); font-size: 12px; cursor: pointer; transition: border-color var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
-  .manage-button:hover { border-color: var(--accent); color: var(--accent-deep); background: var(--accent-soft); }
+  .manage-button.secondary { width:auto; min-height:40px; justify-content:center; }
   .manage-modal { width: min(720px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 24px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); color: var(--ink-primary); box-shadow: var(--shadow-md); }
   .manage-modal::backdrop { background: #000b; }
   .manage-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }

@@ -500,7 +500,7 @@
   }
 </script>
 
-<main class="dashboard public-page">
+<main class="dashboard public-page" class:project-flow={section === 'showcase' || pathname === '/'}>
   {#if pathname === '/'}
     <section class="public-hero">
       <div class="hero-orb" aria-hidden="true"><span></span><span></span></div>
@@ -859,7 +859,7 @@
       {/if}
       {/if}
       {#if projectContentTab === 'planning'}
-        <section id="project-panel-planning" class="project-section" role="tabpanel" aria-labelledby="project-tab-planning" tabindex="0">
+        <div id="project-panel-planning" class="project-section" role="tabpanel" aria-labelledby="project-tab-planning" tabindex="0">
           <h2>{$t('项目规划')}</h2>
           <dl class="project-plan-list">
             <div><dt>{$t('计划开始日期')}</dt><dd>{data.plannedStartDate ? formatDate(data.plannedStartDate) : $t('未填写')}</dd></div>
@@ -867,7 +867,7 @@
             <div><dt>{$t('时间安排')}</dt><dd>{data.scheduleNote || $t('未填写')}</dd></div>
           </dl>
 
-        </section>
+        </div>
       {/if}
       {#if projectContentTab === 'people' && management}
         <section class="project-section">
@@ -913,14 +913,14 @@
         </section>
       {/if}
       {#if projectContentTab === 'progress'}
-        <section id="project-panel-progress" role="tabpanel" aria-labelledby="project-tab-progress" tabindex="0">
+        <div id="project-panel-progress" role="tabpanel" aria-labelledby="project-tab-progress" tabindex="0">
           <div class="project-meta"><span class:done={data.status === 'completed'} class="project-status">{statusLabel(data.status)}</span>{#if data.currentStage}<span class="project-stage">{$t('当前阶段')}：{data.currentStage}</span>{/if}</div>
           {#if data.stages?.length}
             <section class="project-section">
               <h2>{$t('项目阶段')}</h2>
               <ol class="project-stages">
                 {#each data.stages as stage}
-                  <li class:current={stage.current}>
+                  <li class:current={stage.current} class:completed={!!stage.completedAt}>
                     <strong>{stage.name}</strong>
                     {#if stage.description}<p>{stage.description}</p>{/if}
                     <span class="project-stage-state">{stage.completedAt ? $t('已完成') : stage.current ? $t('当前阶段') : $t('未开始')}</span>
@@ -931,10 +931,10 @@
           {:else}
             <p class="project-section">{$t('未填写')}</p>
           {/if}
-        </section>
+        </div>
       {/if}
       {#if projectContentTab === 'people'}
-      <section id="project-panel-people" class="project-section" role="tabpanel" aria-labelledby="project-tab-people" tabindex="0">
+      <div id="project-panel-people" class="project-section" role="tabpanel" aria-labelledby="project-tab-people" tabindex="0">
         <h2>{$t('人物关系图')}</h2>
         <div class="relationship-map">
           <article class="relationship-node relationship-root" class:connected={relationshipMembers.length > 0}>
@@ -952,7 +952,7 @@
             </ul>
           {:else}<p class="relationship-empty">{$t('暂无协作成员。')}</p>{/if}
         </div>
-      </section>
+      </div>
       {/if}
       {/if}
     {:else}
@@ -1168,7 +1168,7 @@
   .project-meta .project-number { margin: 0; }
   .project-status { display: inline-block; padding: 3px 10px; border: 1px solid var(--border-default); border-radius: 999px; background: var(--surface-soft); color: var(--ink-secondary); font-size: 12px; font-weight: 500; }
   .project-status.done { background: var(--surface-tint); border-color: var(--border-strong); color: var(--accent-deep); }
-  .project-apply { max-width: 640px; margin: 18px 0; padding: 20px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-sm); }
+  .project-apply { max-width: 640px; margin: 18px 0; }
   .project-apply h2 { margin: 0 0 6px; font-size: 16px; }
   .project-apply p { margin: 0 0 10px; color: var(--ink-muted); font-size: 13px; }
   .project-apply textarea { width: 100%; padding: 10px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--ink-primary); font: inherit; resize: vertical; }
@@ -1218,14 +1218,13 @@
   .core-member-more { margin-left: 5px; color: var(--ink-muted); font-size: 17px; line-height: 1; }
   .people-avatar-slot { display: inline-flex; }
   .owner-avatar { width: 22px; height: 22px; margin-right: 6px; border-radius: 50%; object-fit: cover; vertical-align: middle; background: var(--surface-tint); border: 1px solid var(--border-subtle); }
-  .project-card-link { display: block; padding-top: 8px; border-top-left-radius: 0; color: inherit; text-decoration: none; }
+  .project-card-link { display: flex; flex-direction: column; padding: 18px; color: inherit; text-decoration: none; }
   .project-card-link::before { display: none; }
-  .project-card-link h2 { margin: 0 0 10px; padding-right: 0; overflow: hidden; font-size: 14px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
-  .project-card-tabs { position: absolute; top: -24px; left: 0; z-index: 2; display: flex; align-items: flex-end; gap: 0; }
-  .project-card-tabs::after { position: absolute; right: 0; bottom: 0; left: 0; height: 1px; background: var(--border-default); content: ''; pointer-events: none; }
-  .project-card-tab { display: inline-flex; align-items: center; justify-content: center; min-height: 24px; height: 24px; padding: 0 10px; border: 1px solid var(--border-default); border-bottom: 0; border-radius: var(--radius-sm) var(--radius-sm) 0 0; font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; }
-  .project-card-tab:first-child { border-top-left-radius: 0; }
-  .project-card-tab + .project-card-tab { margin-left: -1px; }
+  .project-card-link h2 { margin: 0 0 12px; padding: 0; overflow-wrap: anywhere; font-size: 19px; line-height: 1.4; }
+  .project-card-tabs { position: static; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px; }
+  .project-card-tabs::after { content: none; }
+  .project-card-tab { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; padding: 3px 10px; border: 1px solid var(--border-default); border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+  .project-card-tab + .project-card-tab { margin-left: 0; }
   .project-card-tab.project-id-tab, .project-card-tab.project-level-tab, .project-card-tab.project-status { background: var(--surface); color: var(--ink-secondary); }
   .project-card-tab.project-id-tab { font-family: var(--font-mono); font-size: 11px; }
   .project-card-tab.project-level-tab .rank { margin-left: 6px; font-size: 14px; }
@@ -1238,7 +1237,7 @@
   .filter-row button:hover { background: var(--surface-tint); }
   .filter-row button.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-deep); }
   .hall-count { color: var(--ink-subtle); font-size: 12px; margin: 0 0 16px; }
-  .project-card-cover { display: block; width: 100%; height: 150px; object-fit: cover; border-radius: var(--radius-sm); margin-bottom: 12px; background: var(--surface-tint); }
+  .project-card-cover { display: block; width: 100%; height: 170px; object-fit: cover; border-radius: var(--radius-sm); margin-bottom: 14px; background: var(--surface-tint); }
   .project-detail-cover { display: block; width: 100%; max-height: 420px; object-fit: cover; border-radius: var(--radius-md); border: 1px solid var(--border-subtle); margin: 16px 0 8px; }
   .project-cover-placeholder {
     position: relative;
@@ -1264,7 +1263,7 @@
   }
   .project-cover-placeholder::after { width: 28%; border-color: rgba(190, 235, 211, 0.16); }
   .project-cover-placeholder span { z-index: 1; font-size: 12px; font-weight: 700; letter-spacing: 0.26em; }
-  .project-card-cover.project-cover-placeholder { height: 150px; }
+  .project-card-cover.project-cover-placeholder { height: 170px; }
   .project-detail-cover.project-cover-placeholder { height: auto; max-height: none; }
   .project-card-link:hover h2 { color: var(--accent-deep); }
   .project-card h2 a { text-decoration: none; color: var(--ink-primary); transition: color var(--t-fast) var(--ease-out); }
@@ -1272,12 +1271,13 @@
   .project-card p { margin: 0 0 10px; color: var(--ink-muted); }
   .project-card p.project-owner { margin-bottom: 0; }
   .project-description { margin-top: 16px; max-width: 70ch; white-space: pre-wrap; color: var(--ink-secondary); }
-  .project-detail-head { margin: 24px 0 32px; }
+  .project-detail-head { margin: 24px 0 26px; padding-bottom: 24px; border-bottom: 1px solid var(--border-subtle); }
   .project-workspace-heading { margin: 20px 0; }
   .project-workspace-heading h1 { margin: 0; }
   .project-home-participants { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0; }
   .project-home-participants img, .project-home-participants .relationship-avatar { width: 40px; height: 40px; flex: 0 0 40px; border: 1px solid var(--border-subtle); border-radius: 50%; object-fit: cover; }
   .project-home-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 24px 0; }
+  .project-home-actions .secondary { width: auto; justify-content: center; }
   .project-detail-head a { text-decoration: none; }
   .project-information { margin: 20px 0; }
   .project-information-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 10px; }
@@ -1294,12 +1294,15 @@
   .project-info-table .info-secondary { color: var(--ink-subtle); }
   .project-info-table .info-tags { display: flex; flex-wrap: wrap; gap: 6px 16px; }
   .project-info-table .info-tags span { white-space: nowrap; }
-  .project-detail-head h1 { margin: 8px 0 12px; letter-spacing: -0.025em; }
-  .project-section { margin: 32px 0; }
+  .project-detail-head h1 { margin: 8px 0 12px; font-size: clamp(28px,4vw,40px); letter-spacing: -0.025em; }
+  .project-section { margin: 20px 0; padding: 22px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-xs); }
   .project-section h2 { margin-bottom: 12px; }
-  .project-stages { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-  .project-stages li { padding: 8px 0 8px 16px; border-left: 2px solid var(--border-default); }
-  .project-stages li.current { border-color: var(--accent-bright); }
+  .project-stages { position: relative; display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .project-stages::before { position: absolute; top: 17px; bottom: 17px; left: 6px; width: 1px; background: var(--border-default); content: ''; }
+  .project-stages li { position: relative; padding: 8px 0 8px 22px; }
+  .project-stages li::before { position: absolute; top: 12px; left: 1px; width: 11px; height: 11px; border: 1px solid var(--border-default); border-radius: 50%; background: var(--surface); content: ''; }
+  .project-stages li.current::before { border-color: var(--accent-bright); background: var(--accent-bright); }
+  .project-stages li.completed::before { border-color: var(--accent); background: var(--accent); }
   .project-stages p { margin: 4px 0; color: var(--ink-muted); font-size: 13px; }
   .project-stage-state { color: var(--ink-subtle); font-size: 12px; }
   .management-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; }
@@ -1395,28 +1398,16 @@
     aspect-ratio: 16 / 9;
     border-radius: var(--radius-sm);
     border: 1px solid rgba(15, 138, 95, 0.14);
-    background:
-      linear-gradient(to right, rgba(15, 138, 95, 0.08) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(15, 138, 95, 0.08) 1px, transparent 1px),
-      linear-gradient(135deg, #dff3e8 0%, #b5e1c9 100%);
-    background-size: 18px 18px, 18px 18px, auto;
+    background: linear-gradient(135deg, #dff3e8 0%, #b5e1c9 100%);
     overflow: hidden;
   }
   .yt-thumb.yt-dungeon {
     border-color: rgba(45, 118, 152, 0.16);
-    background:
-      linear-gradient(to right, rgba(45, 118, 152, 0.08) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(45, 118, 152, 0.08) 1px, transparent 1px),
-      linear-gradient(135deg, #ddf0f4 0%, #add7e3 100%);
-    background-size: 18px 18px, 18px 18px, auto;
+    background: linear-gradient(135deg, #ddf0f4 0%, #add7e3 100%);
   }
   .yt-thumb.yt-boss {
     border-color: rgba(176, 82, 82, 0.16);
-    background:
-      linear-gradient(to right, rgba(176, 82, 82, 0.07) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(176, 82, 82, 0.07) 1px, transparent 1px),
-      linear-gradient(135deg, #f5e2e4 0%, #e5b7bd 100%);
-    background-size: 18px 18px, 18px 18px, auto;
+    background: linear-gradient(135deg, #f5e2e4 0%, #e5b7bd 100%);
   }
   .yt-badge { position: absolute; top: 8px; right: 8px; }
   .yt-body { display: flex; gap: 10px; margin-top: 12px; }
@@ -1496,10 +1487,7 @@
   .home-shelf { border-top: 1px solid var(--border-subtle); padding-top: 26px; }
   .yt-thumb, .yt-thumb.yt-dungeon, .yt-thumb.yt-boss {
     border-color: var(--border-default);
-    background: linear-gradient(to right, #62ff9b10 1px, transparent 1px),
-      linear-gradient(to bottom, #62ff9b10 1px, transparent 1px),
-      #0b2013;
-    background-size: 20px 20px, 20px 20px, auto;
+    background: linear-gradient(135deg, #102c1a, #0b2013 72%);
   }
   .engineer-avatar { background: linear-gradient(135deg, #143c24, #07150d); }
   @media (max-width: 600px) {

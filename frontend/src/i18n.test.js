@@ -40,6 +40,20 @@ test('new project and collaboration text has every translation', async () => {
   for (const key of keys) assert.ok(translations[key]?.length === 3 && translations[key].every(Boolean), `missing translation: ${key}`);
 });
 
+test('task drag labels are translated in all supported languages', () => {
+  const expected = {
+    'zh-CN': ['任务详情', '拖动任务', '任务已移动'],
+    'zh-TW': ['任務詳情', '拖曳任務', '任務已移動'],
+    ja: ['タスクの詳細', 'タスクをドラッグ', 'タスクを移動しました'],
+    en: ['Task details', 'Drag task', 'Task moved'],
+  };
+  for (const [language, values] of Object.entries(expected)) {
+    locale.set(language);
+    assert.deepEqual(['任务详情', '拖动任务', '任务已移动'].map(key => get(t)(key)), values);
+  }
+  locale.set('ja');
+});
+
 test('language selection persists, updates document and translates parameters', () => {
   assert.equal(get(locale), 'ja');
   assert.equal(document.documentElement.lang, 'ja');

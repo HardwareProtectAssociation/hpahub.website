@@ -53,11 +53,11 @@
   {#if actionError}<p role="alert">{$t(actionError)}</p>{/if}
   {#if selectedError}<p role="alert">{$t(selectedError)}</p>{/if}
   {#if !selected.length && !selectedLoading && !selectedError}<p>{$t('没有前置任务。')}</p>{/if}
-  <ul>{#each selected as item (item.id)}<li><span>{item.title}</span>{#if canWrite}<button type="button" disabled={busy} on:click={() => change(item.id, 'DELETE')}>{$t('移除')}</button>{/if}</li>{/each}</ul>
+  <ul>{#each selected as item (item.id)}<li><span>{item.title}</span>{#if canWrite}<button type="button" class="secondary" disabled={busy} on:click={() => change(item.id, 'DELETE')}>{$t('移除')}</button>{/if}</li>{/each}</ul>
   {#if selectedMore}<InfiniteScroll hasMore={selectedMore} loading={selectedLoading} error={selectedError} on:load={() => loadSelected()} />{/if}
   {#if canWrite}
     <details><summary>{$t('添加前置任务')}</summary><div class="candidates">
-      {#each candidates as item (item.id)}<div><span>{item.title}</span><button type="button" disabled={busy || selected.some((row) => row.id === item.id)} on:click={() => change(item.id, 'POST')}>{$t('添加')}</button></div>{/each}
+      {#each candidates as item (item.id)}<div><span>{item.title}</span><button class="secondary" type="button" disabled={busy || selected.some((row) => row.id === item.id)} on:click={() => change(item.id, 'POST')}>{$t('添加')}</button></div>{/each}
       {#if candidateError}<p role="alert">{$t(candidateError)}</p>{/if}
       {#if !candidateLoading && !candidateMore && !candidates.length}<p>{$t('暂无任务。')}</p>{/if}
       <InfiniteScroll hasMore={candidateMore} loading={candidateLoading} error={candidateError} on:load={loadCandidates} />

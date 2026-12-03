@@ -32,7 +32,7 @@
 <section aria-label={$t('已删除任务')}>
   {#if error}<p role="alert">{$t(error)}</p>{/if}
   {#if !items.length && !loading && !error}<p>{$t('没有可恢复的任务。')}</p>{/if}
-  <ul>{#each items as item (item.id)}<li><span>{item.title} <time>{item.deletedAt}</time></span><button type="button" disabled={busy} on:click={() => restore(item)}>{$t('恢复')}</button></li>{/each}</ul>
+  <ul>{#each items as item (item.id)}<li><span>{item.title} <time>{item.deletedAt}</time></span><button class="secondary" type="button" disabled={busy} on:click={() => restore(item)}>{$t('恢复')}</button></li>{/each}</ul>
   {#if hasMore}<InfiniteScroll {hasMore} {loading} {error} on:load={() => load()} />{/if}
 </section>
 <style>ul { padding: 0; list-style: none; } li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; } time { color: var(--ink-muted); font-size: 12px; }</style>
