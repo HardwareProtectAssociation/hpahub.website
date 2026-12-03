@@ -328,6 +328,52 @@ func TestPersonalCenterProfileUpdate(t *testing.T) {
 	}
 }
 
+func TestConsecutiveProfileChanges(t *testing.T) {
+	app, err := tests.NewTestApp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Cleanup()
+	collection, err := app.FindCollectionByNameOrId("users")
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := core.NewRecord(collection)
+	member.SetEmail("profile-repeat@example.com")
+	member.SetRandomPassword()
+	member.Set("role", "member")
+	if err := saveNewIdentifiedRecord(app, member); err != nil {
+		t.Fatal(err)
+	}
+	token, err := member.NewAuthToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	router, err := apis.NewRouter(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bindPersonalCenterRoutes(&core.ServeEvent{App: app, Router: router})
+	mux, err := router.BuildMux()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"First change", "Second change"} {
+		req := httptest.NewRequest("PATCH", "/api/hpahub/me/center/profile", strings.NewReader(`{"name":"`+name+`"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		res := httptest.NewRecorder()
+		mux.ServeHTTP(res, req)
+		if res.Code != http.StatusOK {
+			t.Fatalf("profile update %q: %d %s", name, res.Code, res.Body.String())
+		}
+	}
+	member, err = app.FindRecordById("users", member.Id)
+	if err != nil || member.GetString("name") != "Second change" {
+		t.Fatalf("second update was not saved: %v", err)
+	}
+}
+
 func TestPersonalCenterSkillsUpdate(t *testing.T) {
 	app, err := tests.NewTestApp()
 	if err != nil {
