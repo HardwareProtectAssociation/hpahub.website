@@ -13,6 +13,34 @@ import (
 	"github.com/pocketbase/pocketbase/tools/router"
 )
 
+var projectTaskStatuses = []string{"open", "in_progress", "submitted", "completed", "cancelled"}
+
+func validProjectTaskStatus(status string) bool {
+	for _, allowed := range projectTaskStatuses {
+		if status == allowed {
+			return true
+		}
+	}
+	return false
+}
+
+func projectBoardStatusOrder(project *core.Record) []string {
+	seen := map[string]bool{}
+	order := make([]string, 0, len(projectTaskStatuses))
+	for _, status := range project.GetStringSlice("board_status_order") {
+		if validProjectTaskStatus(status) && !seen[status] {
+			seen[status] = true
+			order = append(order, status)
+		}
+	}
+	for _, status := range projectTaskStatuses {
+		if !seen[status] {
+			order = append(order, status)
+		}
+	}
+	return order
+}
+
 func projectCanView(app core.App, project, auth *core.Record) bool {
 	if !project.GetBool("is_private") {
 		return true
@@ -229,7 +257,7 @@ func reorderProjectTask(tx core.App, project, task *core.Record, view, targetID,
 	} else if view != "board" {
 		return errors.New("invalid task view")
 	}
-	if view == "board" && status != "open" && status != "in_progress" && status != "submitted" && status != "completed" && status != "cancelled" {
+	if view == "board" && !validProjectTaskStatus(status) {
 		return errors.New("invalid task status")
 	}
 	if placement != "before" && placement != "after" && placement != "end" {
@@ -339,7 +367,49 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 			item["commentCount"] = commentCount
 			items = append(items, item)
 		}
-		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": offset + len(items), "canWrite": projectWriter(e.App, project, e.Auth), "canViewDetail": projectParticipant(e.App, project, e.Auth), "canManage": projectManager(e.App, project, e.Auth)})
+		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": offset + len(items), "boardStatusOrder": projectBoardStatusOrder(project), "canWrite": projectWriter(e.App, project, e.Auth), "canViewDetail": projectParticipant(e.App, project, e.Auth), "canManage": projectManager(e.App, project, e.Auth)})
+	})
+	e.Router.POST("/api/hpahub/projects/{id}/board-columns/order", func(e *core.RequestEvent) error {
+		noCache(e)
+		project, err := getProject(e)
+		if err != nil {
+			return err
+		}
+		if !projectWriter(e.App, project, e.Auth) {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
+		var input struct {
+			Order []string `json:"order"`
+		}
+		if err := e.BindBody(&input); err != nil || len(input.Order) != len(projectTaskStatuses) {
+			return e.BadRequestError("Invalid board column order.", err)
+		}
+		seen := make(map[string]bool, len(input.Order))
+		for _, status := range input.Order {
+			if !validProjectTaskStatus(status) || seen[status] {
+				return e.BadRequestError("Invalid board column order.", nil)
+			}
+			seen[status] = true
+		}
+		accessChanged := false
+		if err := e.App.RunInTransaction(func(tx core.App) error {
+			latest, err := tx.FindRecordById("projects", project.Id)
+			if err != nil {
+				return err
+			}
+			if latest.GetString("review_status") != "approved" || latest.GetString("deleted_at") != "" || !projectWriter(tx, latest, e.Auth) {
+				accessChanged = true
+				return errors.New("project access changed")
+			}
+			latest.Set("board_status_order", input.Order)
+			return tx.Save(latest)
+		}); err != nil {
+			if accessChanged {
+				return e.ForbiddenError("Insufficient permissions.", err)
+			}
+			return e.InternalServerError("Unable to save board column order.", err)
+		}
+		return e.JSON(200, map[string]any{"order": input.Order})
 	})
 	participantsRoute := func(requireParticipant bool) func(*core.RequestEvent) error {
 		return func(e *core.RequestEvent) error {
@@ -512,7 +582,7 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 		if input.Title == "" || utf8.RuneCountInString(input.Title) > 160 || utf8.RuneCountInString(input.Description) > 20000 {
 			return e.BadRequestError("Invalid task.", nil)
 		}
-		if input.Status != "open" && input.Status != "in_progress" && input.Status != "submitted" && input.Status != "completed" && input.Status != "cancelled" {
+		if !validProjectTaskStatus(input.Status) {
 			return e.BadRequestError("Invalid task status.", nil)
 		}
 		if input.BorderColor != "" && input.BorderColor != "red" && input.BorderColor != "orange" && input.BorderColor != "yellow" && input.BorderColor != "green" && input.BorderColor != "blue" && input.BorderColor != "purple" {

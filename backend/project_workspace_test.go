@@ -54,6 +54,13 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	if err := saveNewIdentifiedRecord(app, project); err != nil {
 		t.Fatal(err)
 	}
+	projectFields, err := app.FindCollectionByNameOrId("projects")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if projectFields.Fields.GetByName("board_status_order") == nil {
+		t.Fatal("board status order migration is missing")
+	}
 	var imageBytes bytes.Buffer
 	if err := png.Encode(&imageBytes, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
 		t.Fatal(err)
@@ -90,6 +97,7 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	participantsPath := "/api/hpahub/projects/" + project.Id + "/participants"
 	publicParticipantsPath := "/api/hpahub/projects/" + project.Id + "/public-participants"
 	projectHomePath := "/api/hpahub/projects/" + project.Id + "/home"
+	boardOrderPath := "/api/hpahub/projects/" + project.Id + "/board-columns/order"
 	call := func(method, url, auth, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, url, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
@@ -110,6 +118,20 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	if res := call("POST", path, "", body); res.Code != http.StatusForbidden {
 		t.Fatalf("anonymous write: %d", res.Code)
 	}
+	if res := call("POST", boardOrderPath, "", `{"order":["cancelled","completed","submitted","in_progress","open"]}`); res.Code != http.StatusForbidden {
+		t.Fatalf("anonymous board order: %d", res.Code)
+	}
+	boardOrder := `{"order":["cancelled","completed","submitted","in_progress","open"]}`
+	if res := call("POST", boardOrderPath, token, boardOrder); res.Code != http.StatusOK {
+		t.Fatalf("save board order: %d %s", res.Code, res.Body.String())
+	}
+	updatedProject, err := app.FindRecordById("projects", project.Id)
+	if err != nil || strings.Join(updatedProject.GetStringSlice("board_status_order"), ",") != "cancelled,completed,submitted,in_progress,open" {
+		t.Fatalf("board status order was not persisted: %v %#v", err, updatedProject.Get("board_status_order"))
+	}
+	if res := call("POST", boardOrderPath, token, `{"order":["open","open","submitted","completed","cancelled"]}`); res.Code != http.StatusBadRequest {
+		t.Fatalf("duplicate board status accepted: %d %s", res.Code, res.Body.String())
+	}
 	if res := call("GET", participantsPath, token, ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), owner.Id) {
 		t.Fatalf("project owner missing from assignees: %d %s", res.Code, res.Body.String())
 	}
@@ -118,6 +140,10 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	}
 	if res := call("GET", projectHomePath, "", ""); res.Code != http.StatusOK || strings.Contains(res.Body.String(), "description") || strings.Contains(res.Body.String(), "members") {
 		t.Fatalf("project home should return its compact view: %d %s", res.Code, res.Body.String())
+	}
+	project, err = app.FindRecordById("projects", project.Id)
+	if err != nil {
+		t.Fatal(err)
 	}
 	project.Set("is_private", true)
 	if err := app.Save(project); err != nil {
@@ -157,12 +183,20 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 		t.Fatalf("reorder board task: %d %s", res.Code, res.Body.String())
 	}
 	var firstPage struct {
-		Items []struct {
+		BoardStatusOrder []string `json:"boardStatusOrder"`
+		Items            []struct {
 			ID string `json:"id"`
 		} `json:"items"`
 	}
-	if res := call("GET", path+"?view=board", token, ""); res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &firstPage) != nil || len(firstPage.Items) < 2 || firstPage.Items[0].ID != id || firstPage.Items[1].ID != firstID {
-		t.Fatalf("board order not updated: %d %+v", res.Code, firstPage.Items)
+	boardPage := call("GET", path+"?view=board", token, "")
+	if boardPage.Code != http.StatusOK {
+		t.Fatalf("load board order: %d %s", boardPage.Code, boardPage.Body.String())
+	}
+	if err := json.Unmarshal(boardPage.Body.Bytes(), &firstPage); err != nil {
+		t.Fatal(err)
+	}
+	if len(firstPage.Items) < 2 || firstPage.Items[0].ID != id || firstPage.Items[1].ID != firstID || strings.Join(firstPage.BoardStatusOrder, ",") != "cancelled,completed,submitted,in_progress,open" {
+		t.Fatalf("board order not updated: first=%+v statuses=%v", firstPage.Items[:min(2, len(firstPage.Items))], firstPage.BoardStatusOrder)
 	}
 	if res := call("POST", path+"/"+firstID+"/position", token, fmt.Sprintf(`{"view":"gantt","targetId":%q,"placement":"after"}`, id)); res.Code != http.StatusOK {
 		t.Fatalf("reorder gantt row: %d %s", res.Code, res.Body.String())

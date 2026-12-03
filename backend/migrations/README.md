@@ -46,7 +46,7 @@ go run . migrate up --dir <临时数据目录>        # 在空库或已有库上
 3. **状态枚举**：使用 SelectField 限制可选值；PocketBase 不提供数据库 CHECK 约束，合法状态转换仍需服务端校验。
 4. **金额**：SQLite 没有精确小数，金额改为整数最小单位（分）：`target_amount_cents`、`pledged_amount_cents`、`delivered_amount_cents`，币种保留在 `currency`。接口层必须按分换算，禁止用浮点参与金额计算。
 5. **数组**：`help_types` 为 JSON 数组；`expected_reward_types` 为多选 SelectField（money/product/title/credit/learning/none/other），与奖励类型字典一致。
-6. **JSON 字段**：`description`、`body`、`terms_snapshot`、`rules_snapshot`、`allocation_snapshot`、`reward_snapshot`、`handover_snapshot`、`payload`、`before_data`、`after_data` 为 JSONField。
+6. **JSON 字段**：`description`、`body`、`terms_snapshot`、`rules_snapshot`、`allocation_snapshot`、`reward_snapshot`、`handover_snapshot`、`payload`、`before_data`、`after_data`、`projects.board_status_order` 为 JSONField。
 7. **自引用**：`parent_content_id`、`parent_comment_id`、`supersedes_id`、`reverses_entry_id` 在集合创建后追加（PocketBase 要求被引用集合已经存在）。
 8. **可空数值**：NumberField 没有 NULL，未设置为 0。约定 0 表示“未填写/未知”；对 0 有业务含义的字段用伴随字段区分，详见下一节。
 9. **默认值**：PocketBase 字段没有默认值，布尔列固定默认 false。文档中默认为 true 的字段（如 `enabled`、`xp_enabled`、`accepts_sponsorship`、`is_active`、`receive_updates`）以及其余默认值由服务层写入，见“服务层必须补齐的规则”。
@@ -115,7 +115,7 @@ go run . migrate up --dir <临时数据目录>        # 在空库或已有库上
 - `skills`：31 条起步技能词典，用于搜索与匹配，可继续补充。
 - `career_level_thresholds`：32 个职业 × 100 级（迁移 `1760000009` 把示例曲线扩展到上限 100 级），曲线为 `xp(L) = 50 × L × (L-1)`，即 0/100/300/600/1000/1500…，100 级为 495,000。门槛保存在数据库，后续可以调整曲线或继续加 101 级以上的新迁移。
 - 职业徽章：前端每 10 级显示一个占位小徽章（Lv.10—Lv.100），具体样式待设计；当前徽章仍由职业等级派生，没有新增独立徽章表。
-- 未生成演示用户、项目、赞助和任务数据。根会员初始化（D21）和演示数据属于 M0/M6 的后续任务；现有站点账号在升级后视为根会员来源（`registration_source=seed`）。
+- 生产迁移不生成演示用户或项目。仅隔离本地测试环境由 `backend/local_test_seed.go` 注入固定 ID 的 USB 温湿度记录仪样例，重复启动会刷新样例字段并保留用户自建数据；现有站点账号在升级后视为根会员来源（`registration_source=seed`）。
 
 ## 与现有站点的关系
 
