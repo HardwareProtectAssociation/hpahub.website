@@ -63,6 +63,17 @@ test('language selection persists, updates document and translates parameters', 
   assert.equal(get(t)('Invalid credentials.'), '凭据无效。');
 });
 
+test('administrator invitation notice interpolates the code in every language', () => {
+  const key = '申请已通过。请将邀请码 {code} 发给申请人（24小时内有效）。';
+  for (const language of ['zh-CN', 'zh-TW', 'ja', 'en']) {
+    locale.set(language);
+    const translated = get(t)(key, { code: 'TEST-CODE' });
+    assert.match(translated, /TEST-CODE/);
+    assert.doesNotMatch(translated, /\{code\}/);
+    if (language === 'ja' || language === 'en') assert.doesNotMatch(translated, /申请已通过/);
+  }
+});
+
 test('hardware and review article interface copy has translations for every supported locale', () => {
   const keys = [
     '评测文章', '发布信息', '选择要发布的信息类型。', '发布类型', '评测', '项目', '请先登录后发布内容。', '硬件数据库', '硬件基本信息及其关联的评测文章。', '添加硬件', '编辑硬件', '返回',

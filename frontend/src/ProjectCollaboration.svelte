@@ -5,15 +5,16 @@
   import InfiniteScroll from './InfiniteScroll.svelte';
   export let projectId;
   export let token;
-  let items = [], offset = 0, hasMore = false, loading = false, busy = false, error = '', isPrivate = false, userId = '', permission = 'read';
+  let items = [], offset = 0, hasMore = false, loading = false, loaded = false, loadError = false, failedAppend = false, busy = false, error = '', isPrivate = false, userId = '', permission = 'read';
+  let heading;
   const base = `/api/hpahub/projects/${encodeURIComponent(projectId)}`;
   async function load(append = false) {
-    if (loading) return; loading = true; error = '';
+    if (loading) return; loading = true; error = ''; loadError = false;
     try {
       const res = await fetch(`${base}/collaborators?offset=${append ? offset : 0}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
       if (!res.ok) throw new Error('协作者加载失败。');
-      const data = await res.json(); items = append ? [...items, ...data.items] : data.items; offset = data.nextOffset; hasMore = data.hasMore; isPrivate = data.private;
-    } catch (err) { error = err.message; } finally { loading = false; }
+      const data = await res.json(); items = append ? [...items, ...data.items] : data.items; offset = data.nextOffset; hasMore = data.hasMore; isPrivate = data.private; loaded = true;
+    } catch (err) { error = err.message; loadError = true; failedAppend = append; } finally { loading = false; }
   }
   async function setPrivacy(value) {
     if (busy) return; busy = true; error = '';
@@ -43,14 +44,17 @@
 </script>
 
 <section class="collaboration" aria-labelledby="manage-title">
-  <header><p>{$t('项目设置')}</p><h2 id="manage-title">{$t('管理协作')}</h2></header>
+  <header><p>{$t('项目设置')}</p><h2 id="manage-title" bind:this={heading} tabindex="-1">{$t('管理协作')}</h2></header>
   {#if error}<p class="message error" role="alert">{$t(error)}</p>{/if}
+  {#if loadError && (!loaded || !failedAppend)}<button type="button" class="secondary" on:click={() => { heading?.focus(); load(); }}>{$t('重试')}</button>{/if}
+  {#if loaded && (!loadError || failedAppend)}
   <div class="privacy"><div><h3>{$t('项目可见性')}</h3><p>{$t(isPrivate ? '仅项目协作者可以查看此项目。' : '所有人都可以查看此项目。')}</p></div><button type="button" disabled={busy || loading} on:click={() => setPrivacy(!isPrivate)}>{$t(isPrivate ? '设为公开' : '设为私有')}</button></div>
   <p class="invite-note">{$t('邀请后，对方将立即获得所选权限并可在协作项目中找到此项目。')}</p>
   <form on:submit|preventDefault={() => setPermission(userId, permission)}><label>{$t('成员编号')}<input bind:value={userId} required placeholder={$t('输入成员编号')} /></label><div><span>{$t('协作权限')}</span><Select bind:value={permission} ariaLabel={$t('协作权限')} options={[{ value:'read', label:$t('只读') }, { value:'write', label:$t('读写') }]} /></div><button class="primary" disabled={busy || !userId.trim()}>{$t('邀请协作者')}</button></form>
-  {#if items.length}<ul>{#each items as item (item.id)}<li><div><strong>{item.name}</strong><small>{item.identityCode}</small></div><Select value={item.permission} ariaLabel={$t('协作权限')} disabled={busy} options={[{ value:'read', label:$t('只读') }, { value:'write', label:$t('读写') }]} on:value={(event) => setPermission(item.id, event.detail)} /><button type="button" disabled={busy} on:click={() => remove(item)}>{$t('移除')}</button></li>{/each}</ul>{:else if !loading}<p>{$t('暂无协作者。')}</p>{/if}
+  {#if items.length}<ul>{#each items as item (item.id)}<li><div><strong>{item.name}</strong><small>{item.identityCode}</small></div><Select value={item.permission} ariaLabel={$t('协作权限')} disabled={busy} options={[{ value:'read', label:$t('只读') }, { value:'write', label:$t('读写') }]} on:value={(event) => setPermission(item.id, event.detail)} /><button type="button" disabled={busy} on:click={() => remove(item)}>{$t('移除')}</button></li>{/each}</ul>{:else if !loading && !error}<p>{$t('暂无协作者。')}</p>{/if}
+  {/if}
   {#if loading}<p role="status">{$t('正在加载…')}</p>{/if}
-  {#if hasMore}<InfiniteScroll {hasMore} {loading} {error} on:load={() => load(true)} />{/if}
+  {#if hasMore && (!loadError || failedAppend)}<InfiniteScroll {hasMore} {loading} error={loadError && failedAppend ? error : ''} on:load={() => load(true)} />{/if}
 </section>
 
 <style>

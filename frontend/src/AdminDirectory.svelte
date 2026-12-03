@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte';
+  import { get } from 'svelte/store';
   import { t } from './i18n.js';
   import { difficultyRank } from './tiers.js';
   import InfiniteScroll from './InfiniteScroll.svelte';
@@ -19,9 +20,12 @@
   let moreBusy = false;
   let projects = [];
   let projectsMore = false;
-  let loading = true;
+  let loading = false;
+  let loaded = false;
   let error = '';
+  let moreErrorKind = '';
   let notice = '';
+  let noticeParams = {};
   let applicationBusy = '';
   let titleDrafts = {};
   let titleBusy = '';
@@ -57,12 +61,13 @@
     });
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
-      throw new Error(body.message || `请求失败（${response.status}）`);
+      throw new Error(body.message || get(t)('请求失败（{status}）', { status: response.status }));
     }
     return response.status === 204 ? null : response.json();
   }
 
   async function load() {
+    if (loading) return;
     loading = true;
     error = '';
     try {
@@ -83,6 +88,7 @@
       projectsMore = projectData.hasMore;
       departureRequests = departureData.items || [];
       departuresMore = departureData.hasMore;
+      loaded = true;
     } catch (err) {
       error = err.message || String(err);
     } finally {
@@ -94,6 +100,7 @@
     if (moreBusy) return;
     moreBusy = true;
     error = '';
+    moreErrorKind = '';
     try {
       const current = kind === 'members' ? members : kind === 'applications' ? applications : kind === 'membership-applications' ? membershipApplications : kind === 'projects' ? projects : departureRequests;
       const data = await request(`/api/hpahub/manage/${kind}?offset=${current.length}`);
@@ -115,6 +122,7 @@
       }
     } catch (err) {
       error = err.message || String(err);
+      moreErrorKind = kind;
     } finally {
       moreBusy = false;
     }
@@ -149,7 +157,8 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),
       });
-      notice = status === 'approved' ? `申请已通过。请将邀请码 ${result.invitationCode} 发给申请人（24小时内有效）。` : '申请已拒绝。';
+      notice = status === 'approved' ? '申请已通过。请将邀请码 {code} 发给申请人（24小时内有效）。' : '申请已拒绝。';
+      noticeParams = status === 'approved' ? { code: result.invitationCode } : {};
       await load();
     } catch (err) {
       error = err.message || String(err);
@@ -227,12 +236,14 @@
       <h2>{$t(view === 'projects' ? '项目管理' : '成员管理')}</h2>
       {#if view === 'members'}<p>{$t('查看全部成员资料、待审批申请和项目状态。')}</p>{/if}
     </div>
-    <button type="button" class="secondary" on:click={load} disabled={loading}>{loading ? $t('正在加载…') : $t('刷新')}</button>
+    <button type="button" class="secondary" on:click={load} aria-disabled={loading}>{loading ? $t('正在加载…') : $t('刷新')}</button>
   </div>
 
   {#if error}<p class="message error" role="alert">{$t(error)}</p>{/if}
-  {#if notice}<p class="message success" role="status">{$t(notice)}</p>{/if}
+  {#if notice}<p class="message success" role="status">{$t(notice, noticeParams)}</p>{/if}
 
+  {#if loading && !loaded}<p role="status">{$t('正在加载…')}</p>{/if}
+  {#if loaded}
   {#if view !== 'projects'}
   <section class="admin-block">
     <h3>{$t('成员信息')} <span class="count">{members.length}</span></h3>
@@ -260,7 +271,7 @@
     {:else}
       <p>{$t('暂无成员。')}</p>
     {/if}
-    {#if membersMore}<InfiniteScroll hasMore={membersMore} loading={moreBusy} error={error} on:load={() => loadMore('members')} />{/if}
+    {#if membersMore}<InfiniteScroll hasMore={membersMore} loading={moreBusy} error={moreErrorKind === 'members' ? error : ''} on:load={() => loadMore('members')} />{/if}
   </section>
 
   <section class="admin-block">
@@ -277,7 +288,7 @@
         {/each}
       </div>
     {:else}<p>{$t('暂无待审核的成员变更申请。')}</p>{/if}
-    {#if departuresMore}<InfiniteScroll hasMore={departuresMore} loading={moreBusy} error={error} on:load={() => loadMore('departure-requests')} />{/if}
+    {#if departuresMore}<InfiniteScroll hasMore={departuresMore} loading={moreBusy} error={moreErrorKind === 'departure-requests' ? error : ''} on:load={() => loadMore('departure-requests')} />{/if}
   </section>
 
   <section class="admin-block">
@@ -307,7 +318,7 @@
     {:else}
       <p>{$t('暂无待审批申请。')}</p>
     {/if}
-    {#if applicationsMore}<InfiniteScroll hasMore={applicationsMore} loading={moreBusy} error={error} on:load={() => loadMore('applications')} />{/if}
+    {#if applicationsMore}<InfiniteScroll hasMore={applicationsMore} loading={moreBusy} error={moreErrorKind === 'applications' ? error : ''} on:load={() => loadMore('applications')} />{/if}
   </section>
 
   <section class="admin-block">
@@ -324,7 +335,7 @@
         {/each}
       </div>
     {:else}<p>{$t('暂无入会申请。')}</p>{/if}
-    {#if membershipMore}<InfiniteScroll hasMore={membershipMore} loading={moreBusy} error={error} on:load={() => loadMore('membership-applications')} />{/if}
+    {#if membershipMore}<InfiniteScroll hasMore={membershipMore} loading={moreBusy} error={moreErrorKind === 'membership-applications' ? error : ''} on:load={() => loadMore('membership-applications')} />{/if}
   </section>
   {/if}
 
@@ -352,8 +363,9 @@
     {:else}
       <p>{$t('暂无项目。')}</p>
     {/if}
-    {#if projectsMore}<InfiniteScroll hasMore={projectsMore} loading={moreBusy} error={error} on:load={() => loadMore('projects')} />{/if}
+    {#if projectsMore}<InfiniteScroll hasMore={projectsMore} loading={moreBusy} error={moreErrorKind === 'projects' ? error : ''} on:load={() => loadMore('projects')} />{/if}
   </section>
+  {/if}
   {/if}
 </section>
 
@@ -361,6 +373,7 @@
   .admin-directory { margin: 32px 0; }
   .admin-directory .section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
   .admin-directory .section-head .secondary { width: auto; min-height: 42px; padding: 0 16px; justify-content: center; gap: 0; white-space: nowrap; }
+  .admin-directory .section-head .secondary[aria-disabled="true"] { opacity: .55; cursor: wait; }
   .admin-directory h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--ink-primary); }
   .count { display: inline-flex; min-width: 24px; height: 22px; align-items: center; justify-content: center; padding: 0 8px; border-radius: 999px; background: var(--surface-tint); border: 1px solid var(--border-subtle); color: var(--accent-deep); font-family: var(--font-mono); font-size: 11.5px; }
   .admin-block { margin-top: 26px; padding: 22px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-sm); }

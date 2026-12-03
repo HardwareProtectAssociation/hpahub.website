@@ -1,4 +1,9 @@
 export default {
+  '申请已通过。请将邀请码 {code} 发给申请人（24小时内有效）。': ['申請已通過。請將邀請碼 {code} 發給申請人（24小時內有效）。', '申請を承認しました。招待コード {code} を申請者にお知らせください（24時間有効）。', 'Request approved. Send invitation code {code} to the applicant; it is valid for 24 hours.'],
+  '已批准成员变更申请。': ['已批准成員變更申請。', 'メンバー変更申請を承認しました。', 'Member change request approved.'],
+  '已拒绝成员变更申请。': ['已拒絕成員變更申請。', 'メンバー変更申請を拒否しました。', 'Member change request rejected.'],
+  '已发布为官方头衔。': ['已發布為官方頭銜。', '公式称号を発行しました。', 'Official title published.'],
+  '已撤销官方头衔。': ['已撤銷官方頭銜。', '公式称号を取り消しました。', 'Official title revoked.'],
   '匿名成员': ['匿名成員', '匿名メンバー', 'Anonymous member'],
   '任务完成申请': ['任務完成申請', 'タスク完了申請', 'Task completion request'],
   '你已达到该项目的个人完成次数上限。': ['你已達到此項目的個人完成次數上限。', 'このプロジェクトの個人完了回数の上限に達しました。', 'You have reached your completion limit for this project.'],

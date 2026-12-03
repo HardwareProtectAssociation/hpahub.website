@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte';
+  import { get } from 'svelte/store';
   import { t } from './i18n.js';
   import MemberPicker from './MemberPicker.svelte';
   import InfiniteScroll from './InfiniteScroll.svelte';
@@ -32,7 +33,7 @@
       cache: 'no-store',
     });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.message || `请求失败（${response.status}）`);
+    if (!response.ok) throw new Error(body.message || get(t)('请求失败（{status}）', { status: response.status }));
     return body;
   }
 
