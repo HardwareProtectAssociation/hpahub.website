@@ -1,4 +1,5 @@
 export default {
+  '匿名成员': ['匿名成員', '匿名メンバー', 'Anonymous member'],
   '任务完成申请': ['任務完成申請', 'タスク完了申請', 'Task completion request'],
   '你已达到该项目的个人完成次数上限。': ['你已達到此項目的個人完成次數上限。', 'このプロジェクトの個人完了回数の上限に達しました。', 'You have reached your completion limit for this project.'],
   '加入申请': ['加入申請', '参加申請', 'Join request'],

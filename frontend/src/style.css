@@ -1213,7 +1213,12 @@ tbody tr:hover td {
 .member-card {
   display: flex;
   flex-direction: column;
-  min-height: 280px;
+}
+
+.member-card:not(.member-card-link):hover {
+  transform: none;
+  border-color: var(--border-subtle);
+  box-shadow: var(--shadow-xs);
 }
 
 .member-card-link {
@@ -1241,11 +1246,10 @@ tbody tr:hover td {
 
 .member-card-details {
   display: grid;
-  grid-template-rows: repeat(3, minmax(24px, auto)) minmax(58px, auto);
   gap: 10px;
-  flex: 1;
-  margin-top: 24px;
 }
+
+.member-card-details:not(:empty) { margin-top: 20px; }
 
 .member-card-item {
   color: var(--ink-secondary);

@@ -677,17 +677,17 @@
       {#if items.length}
         <div class="public-grid">
           {#each items as member}
-            <a class="public-card member-card member-card-link" href={member.id ? '/community/' + encodeURIComponent(member.id) : undefined}>
+            <svelte:element this={member.id ? 'a' : 'div'} class="public-card member-card" class:member-card-link={!!member.id} href={member.id ? '/community/' + encodeURIComponent(member.id) : undefined}>
               <div class="member-card-head">
                 {#if member.avatarUrl}<img class="avatar" src={member.avatarUrl} alt="" />{:else}<span class="avatar avatar-default" aria-hidden="true"></span>{/if}
-                <h2>{member.name}</h2>
+                <h2>{member.id ? member.name : $t('匿名成员')}</h2>
               </div>
               <div class="member-card-details">
                 {#if member.gender}<span class="member-card-item">{$t('性别')} · {$t(genderLabels[member.gender])}</span>{/if}
                 {#if member.role}<span class="member-card-item">{$t('权限等级')} · {$t(({ octopus: '章鱼', admin: '管理', elite: '精英干员', member: '干员', visitor: '访客', user: '访客' })[member.role])}</span>{/if}
                 {#if member.smallCard?.titles?.length}<div class="member-card-rating-list" aria-label={$t('头衔')}>{#each member.smallCard.titles as title}<span class="member-card-item">{title}</span>{/each}</div>{/if}
               </div>
-            </a>
+            </svelte:element>
           {/each}
         </div>
       {:else}<p>{$t('暂无成员。')}</p>{/if}
