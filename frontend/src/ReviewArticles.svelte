@@ -69,10 +69,10 @@
   {#if mode === 'publish'}
     <header class="page-heading"><div><h1>{$t('发布信息')}<span class="heading-dot">.</span></h1><p>{$t('选择要发布的信息类型。')}</p></div></header>
     <TabList bind:value={publishType} idPrefix="publish" label={$t('发布类型')} options={[{ value: 'review', label: $t('评测') }, { value: 'project', label: $t('项目') }]} />
-    {#if !token}<div id={`publish-panel-${publishType}`} role="tabpanel" aria-labelledby={`publish-tab-${publishType}`} tabindex="0"><p class="message">{$t('请先登录后发布内容。')} <a href="/sign-in">{$t('登录')}</a></p></div>{:else if publishType === 'project'}
-      <div id="publish-panel-project" role="tabpanel" aria-labelledby="publish-tab-project" tabindex="0"><CreateProject {token} embedded={true} /></div>
+    {#if !token}<div id={`publish-panel-${publishType}`} role="tabpanel" aria-labelledby={`publish-tab-${publishType}`} tabindex="0"><p class="message">{$t('请先登录后发布内容。')} <a href="/sign-in">{$t('登录')}</a></p></div>
     {:else}
-      <div id="publish-panel-review" role="tabpanel" aria-labelledby="publish-tab-review" tabindex="0"><form class="article-form" on:submit|preventDefault={publish}>
+      <div id="publish-panel-project" role="tabpanel" aria-labelledby="publish-tab-project" tabindex="0" hidden={publishType !== 'project'}><CreateProject {token} embedded={true} /></div>
+      <div id="publish-panel-review" role="tabpanel" aria-labelledby="publish-tab-review" tabindex="0" hidden={publishType !== 'review'}><form class="article-form" on:submit|preventDefault={publish}>
         <label>{$t('文章标题')}<input bind:value={title} maxlength="160" required /></label>
         <label>{$t('正文（支持 Markdown）')}<textarea bind:value={body} maxlength="1000000" rows="16" required></textarea></label>
         <label>{$t('文章图片')}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple on:change={(event) => files = Array.from(event.currentTarget.files || []).slice(0, 20)} /></label>
