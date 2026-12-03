@@ -7,6 +7,7 @@
   import TaskPredecessors from './TaskPredecessors.svelte';
   import DeletedTasks from './DeletedTasks.svelte';
   import TaskChecklist from './TaskChecklist.svelte';
+  import TaskComments from './TaskComments.svelte';
   export let projectId;
   export let token = '';
   export let view = 'board';
@@ -127,12 +128,13 @@
       {/if}
       {#if editing.id}{#key editing.id}<TaskPredecessors {projectId} taskId={editing.id} {token} {canWrite} on:change={(event) => hasPredecessors = event.detail.hasPredecessors} on:updated={refreshSchedule} />{/key}{/if}
       {#if editing.id}{#key editing.id}<TaskChecklist {projectId} taskId={editing.id} {token} {canWrite} on:updated={() => load()} />{/key}{/if}
+      {#if editing.id}{#key editing.id}<TaskComments {projectId} taskId={editing.id} {token} {canWrite} on:updated={() => load()} />{/key}{/if}
       <div class="actions">{#if canWrite}<button class="primary" type="submit" disabled={saving}>{$t('保存')}</button>{#if editing.id}<button type="button" disabled={saving} on:click={deleteTask}>{$t('删除任务')}</button>{/if}{/if}<button type="button" on:click={() => editing = null}>{$t('关闭')}</button></div>
     </form>
   {/if}
   {#if !tasks.length && !loading && !error}<p class="empty">{$t('暂无任务。')}</p>{/if}
   {#if view === 'board' && tasks.length}
-    <div class="board">{#each statuses as [key, label]}<section class="column" role="region" aria-label={$t(label)} on:dragover|preventDefault on:drop|preventDefault={() => moveTask(key)}><h3>{$t(label)}</h3>{#each tasks.filter((task) => task.status === key) as task (task.id)}<article class="task" draggable={canWrite} on:dragstart={() => draggedId = task.id} on:dragend={() => draggedId = ''}><strong>{task.title}</strong>{#if task.description}<p>{task.description}</p>{/if}{#if task.start || task.end}<small>{task.start || '—'} → {task.end || '—'}</small>{/if}{#if task.checklistTotal}<small>{$t('任务清单')} {task.checklistDone}/{task.checklistTotal}</small>{/if}{#if canViewDetail}<button type="button" on:click={() => edit(task)}>{$t(canWrite ? '编辑' : '查看')}</button>{/if}</article>{/each}</section>{/each}</div>
+    <div class="board">{#each statuses as [key, label]}<section class="column" role="region" aria-label={$t(label)} on:dragover|preventDefault on:drop|preventDefault={() => moveTask(key)}><h3>{$t(label)}</h3>{#each tasks.filter((task) => task.status === key) as task (task.id)}<article class="task" draggable={canWrite} on:dragstart={() => draggedId = task.id} on:dragend={() => draggedId = ''}><strong>{task.title}</strong>{#if task.description}<p>{task.description}</p>{/if}{#if task.start || task.end}<small>{task.start || '—'} → {task.end || '—'}</small>{/if}{#if task.checklistTotal}<small>{$t('任务清单')} {task.checklistDone}/{task.checklistTotal}</small>{/if}{#if task.commentCount}<small>{$t('评论')} {task.commentCount}</small>{/if}{#if canViewDetail}<button type="button" on:click={() => edit(task)}>{$t(canWrite ? '编辑' : '查看')}</button>{/if}</article>{/each}</section>{/each}</div>
   {:else if view === 'gantt' && tasks.length}
     {#if dated.length}<div class="gantt-scroll"><div class="gantt"><div class="gantt-head"><span>{$t('任务名称')}</span><div>{#each ticks as tick}<time>{tick}</time>{/each}</div></div>{#each dated as task (task.id)}<div class="gantt-row"><button type="button" disabled={!canViewDetail} on:click={() => edit(task)}>{task.title}</button><div class="track" role="img" aria-label={`${task.title} · ${task.start} — ${task.end} · ${$t(statuses.find(([key]) => key === task.status)?.[1])}`}><span class="bar" class:done={task.status === 'completed'} class:cancelled={task.status === 'cancelled'} style={barStyle(task)}></span></div></div>{/each}</div></div>{/if}
     {#if tasks.some((task) => !task.start || !task.end)}<p class="empty">{$t('未设置起止日期的任务不会显示在甘特图中。')}</p>{/if}

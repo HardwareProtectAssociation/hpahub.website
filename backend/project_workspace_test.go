@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -75,6 +76,7 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	}
 	bindProjectWorkspaceRoutes(&core.ServeEvent{App: app, Router: router})
 	bindTaskChecklistRoutes(&core.ServeEvent{App: app, Router: router})
+	bindTaskCommentRoutes(&core.ServeEvent{App: app, Router: router})
 	bindProjectCollaborationRoutes(&core.ServeEvent{App: app, Router: router})
 	bindPublicProjectRoutes(&core.ServeEvent{App: app, Router: router})
 	bindPublicRoutes(&core.ServeEvent{App: app, Router: router})
@@ -121,6 +123,119 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	}
 	dependency := path + "/" + id + "/predecessors/" + firstID
 	checklist := path + "/" + id + "/checklist"
+	commentsPath := path + "/" + id + "/comments"
+	var upload bytes.Buffer
+	form := multipart.NewWriter(&upload)
+	if err := form.WriteField("body", "Progress update"); err != nil {
+		t.Fatal(err)
+	}
+	part, err := form.CreateFormFile("images", "progress.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write(imageBytes.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	if err := form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest("POST", commentsPath, &upload)
+	request.Header.Set("Content-Type", form.FormDataContentType())
+	request.Header.Set("Authorization", "Bearer "+token)
+	commentResponse := httptest.NewRecorder()
+	mux.ServeHTTP(commentResponse, request)
+	if commentResponse.Code != http.StatusOK {
+		t.Fatalf("task comment: %d %s", commentResponse.Code, commentResponse.Body.String())
+	}
+	var comment struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(commentResponse.Body.Bytes(), &comment); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := app.FindRecordById("project_task_comments", comment.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	images := stored.GetStringSlice("images")
+	if len(images) != 1 {
+		t.Fatalf("comment images: %v", images)
+	}
+	imageURL := commentsPath + "/" + comment.ID + "/images/" + images[0]
+	if res := call("GET", imageURL, "", ""); res.Code != http.StatusForbidden {
+		t.Fatalf("public comment image: %d", res.Code)
+	}
+	if res := call("GET", imageURL, token, ""); res.Code != http.StatusOK {
+		t.Fatalf("participant comment image: %d", res.Code)
+	}
+	uploadComment := func(auth string, count int, data []byte) *httptest.ResponseRecorder {
+		var buf bytes.Buffer
+		writer := multipart.NewWriter(&buf)
+		if err := writer.WriteField("body", "Progress"); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < count; i++ {
+			part, err := writer.CreateFormFile("images", fmt.Sprintf("image%d.png", i))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := part.Write(data); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("POST", commentsPath, &buf)
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		if auth != "" {
+			req.Header.Set("Authorization", "Bearer "+auth)
+		}
+		res := httptest.NewRecorder()
+		mux.ServeHTTP(res, req)
+		return res
+	}
+	if res := uploadComment(token, 5, imageBytes.Bytes()); res.Code != http.StatusBadRequest {
+		t.Fatalf("five images: %d", res.Code)
+	}
+	if res := uploadComment(token, 1, []byte("not an image")); res.Code != http.StatusBadRequest {
+		t.Fatalf("invalid image: %d %s", res.Code, res.Body.String())
+	}
+	if res := uploadComment("", 1, imageBytes.Bytes()); res.Code != http.StatusForbidden {
+		t.Fatalf("anonymous comment: %d", res.Code)
+	}
+	if res := uploadComment(token, 4, imageBytes.Bytes()); res.Code != http.StatusOK {
+		t.Fatalf("four images: %d %s", res.Code, res.Body.String())
+	}
+	for i := 0; i < 19; i++ {
+		if res := uploadComment(token, 0, nil); res.Code != http.StatusOK {
+			t.Fatalf("text comment: %d %s", res.Code, res.Body.String())
+		}
+	}
+	if res := call("GET", commentsPath+"?offset=20", token, ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"nextOffset":21`) {
+		t.Fatalf("comments second page: %d %s", res.Code, res.Body.String())
+	}
+	commentCountFound := false
+	for _, offset := range []int{0, 20} {
+		res := call("GET", fmt.Sprintf("%s?offset=%d", path, offset), "", "")
+		var page struct {
+			Items []struct {
+				ID           string `json:"id"`
+				CommentCount int    `json:"commentCount"`
+			} `json:"items"`
+		}
+		if err := json.Unmarshal(res.Body.Bytes(), &page); err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range page.Items {
+			if item.ID == id {
+				commentCountFound = item.CommentCount == 21
+			}
+		}
+	}
+	if !commentCountFound {
+		t.Fatal("comment count not present on the commented task")
+	}
 	if res := call("GET", checklist, "", ""); res.Code != http.StatusForbidden {
 		t.Fatalf("anonymous checklist: %d", res.Code)
 	}
@@ -558,6 +673,12 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	if res := call("GET", checklist, guestToken, ""); res.Code != http.StatusOK {
 		t.Fatalf("reader checklist: %d", res.Code)
 	}
+	if res := call("GET", imageURL, guestToken, ""); res.Code != http.StatusOK {
+		t.Fatalf("reader comment image: %d", res.Code)
+	}
+	if res := uploadComment(guestToken, 1, imageBytes.Bytes()); res.Code != http.StatusForbidden {
+		t.Fatalf("reader comment write: %d", res.Code)
+	}
 	if res := call("PATCH", checklist+"/"+checklistItem.ID, guestToken, `{"title":"Prototype","done":false}`); res.Code != http.StatusForbidden {
 		t.Fatalf("reader checklist write: %d", res.Code)
 	}
@@ -575,6 +696,12 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	}
 	if res := call("POST", path+"/"+id+"/restore", token, ""); res.Code != http.StatusOK {
 		t.Fatalf("manager restore: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("GET", imageURL, guestToken, ""); res.Code != http.StatusOK {
+		t.Fatalf("restored comment image: %d", res.Code)
+	}
+	if res := uploadComment(guestToken, 1, imageBytes.Bytes()); res.Code != http.StatusOK {
+		t.Fatalf("writer comment image: %d %s", res.Code, res.Body.String())
 	}
 	if res := call("GET", checklist, guestToken, ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"done":true`) {
 		t.Fatalf("restored checklist: %d %s", res.Code, res.Body.String())

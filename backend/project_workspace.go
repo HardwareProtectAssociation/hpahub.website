@@ -154,6 +154,11 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 			}
 			item["checklistTotal"] = counts.Total
 			item["checklistDone"] = counts.Done
+			var commentCount int
+			if err := e.App.DB().NewQuery(`SELECT COUNT(*) FROM project_task_comments WHERE task_id = {:task}`).Bind(dbx.Params{"task": row.Id}).Row(&commentCount); err != nil {
+				return e.InternalServerError("Unable to load comment count.", err)
+			}
+			item["commentCount"] = commentCount
 			items = append(items, item)
 		}
 		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": offset + len(items), "canWrite": projectWriter(e.App, project, e.Auth), "canViewDetail": projectParticipant(e.App, project, e.Auth), "canManage": projectManager(e.App, project, e.Auth)})
