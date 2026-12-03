@@ -63,6 +63,7 @@
   let memberOffset = 0;
   let memberHasMore = false;
   let memberLoading = false;
+  let memberPageError = '';
   const parts = pathname.split('/').filter(Boolean);
   const section = parts[0];
   const id = parts[1];
@@ -156,6 +157,7 @@
   async function loadMoreMembers() {
     if (memberLoading || (memberOffset > 0 && !memberHasMore)) return;
     memberLoading = true;
+    memberPageError = '';
     try {
       const response = await fetch(`/api/hpahub/members?offset=${memberOffset}`, { cache: 'no-store', headers: token ? { Authorization: `Bearer ${token}` } : {} });
       if (!response.ok) throw new Error(translate('加载失败（{status}）', { status: response.status }));
@@ -163,7 +165,7 @@
       data = { ...data, items: [...(data?.items || []), ...page.items] };
       memberOffset = page.nextOffset;
       memberHasMore = page.hasMore;
-    } catch (e) { error = e.message; } finally { memberLoading = false; loading = false; }
+    } catch (e) { memberPageError = e.message; } finally { memberLoading = false; loading = false; }
   }
 
   async function loadPublicProjectVersions() {
@@ -692,8 +694,9 @@
             </svelte:element>
           {/each}
         </div>
-      {:else}<p>{$t('暂无成员。')}</p>{/if}
-      {#if memberHasMore}<InfiniteScroll hasMore={memberHasMore} loading={memberLoading} error={error} on:load={loadMoreMembers} />{/if}
+      {:else if memberLoading}<p role="status">{$t('正在加载…')}</p>{:else if !memberPageError}<p>{$t('暂无成员。')}</p>{/if}
+      {#if memberPageError}<p class="message error" role="alert">{memberPageError}</p>{#if !memberHasMore}<button type="button" class="secondary" on:click={loadMoreMembers}>{$t('重试')}</button>{/if}{/if}
+      {#if memberHasMore}<InfiniteScroll hasMore={memberHasMore} loading={memberLoading} error={memberPageError} on:load={loadMoreMembers} />{/if}
     {/if}
   {:else if section === 'showcase'}
     {#if id && pageAction === 'apply'}
@@ -954,8 +957,8 @@
             </a>
           {/each}
         </div>
-      {:else}<p>{$t(items.length ? '没有符合筛选条件的项目。' : '暂无公开项目。')}</p>{/if}
-      {#if projectPageError}<p role="alert">{projectPageError}</p>{/if}
+      {:else if projectPageLoading && !items.length}<p role="status">{$t('正在加载…')}</p>{:else if !projectPageError}<p>{$t(items.length ? '没有符合筛选条件的项目。' : '暂无公开项目。')}</p>{/if}
+      {#if projectPageError}<p role="alert">{projectPageError}</p>{#if !projectHasMore}<button type="button" class="secondary" on:click={loadMoreProjects}>{$t('重试')}</button>{/if}{/if}
       {#if projectHasMore}<InfiniteScroll hasMore={projectHasMore} loading={projectPageLoading} error={projectPageError} on:load={loadMoreProjects} />{/if}
     {/if}
   {:else}<h1>{$t('页面不存在')}</h1><a href="/">{$t('返回首页')}</a>{/if}

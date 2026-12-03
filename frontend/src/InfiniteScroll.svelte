@@ -28,6 +28,14 @@
     observer.unobserve(sentinel);
     observer.observe(sentinel);
   }
+  function retry() {
+    const container = sentinel?.parentElement;
+    if (container) {
+      if (!container.hasAttribute('tabindex')) container.tabIndex = -1;
+      container.focus({ preventScroll: true });
+    }
+    dispatch('load');
+  }
   $: if (!loading) {
     requested = false;
     visible = false;
@@ -44,7 +52,7 @@
 
 <div bind:this={sentinel} class="infinite-scroll-sentinel" aria-live="polite" tabindex="-1">
   {#if loading}<span role="status">{loadingLabel}</span>{/if}
-  {#if error && hasMore && !loading}<button type="button" on:click={() => { sentinel.focus(); dispatch('load'); }}>{$t('重试')}</button>{/if}
+  {#if error && hasMore && !loading}<button type="button" on:click={retry}>{$t('重试')}</button>{/if}
 </div>
 
 <style>

@@ -96,7 +96,7 @@
   {:else}
     <header class="page-heading"><div><h1>{adminPanel ? $t('评测文章管理') : $t('评测文章')}<span class="heading-dot">.</span></h1><p>{$t('成员发布的硬件评测与体验。')}</p></div></header>
     {#if error}<p class="message error" role="alert">{error}</p>{/if}
-    {#if loading && !items.length}<p role="status">{$t('正在加载…')}</p>{:else if items.length}<div class="article-list">{#each items as item (item.id)}<article><p class="eyebrow">{$t('评测文章')}{#if item.visibility === 'internal'} · {$t('内部')}{/if}</p><a href={`/articles/${encodeURIComponent(item.identityCode || item.id)}`}><h2>{item.title}</h2></a><p>{item.summary}</p>{#if item.hardware?.length}<small>{item.hardware.map((part) => `${part.brand} ${part.name}`).join(' · ')}</small>{/if}</article>{/each}</div>{:else}<p class="empty">{$t('暂无评测文章。')}</p>{/if}
+    {#if (loading || loadingMore) && !items.length}<p role="status">{$t('正在加载…')}</p>{:else if items.length}<div class="article-list">{#each items as item (item.id)}<article><p class="eyebrow">{$t('评测文章')}{#if item.visibility === 'internal'} · {$t('内部')}{/if}</p><a href={`/articles/${encodeURIComponent(item.identityCode || item.id)}`}><h2>{item.title}</h2></a><p>{item.summary}</p>{#if item.hardware?.length}<small>{item.hardware.map((part) => `${part.brand} ${part.name}`).join(' · ')}</small>{/if}</article>{/each}</div>{:else if error}<button type="button" class="secondary" on:click={loadArticles}>{$t('重试')}</button>{:else}<p class="empty">{$t('暂无评测文章。')}</p>{/if}
     {#if hasMore}<InfiniteScroll hasMore={hasMore} loading={loadingMore} error={error} on:load={loadArticles} />{/if}
   {/if}
 </svelte:element>
