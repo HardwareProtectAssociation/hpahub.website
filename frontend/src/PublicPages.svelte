@@ -6,6 +6,7 @@
   import { difficultyRank, levelRank } from './tiers.js';
   import RedactedText from './RedactedText.svelte';
   import Select from './Select.svelte';
+  import TabList from './TabList.svelte';
   import MarkdownContent from './MarkdownContent.svelte';
   import CardCanvas from './CardCanvas.svelte';
   import InfiniteScroll from './InfiniteScroll.svelte';
@@ -736,12 +737,7 @@
             {#if data.canApply}<a class="primary" href={'/showcase/' + encodeURIComponent(data.id) + '/apply'}>{$t(data.joinMode === 'open' ? '加入项目' : '申请加入')}</a>{/if}
           </div>{/if}
         </header>
-        <nav class="project-content-tabs" role="tablist" aria-label={$t('项目页面分类')}>
-          <button id="project-tab-content" type="button" role="tab" aria-selected={projectContentTab === 'content'} aria-controls="project-panel-content" class:active={projectContentTab === 'content'} on:click={() => projectContentTab = 'content'}>{$t('项目内容')}</button>
-          <button id="project-tab-people" type="button" role="tab" aria-selected={projectContentTab === 'people'} aria-controls="project-panel-people" class:active={projectContentTab === 'people'} on:click={() => projectContentTab = 'people'}>{$t('人员安排')}</button>
-          <button id="project-tab-planning" type="button" role="tab" aria-selected={projectContentTab === 'planning'} aria-controls="project-panel-planning" class:active={projectContentTab === 'planning'} on:click={() => projectContentTab = 'planning'}>{$t('项目规划')}</button>
-          <button id="project-tab-progress" type="button" role="tab" aria-selected={projectContentTab === 'progress'} aria-controls="project-panel-progress" class:active={projectContentTab === 'progress'} on:click={() => projectContentTab = 'progress'}>{$t('项目进度')}</button>
-        </nav>
+        <TabList bind:value={projectContentTab} idPrefix="project" label={$t('项目页面分类')} options={[{ value: 'content', label: $t('项目内容') }, { value: 'people', label: $t('人员安排') }, { value: 'planning', label: $t('项目规划') }, { value: 'progress', label: $t('项目进度') }]} />
       {:else}
       <a class="project-back-link" href="/showcase">{$t('返回项目列表')}</a>
       <header class="project-detail-head">
@@ -755,7 +751,7 @@
       {/if}
       {#if pageAction === 'content'}
       {#if projectContentTab === 'content'}
-        <div id="project-panel-content" role="tabpanel" aria-labelledby="project-tab-content">
+        <div id="project-panel-content" role="tabpanel" aria-labelledby="project-tab-content" tabindex="0">
           <section class="project-section">{#if data.description}<MarkdownContent text={data.description} />{:else}<p>{$t('未填写')}</p>{/if}</section>
           {#if data.confidentialityRequested && data.confidentialityTerms}<section class="project-section"><h2>{$t('保密协议')}</h2><p class="project-description">{data.confidentialityTerms}</p></section>{/if}
         </div>
@@ -822,7 +818,7 @@
       {/if}
       {/if}
       {#if projectContentTab === 'planning'}
-        <section id="project-panel-planning" class="project-section" role="tabpanel" aria-labelledby="project-tab-planning">
+        <section id="project-panel-planning" class="project-section" role="tabpanel" aria-labelledby="project-tab-planning" tabindex="0">
           <h2>{$t('项目规划')}</h2>
           <dl class="project-plan-list">
             <div><dt>{$t('计划开始日期')}</dt><dd>{data.plannedStartDate ? formatDate(data.plannedStartDate) : $t('未填写')}</dd></div>
@@ -881,7 +877,7 @@
         </section>
       {/if}
       {#if projectContentTab === 'progress'}
-        <section id="project-panel-progress" role="tabpanel" aria-labelledby="project-tab-progress">
+        <section id="project-panel-progress" role="tabpanel" aria-labelledby="project-tab-progress" tabindex="0">
           <div class="project-meta"><span class:done={data.status === 'completed'} class="project-status">{statusLabel(data.status)}</span>{#if data.currentStage}<span class="project-stage">{$t('当前阶段')}：{data.currentStage}</span>{/if}</div>
           {#if data.stages?.length}
             <section class="project-section">
@@ -902,7 +898,7 @@
         </section>
       {/if}
       {#if projectContentTab === 'people'}
-      <section id="project-panel-people" class="project-section" role="tabpanel" aria-labelledby="project-tab-people">
+      <section id="project-panel-people" class="project-section" role="tabpanel" aria-labelledby="project-tab-people" tabindex="0">
         <h2>{$t('人物关系图')}</h2>
         <div class="relationship-map">
           <article class="relationship-node relationship-root" class:connected={relationshipMembers.length > 0}>
@@ -1156,12 +1152,6 @@
   .project-title-meta { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: -2px 0 12px; color: var(--ink-muted); font-size: 13px; }
   .project-content-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 24px 0 32px; padding-bottom: 18px; border-bottom: 1px solid var(--border-subtle); }
   .project-content-heading h1 { margin: 8px 0 0; }
-  .project-content-tabs { display: flex; gap: 4px; margin: -12px 0 24px; overflow-x: auto; border-bottom: 1px solid var(--border-subtle); }
-  .project-content-tabs button { position: relative; flex: 0 0 auto; padding: 10px 12px 11px; border: 0; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: transparent; color: var(--ink-secondary); font-size: 13px; cursor: pointer; }
-  .project-content-tabs button:hover { background: var(--surface-tint); color: var(--ink-primary); }
-  .project-content-tabs button.active { color: var(--ink-primary); font-weight: 600; }
-  .project-content-tabs button.active::after { position: absolute; right: 8px; bottom: 0; left: 8px; height: 2px; border-radius: 2px 2px 0 0; background: var(--accent); content: ''; }
-  .project-content-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .project-plan-list { display: grid; gap: 10px; margin: 0; }
   .project-plan-list div { display: grid; grid-template-columns: minmax(130px, 200px) 1fr; gap: 12px; padding: 12px 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--surface); }
   .project-plan-list dt { color: var(--ink-muted); }
