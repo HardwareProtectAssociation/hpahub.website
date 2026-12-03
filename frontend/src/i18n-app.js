@@ -1,4 +1,12 @@
 export default {
+  '最多10个字': ['最多10個字', '10文字以内', 'Up to 10 characters'],
+  '官方头衔名称': ['官方頭銜名稱', '公式称号名', 'Official title name'],
+  '撤销官方头衔 {name}': ['撤銷官方頭銜 {name}', '公式称号 {name} を取り消す', 'Revoke official title {name}'],
+  '已通过': ['已通過', '承認済み', 'Approved'],
+  '已拒绝': ['已拒絕', '却下済み', 'Rejected'],
+  '重复项目': ['重複項目', '繰り返しプロジェクト', 'Repeatable project'],
+  '允许每位参与者重复完成任务': ['允許每位參與者重複完成任務', '各参加者がタスクを繰り返し完了できるようにする', 'Allow each participant to complete tasks more than once'],
+  '头衔认证': ['頭銜認證', '称号の認定', 'Title recognition'],
   '评测文章': ['評測文章', 'レビュー記事', 'Review articles'],
   '发布信息': ['發布資訊', '情報を投稿', 'Publish content'],
   '选择要发布的信息类型。': ['選擇要發布的資訊類型。', '投稿するコンテンツの種類を選択してください。', 'Choose what type of content to publish.'],

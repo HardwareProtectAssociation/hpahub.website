@@ -250,7 +250,7 @@
                 <td>{$t(sourceLabels[member.registrationSource] || member.registrationSource || '—')}</td>
                 <td>{member.activityAreas?.join('、') || '—'}</td>
                 <td>{member.professions?.join('、') || '—'}</td>
-                <td><div class="title-list">{#each member.titles || [] as title}<span class="title-tag">{title.name}<button type="button" on:click={() => revokeTitle(member, title)} disabled={titleBusy === member.id} aria-label={`撤销官方头衔 ${title.name}`}>×</button></span>{/each}</div><form class="title-form" on:submit|preventDefault={() => publishTitle(member)}><input aria-label="官方头衔名称" maxlength="10" placeholder="最多10个字" bind:value={titleDrafts[member.id]} /><button type="submit" class="secondary" disabled={titleBusy === member.id || !titleDrafts[member.id]?.trim()}>{titleBusy === member.id ? $t('正在发布…') : $t('发布头衔')}</button></form></td>
+                <td><div class="title-list">{#each member.titles || [] as title}<span class="title-tag">{title.name}<button type="button" on:click={() => revokeTitle(member, title)} disabled={titleBusy === member.id} aria-label={$t('撤销官方头衔 {name}', { name: title.name })}>×</button></span>{/each}</div><form class="title-form" on:submit|preventDefault={() => publishTitle(member)}><input aria-label={$t('官方头衔名称')} maxlength="10" placeholder={$t('最多10个字')} bind:value={titleDrafts[member.id]} /><button type="submit" class="secondary" disabled={titleBusy === member.id || !titleDrafts[member.id]?.trim()}>{titleBusy === member.id ? $t('正在发布…') : $t('发布头衔')}</button></form></td>
                 <td>{formatDate(member.created)}</td>
               </tr>
             {/each}

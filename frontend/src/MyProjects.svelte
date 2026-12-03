@@ -1,7 +1,7 @@
 <script>
   import ProjectCover from './ProjectCover.svelte';
   import RedactedText from './RedactedText.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { t } from './i18n.js';
   import { difficultyRank } from './tiers.js';
   import Select from './Select.svelte';
@@ -19,6 +19,8 @@
   const needOptions = [['funding', '资金支持'], ['technical', '技术支持'], ['equipment', '设备支持'], ['venue', '场地支持'], ['manpower', '人手支持'], ['promotion', '宣传支持'], ['emotional', '自定义需求']];
   const offerOptions = [['technical', '技术'], ['funding', '资金'], ['equipment', '设备'], ['venue', '场地'], ['manpower', '人手'], ['promotion', '宣传'], ['title', '头衔认证'], ['custom', '自定义需求']];
   let manageProject = null;
+  let manageDialog;
+  let manageTrigger;
   let editForm = null;
   let versions = [];
   let manageBusy = false;
@@ -77,6 +79,7 @@
   }
 
   async function openManage(project) {
+    manageTrigger = document.activeElement;
     manageError = '';
     manageNotice = '';
     versions = [];
@@ -117,12 +120,15 @@
       manageProject = project;
       canEditProject = detail.canEdit !== false;
       nextProjectEditAt = detail.nextEditAt || '';
+      await tick();
+      manageDialog?.showModal();
     } catch (err) {
       error = err.message || String(err);
     }
   }
 
   function closeManage() {
+    manageDialog?.close();
     manageProject = null;
     editForm = null;
     versions = [];
@@ -137,6 +143,7 @@
     versionBusy = '';
     canEditProject = true;
     nextProjectEditAt = '';
+    manageTrigger?.focus();
   }
 
   function selectCover(event) {
@@ -319,8 +326,7 @@
 </main>
 
 {#if manageProject && editForm}
-  <div class="manage-backdrop" role="presentation" on:click={(event) => { if (event.target === event.currentTarget) closeManage(); }}>
-    <div class="manage-modal" role="dialog" aria-modal="true" aria-label={$t('管理项目')}>
+    <dialog class="manage-modal" bind:this={manageDialog} aria-label={$t('管理项目')} on:cancel|preventDefault={closeManage}>
       <div class="manage-head">
         <h2>{$t('管理项目')} · {manageProject.title}</h2>
         <button type="button" class="manage-close" aria-label={$t('关闭')} on:click={closeManage}>×</button>
@@ -352,7 +358,7 @@
         <fieldset class="manage-options"><legend>{$t('重复项目')}</legend><label><input type="checkbox" bind:checked={editForm.repeatable} on:change={() => { if (editForm.repeatable && editForm.executionStatus === 'completed') editForm.executionStatus = 'ongoing'; }} />{$t('允许每位参与者重复完成任务')}</label>{#if editForm.repeatable}<label>{$t('每位参与者最多完成次数')}<input type="number" min="1" max="9999" step="1" bind:value={editForm.repeatLimit} required /></label><p class="muted">{$t('每次完成都需提交申请，经项目管理者通过后计入个人完成项目。项目本身保持进行中。')}</p>{/if}</fieldset>
         {#if ['paused', 'terminated'].includes(editForm.executionStatus)}<label>{$t('暂停或中止原因')}<textarea bind:value={editForm.statusReason} maxlength="2000" rows="3" required></textarea></label>{/if}
         <fieldset class="manage-options"><legend>{$t('项目需要')}</legend>{#each needOptions as [value, label]}<div class="manage-option"><label><input type="checkbox" bind:group={editForm.projectNeeds} value={value} />{$t(label)}</label>{#if editForm.projectNeeds.includes(value)}{#if editForm.savedProjectNeeds.includes(value)}<label class="satisfied-need-option"><input type="checkbox" checked={editForm.satisfiedProjectNeeds.includes(value)} disabled={satisfiedNeedBusy === value} on:change={(event) => toggleSatisfiedNeed(value, event.currentTarget.checked)} />{$t('已满足')}</label>{/if}<label class="detail-input">{$t(label)} · {$t('具体补充（可选）')}<textarea rows="2" maxlength="500" bind:value={editForm.projectNeedDetails[value]}></textarea></label>{/if}</div>{/each}</fieldset>
-        <fieldset class="manage-options"><legend>{$t('发起人可提供')}</legend>{#each offerOptions as [value, label]}<div class="manage-option"><label><input type="checkbox" bind:group={editForm.providerOffers} value={value} />{$t(label)}</label>{#if editForm.providerOffers.includes(value)}<label class="detail-input">{#if value === 'title'}{$t('头衔名称')}<input bind:value={editForm.providerOfferDetails[value]} maxlength="10" required placeholder="最多10个字" />{:else}{$t(label)} · {$t('具体补充（可选）')}<textarea rows="2" maxlength="500" bind:value={editForm.providerOfferDetails[value]}></textarea>{/if}</label>{/if}</div>{/each}</fieldset>
+        <fieldset class="manage-options"><legend>{$t('发起人可提供')}</legend>{#each offerOptions as [value, label]}<div class="manage-option"><label><input type="checkbox" bind:group={editForm.providerOffers} value={value} />{$t(label)}</label>{#if editForm.providerOffers.includes(value)}<label class="detail-input">{#if value === 'title'}{$t('头衔名称')}<input bind:value={editForm.providerOfferDetails[value]} maxlength="10" required placeholder={$t('最多10个字')} />{:else}{$t(label)} · {$t('具体补充（可选）')}<textarea rows="2" maxlength="500" bind:value={editForm.providerOfferDetails[value]}></textarea>{/if}</label>{/if}</div>{/each}</fieldset>
         <div class="manage-actions"><button class="primary" type="submit" disabled={manageBusy || !canEditProject}>{manageBusy ? $t('正在保存…') : $t('保存修改')}</button><button type="button" class="secondary" on:click={closeManage}>{$t('取消')}</button></div>
       </form>
       <section class="version-history">
@@ -378,8 +384,7 @@
           </div>
         {/if}
       </section>
-    </div>
-  </div>
+    </dialog>
 {/if}
 
 <style>
@@ -416,8 +421,8 @@
   .card-actions { position: relative; z-index: 2; display: flex; gap: 8px; margin-top: 12px; }
   .manage-button { padding: 5px 12px; border: 1px solid var(--border-default); border-radius: 999px; background: transparent; color: var(--ink-secondary); font-size: 12px; cursor: pointer; transition: border-color var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
   .manage-button:hover { border-color: var(--accent); color: var(--accent-deep); background: var(--accent-soft); }
-  .manage-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: #1c302266; }
-  .manage-modal { width: min(720px, 100%); max-height: calc(100dvh - 40px); overflow-y: auto; padding: 24px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-md); }
+  .manage-modal { width: min(720px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 24px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); color: var(--ink-primary); box-shadow: var(--shadow-md); }
+  .manage-modal::backdrop { background: #000b; }
   .manage-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
   .manage-head h2 { margin: 0; font-size: 19px; }
   .manage-close { border: 0; background: none; color: var(--ink-secondary); font-size: 26px; line-height: 1; cursor: pointer; }

@@ -61,6 +61,7 @@
   function onKeydown(event) {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
+      if (!options.length) return;
       const direction = event.key === 'ArrowDown' ? 1 : -1;
       if (!open) show(direction > 0 ? 0 : options.length - 1);
       else {
@@ -73,7 +74,10 @@
       event.preventDefault(); activeIndex = options.length - 1; list?.querySelector(`[data-index="${activeIndex}"]`)?.focus();
     } else if (event.key === 'Escape' && open) {
       event.preventDefault(); close(); root?.querySelector('button')?.focus();
-    } else if (event.key === 'Tab' && open) close();
+    } else if (event.key === 'Tab' && open) {
+      // Let the browser move focus before removing the focused option.
+      setTimeout(close, 0);
+    }
   }
 
   function onOutside(event) {
@@ -99,7 +103,7 @@
   {#if open}
     <div class="select-options" popover="manual" role="listbox" id={id} aria-label={ariaLabel || undefined} tabindex="-1" bind:this={list} on:keydown={onKeydown}>
       {#each options as option, index}
-        <button type="button" role="option" aria-selected={option.value === value} data-index={index} on:click={() => choose(option)}>{option.label}</button>
+        <button type="button" role="option" tabindex="-1" aria-selected={option.value === value} data-index={index} on:click={() => choose(option)}>{option.label}</button>
       {/each}
     </div>
   {/if}
@@ -115,5 +119,6 @@
   .select-options { position: fixed; inset: auto; z-index: 100; margin: 0; max-height: min(280px, 40vh); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 4px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--ink-primary); box-shadow: var(--shadow-md); }
   .select-options::-webkit-scrollbar { display: none; }
   .select-options button { display: block; width: 100%; min-height: 40px; padding: 8px 10px; border: 0; border-radius: 4px; background: transparent; color: var(--ink-secondary); text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
-  .select-options button:hover, .select-options button:focus-visible, .select-options button[aria-selected="true"] { outline: none; background: var(--surface-tint); color: var(--ink-primary); }
+  .select-options button:hover, .select-options button[aria-selected="true"] { background: var(--surface-tint); color: var(--ink-primary); }
+  .select-options button:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: -2px; background: var(--surface-tint-hover); color: var(--ink-primary); }
 </style>
