@@ -1,5 +1,5 @@
 <script>
-  import { createEventDispatcher, onDestroy, onMount } from 'svelte';
+  import { createEventDispatcher, onDestroy, onMount, tick } from 'svelte';
   import { t } from './i18n.js';
 
   export let hasMore = false;
@@ -22,18 +22,29 @@
     observer.observe(sentinel);
   });
 
-  $: if (!loading) requested = false;
+  async function reobserve() {
+    await tick();
+    if (!observer || !sentinel || loading) return;
+    observer.unobserve(sentinel);
+    observer.observe(sentinel);
+  }
+  $: if (!loading) {
+    requested = false;
+    visible = false;
+    reobserve();
+  }
   $: if (visible && hasMore && !loading && !error && !requested) {
     requested = true;
+    visible = false;
     dispatch('load');
   }
 
   onDestroy(() => observer?.disconnect());
 </script>
 
-<div bind:this={sentinel} class="infinite-scroll-sentinel" aria-live="polite">
+<div bind:this={sentinel} class="infinite-scroll-sentinel" aria-live="polite" tabindex="-1">
   {#if loading}<span role="status">{loadingLabel}</span>{/if}
-  {#if error && hasMore && !loading}<button type="button" on:click={() => dispatch('load')}>{$t('重试')}</button>{/if}
+  {#if error && hasMore && !loading}<button type="button" on:click={() => { sentinel.focus(); dispatch('load'); }}>{$t('重试')}</button>{/if}
 </div>
 
 <style>
