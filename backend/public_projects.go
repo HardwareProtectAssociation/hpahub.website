@@ -6,7 +6,6 @@ import (
 	"errors"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -96,6 +95,7 @@ type publicProjectDetail struct {
 	Stages                   []publicProjectStage  `json:"stages"`
 	Members                  []publicProjectMember `json:"members"`
 	CanApply                 bool                  `json:"canApply"`
+	CanWrite                 bool                  `json:"canWrite"`
 	ApplicationPending       bool                  `json:"applicationPending"`
 	AlreadyMember            bool                  `json:"alreadyMember"`
 	CanRequestLeave          bool                  `json:"canRequestLeave"`
@@ -386,6 +386,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 			})
 		}
 		if e.Auth != nil {
+			detail.CanWrite = projectWriter(e.App, project, e.Auth)
 			if viewer, member, err := personalCenterOwner(e.App, e.Auth); err == nil && member && viewer.Id != project.GetString("owner_user_id") {
 				detail.CanFollow = true
 				if follow, err := e.App.FindFirstRecordByFilter("project_follows", "project_id = {:project} && user_id = {:user}", dbx.Params{"project": project.Id, "user": viewer.Id}); err == nil {
@@ -427,7 +428,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 						detail.ApplicationPending = true
 					}
 				}
-				if !activeMember && !hasPending {
+				if !activeMember && !hasPending && internalRole(viewer) {
 					if project.GetString("execution_status") == "completed" {
 						detail.CanRequestImprovement = true
 					} else if project.GetString("collaboration_mode") != "independent" {
@@ -449,6 +450,9 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 		}
 		if !member {
 			return e.ForbiddenError("No member profile is linked to this account.", nil)
+		}
+		if !internalRole(viewer) {
+			return e.ForbiddenError("Insufficient permissions.", nil)
 		}
 		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
 		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" || !projectCanView(e.App, project, e.Auth) {
@@ -507,42 +511,12 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 			if err := tx.Save(request); err != nil {
 				return e.InternalServerError("Unable to submit application.", err)
 			}
-			// Free join mode: auto-accept
-			if project.GetString("join_mode") == "open" {
-				request.Set("status", "accepted")
-				request.Set("handled_at", time.Now())
-				if err := tx.Save(request); err != nil {
-					return e.InternalServerError("Unable to submit application.", err)
-				}
-				// Add as project member
-				membership, err := tx.FindFirstRecordByFilter("project_members", "project_id = {:project} && user_id = {:user}", dbx.Params{"project": project.Id, "user": viewer.Id})
-				if errors.Is(err, sql.ErrNoRows) {
-					mCollection, err := tx.FindCollectionByNameOrId("project_members")
-					if err != nil {
-						return e.InternalServerError("Unable to add member.", err)
-					}
-					membership = core.NewRecord(mCollection)
-					membership.Set("project_id", project.Id)
-					membership.Set("user_id", viewer.Id)
-				} else if err != nil {
-					return e.InternalServerError("Unable to add member.", err)
-				}
-				if duties := joinRequestDuties(request); duties != "" {
-					membership.Set("duties", duties)
-				}
-				membership.Set("status", "active")
-				membership.Set("joined_at", time.Now())
-				if err := tx.Save(membership); err != nil {
-					return e.InternalServerError("Unable to add member.", err)
-				}
-				return nil
-			}
 			return nil
 		})
 		if err != nil {
 			return err
 		}
-		return e.JSON(200, map[string]any{"ok": true, "autoAccepted": project.GetString("join_mode") == "open"})
+		return e.JSON(200, map[string]any{"ok": true, "autoAccepted": false})
 	})
 	e.Router.POST("/api/hpahub/projects/{id}/improvement", func(e *core.RequestEvent) error {
 		noCache(e)

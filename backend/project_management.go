@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -117,22 +118,6 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 			}
 			memberItems = append(memberItems, memberData)
 		}
-		requests, err := e.App.FindRecordsByFilter("project_join_requests", `project_id = {:project} && status = "pending"`, "created", 0, 0, dbx.Params{"project": project.Id})
-		if err != nil {
-			return e.InternalServerError("Unable to load applications.", err)
-		}
-		requestItems := []map[string]any{}
-		for _, request := range requests {
-			user, err := e.App.FindRecordById("users", request.GetString("user_id"))
-			if err != nil {
-				continue
-			}
-			name := publicPersonName(user)
-			if profileSectionHidden(user, "projects") || profileSectionHiddenForViewer(e.App, user, "project:"+project.Id, e.Auth) {
-				name = maskedText(name)
-			}
-			requestItems = append(requestItems, map[string]any{"id": request.Id, "name": name, "message": request.GetString("message"), "source": request.GetString("source"), "profession": request.GetString("apply_profession"), "ability": request.GetString("apply_ability"), "time": request.GetString("apply_time")})
-		}
 		titleOffer := ""
 		for _, offer := range project.GetStringSlice("provider_offers") {
 			if offer == "title" {
@@ -157,7 +142,7 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 			completionItems = append(completionItems, map[string]any{"id": request.Id, "userId": user.Id, "name": name, "number": request.GetInt("completion_number"), "message": request.GetString("message")})
 		}
 		isOwner := project.GetString("owner_user_id") == viewer.Id
-		return e.JSON(200, map[string]any{"members": memberItems, "requests": requestItems, "completionRequests": completionItems, "departureRequests": departures, "projectNeeds": project.GetStringSlice("project_needs"), "satisfiedProjectNeeds": project.GetStringSlice("satisfied_project_needs"), "canAssign": project.GetBool("allow_others_management") && isOwner, "isOwner": isOwner, "viewerId": viewer.Id, "titleAwardName": titleOffer, "titleAwardAvailable": titleOffer != "" && project.GetString("execution_status") == "completed" && project.GetString("review_status") == "approved"})
+		return e.JSON(200, map[string]any{"members": memberItems, "completionRequests": completionItems, "departureRequests": departures, "projectNeeds": project.GetStringSlice("project_needs"), "satisfiedProjectNeeds": project.GetStringSlice("satisfied_project_needs"), "canAssign": project.GetBool("allow_others_management") && isOwner, "isOwner": isOwner, "viewerId": viewer.Id, "titleAwardName": titleOffer, "titleAwardAvailable": titleOffer != "" && project.GetString("execution_status") == "completed" && project.GetString("review_status") == "approved"})
 	})
 	e.Router.PATCH("/api/hpahub/projects/{id}/needs/{need}/satisfied", func(e *core.RequestEvent) error {
 		noCache(e)
@@ -434,6 +419,41 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 		}
 		return e.JSON(200, map[string]any{"ok": true})
 	})
+	e.Router.GET("/api/hpahub/projects/{id}/applications", func(e *core.RequestEvent) error {
+		noCache(e)
+		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
+		if err != nil || project.GetString("deleted_at") != "" || !projectParticipant(e.App, project, e.Auth) {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
+		offset := 0
+		if raw := e.Request.URL.Query().Get("offset"); raw != "" {
+			offset, err = strconv.Atoi(raw)
+			if err != nil || offset < 0 || offset%20 != 0 {
+				return e.BadRequestError("Invalid application offset.", nil)
+			}
+		}
+		rows, err := e.App.FindRecordsByFilter("project_join_requests", `project_id = {:project} && status = "pending" && source = "application"`, "created,id", 21, offset, dbx.Params{"project": project.Id})
+		if err != nil {
+			return e.InternalServerError("Unable to load applications.", err)
+		}
+		more := len(rows) > 20
+		if more {
+			rows = rows[:20]
+		}
+		items := make([]map[string]string, 0, len(rows))
+		for _, row := range rows {
+			user, err := e.App.FindRecordById("users", row.GetString("user_id"))
+			if err != nil {
+				continue
+			}
+			name := publicPersonName(user)
+			if profileSectionHidden(user, "projects") || profileSectionHiddenForViewer(e.App, user, "project:"+project.Id, e.Auth) {
+				name = maskedText(name)
+			}
+			items = append(items, map[string]string{"id": row.Id, "name": name, "message": row.GetString("message"), "profession": row.GetString("apply_profession"), "ability": row.GetString("apply_ability"), "time": row.GetString("apply_time")})
+		}
+		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": offset + len(rows)})
+	})
 	e.Router.PATCH("/api/hpahub/projects/{id}/applications/{request}", func(e *core.RequestEvent) error {
 		noCache(e)
 		if e.Auth == nil {
@@ -444,7 +464,8 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 			return e.ForbiddenError("Insufficient permissions.", nil)
 		}
 		var input struct {
-			Status string `json:"status"`
+			Status     string `json:"status"`
+			Permission string `json:"permission"`
 		}
 		if err := e.BindBody(&input); err != nil || (input.Status != "accepted" && input.Status != "rejected") {
 			return e.BadRequestError("Invalid application status.", nil)
@@ -454,7 +475,7 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 			if err != nil || project.GetString("deleted_at") != "" {
 				return e.NotFoundError("Not found.", nil)
 			}
-			if !canManageProject(tx, project, viewer.Id) {
+			if !projectWriter(tx, project, e.Auth) {
 				return e.ForbiddenError("Insufficient permissions.", nil)
 			}
 			request, err := tx.FindRecordById("project_join_requests", e.Request.PathValue("request"))
@@ -466,6 +487,15 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 			}
 			if input.Status == "accepted" {
 				userID := request.GetString("user_id")
+				if request.GetString("source") == "application" {
+					if input.Permission != "read" && input.Permission != "write" {
+						return e.BadRequestError("Choose read or write permission.", nil)
+					}
+					applicant, err := tx.FindRecordById("users", userID)
+					if err != nil || !internalRole(applicant) {
+						return e.BadRequestError("Applicant is not eligible to join.", nil)
+					}
+				}
 				member, err := tx.FindFirstRecordByFilter("project_members", `project_id = {:project} && user_id = {:user}`, dbx.Params{"project": project.Id, "user": userID})
 				if errors.Is(err, sql.ErrNoRows) {
 					collection, err := tx.FindCollectionByNameOrId("project_members")
@@ -485,6 +515,33 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 				member.Set("joined_at", time.Now())
 				if err := tx.Save(member); err != nil {
 					return err
+				}
+				if request.GetString("source") == "application" {
+					grant, err := tx.FindFirstRecordByFilter("project_permission_grants", `project_id = {:project} && user_id = {:user} && permission_code = "write"`, dbx.Params{"project": project.Id, "user": userID})
+					if errors.Is(err, sql.ErrNoRows) && input.Permission == "write" {
+						collection, err := tx.FindCollectionByNameOrId("project_permission_grants")
+						if err != nil {
+							return err
+						}
+						grant = core.NewRecord(collection)
+						grant.Set("project_id", project.Id)
+						grant.Set("user_id", userID)
+						grant.Set("permission_code", "write")
+					} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+						return err
+					}
+					if grant != nil {
+						grant.Set("granted_by", viewer.Id)
+						grant.Set("granted_at", time.Now())
+						if input.Permission == "write" {
+							grant.Set("revoked_at", "")
+						} else {
+							grant.Set("revoked_at", time.Now())
+						}
+						if err := tx.Save(grant); err != nil {
+							return err
+						}
+					}
 				}
 			}
 			request.Set("status", input.Status)

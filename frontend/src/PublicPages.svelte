@@ -405,8 +405,8 @@
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.message || '申请失败，请重试。');
-      data = { ...data, canApply: false, applicationPending: !result.autoAccepted, alreadyMember: result.autoAccepted };
-      applyNotice = result.autoAccepted ? '已自动加入项目！' : '申请已提交，等待管理员审批。';
+      data = { ...data, canApply: false, applicationPending: true, alreadyMember: false };
+      applyNotice = '申请已提交，等待项目参与者审批。';
     } catch (err) {
       applyError = err.message || '申请失败，请重试。';
     } finally {
@@ -703,23 +703,23 @@
       {#if data}
         <main class="dashboard project-apply-page">
           <a href={'/showcase/' + encodeURIComponent(data.id)}>{$t('返回项目详情')}</a>
-          <header class="page-heading"><div><h1>{$t(data.joinMode === 'open' ? '加入项目' : '申请加入')}</h1><p>{data.title}</p></div></header>
+          <header class="page-heading"><div><h1>{$t('申请加入')}</h1><p>{data.title}</p></div></header>
           {#if !token}
             <section class="project-apply"><p>{$t('登录后可加入或申请加入此项目。')}</p><a class="primary" href="/sign-in">{$t('登录')}</a></section>
           {:else if data.canApply}
             <section class="project-apply" aria-labelledby="project-apply-title">
-              <h2 id="project-apply-title">{$t(data.joinMode === 'open' ? '加入项目' : '申请加入')}</h2>
-              <p>{data.joinMode === 'open' ? $t('此项目允许自由加入，填写身份和帮助后即可成为成员。') : $t('此项目需要申请，填写身份和帮助后等待审批。')}</p>
+              <h2 id="project-apply-title">{$t('申请加入')}</h2>
+              <p>{$t('填写参与身份和帮助内容后，等待项目参与者审批。')}</p>
               <div class="select-field"><span>{$t('参与身份')}</span><Select bind:value={applyProfession} ariaLabel={$t('参与身份')} options={[{ value: '', label: $t('请选择身份') }, ...identityOptions.map(identity => ({ value: identity.name, label: identity.name }))]} /></div>
               <label>{$t('可提供的帮助')}<textarea bind:value={applyAbility} maxlength="200" rows="2" placeholder={$t('例如：负责结构设计与打样')}></textarea></label>
               <label>{$t('可投入时间')}<input bind:value={applyTime} maxlength="100" placeholder={$t('例如：每周 10 小时、周末')} /></label>
               <label>{$t('补充说明')}<textarea bind:value={applyMessage} maxlength="500" rows="3" placeholder={$t('例如：我可以负责结构设计与打样。')}></textarea></label>
               {#if data.confidentialityRequested}<label class="agreement-check"><input type="checkbox" bind:checked={acceptTerms} />{$t('我同意保密协议')}</label>{/if}
               {#if applyError}<p class="message error" role="alert">{$t(applyError)}</p>{/if}
-              <button type="button" class="primary" on:click={applyToProject} disabled={applying || !applyProfession || !applyAbility.trim() || (data.confidentialityRequested && !acceptTerms)}>{applying ? $t('正在提交…') : $t(data.joinMode === 'open' ? '直接加入' : '提交申请')}</button>
+              <button type="button" class="primary" on:click={applyToProject} disabled={applying || !applyProfession || !applyAbility.trim() || (data.confidentialityRequested && !acceptTerms)}>{applying ? $t('正在提交…') : $t('提交申请')}</button>
             </section>
           {:else if data.applicationPending}
-            <p class="message success" role="status">{$t('申请已提交，等待管理员审批。')}</p>
+            <p class="message success" role="status">{$t('申请已提交，等待项目参与者审批。')}</p>
           {:else if data.alreadyMember}
             <p class="message success" role="status">{$t('你已加入此项目。')}</p>
           {:else}
@@ -739,7 +739,7 @@
               </button>
               {#if followError}<span class="follow-error">{$t(followError)}</span>{/if}
             </div>{/if}
-            {#if data.canApply}<a class="primary" href={'/showcase/' + encodeURIComponent(data.id) + '/apply'}>{$t(data.joinMode === 'open' ? '加入项目' : '申请加入')}</a>{/if}
+            {#if data.canApply}<a class="primary" href={'/showcase/' + encodeURIComponent(data.id) + '/apply'}>{$t('申请加入')}</a>{/if}
           </div>{/if}
         </header>
         <TabList bind:value={projectContentTab} idPrefix="project" label={$t('项目页面分类')} options={[{ value: 'content', label: $t('项目内容') }, { value: 'people', label: $t('人员安排') }, { value: 'planning', label: $t('项目规划') }, { value: 'progress', label: $t('项目进度') }]} />
@@ -752,7 +752,7 @@
         {#if data.description}<details><summary>{$t('查看项目详情')}</summary><MarkdownContent text={data.description} /></details>{/if}
         {#if data.private ? privateCover : data.coverUrl}<img class="project-detail-cover" src={data.private ? privateCover : data.coverUrl} alt={data.title} />{/if}
       </header>
-      <ProjectDetailWorkspace projectId={data.id} {token} isOwner={data.isOwner} />
+      <ProjectDetailWorkspace projectId={data.id} {token} isOwner={data.isOwner} canWrite={data.canWrite} canViewApplications={data.alreadyMember || data.isOwner} />
       {/if}
       {#if pageAction === 'content'}
       {#if projectContentTab === 'content'}
@@ -776,7 +776,7 @@
       {:else if data.improvementPending}
         <p class="message success" role="status">{$t(improvementNotice || '改进申请已提交，等待管理员审批。')}</p>
       {:else if data.applicationPending}
-        <p class="message success" role="status">{$t(applyNotice || '申请已提交，等待管理员审批。')}</p>
+        <p class="message success" role="status">{$t(applyNotice || '申请已提交，等待项目参与者审批。')}</p>
       {:else if data.alreadyMember}
         <p class="message success" role="status">{$t('你已加入此项目。')}</p>
         {#if data.repeatable}
@@ -841,11 +841,6 @@
             <p class="muted">{$t('可同时选择多个身份。')}</p>
             {#each management.members as member}
               <div class="management-row member-role-row"><span>{member.name}</span><label><input type="checkbox" checked={member.coreMember} disabled={managementBusy} on:change={(event) => updateManagement('members/' + encodeURIComponent(member.id) + '/roles', { coreMember: event.currentTarget.checked, sponsorMember: member.sponsorMember })} />{$t('核心成员')}</label><label><input type="checkbox" checked={member.sponsorMember} disabled={managementBusy} on:change={(event) => updateManagement('members/' + encodeURIComponent(member.id) + '/roles', { coreMember: member.coreMember, sponsorMember: event.currentTarget.checked })} />{$t('赞助商')}</label></div>
-            {/each}
-          {/if}
-          {#if management.requests.length}<h3>{$t('加入申请')}</h3>
-            {#each management.requests as request}
-              <div class="management-row"><span>{request.name} · {$t(request.source === 'improvement' ? '申请改进' : '申请加入')} {request.profession} {request.ability} {request.time} {request.message}</span><button type="button" disabled={managementBusy} on:click={() => updateManagement('applications/' + encodeURIComponent(request.id), { status: 'accepted' })}>{$t('通过')}</button><button type="button" disabled={managementBusy} on:click={() => updateManagement('applications/' + encodeURIComponent(request.id), { status: 'rejected' })}>{$t('拒绝')}</button></div>
             {/each}
           {/if}
           {#if management.completionRequests?.length}<h3>{$t('任务完成申请')}</h3>

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -306,12 +307,17 @@ func TestCompletedProjectImprovement(t *testing.T) {
 	}
 }
 
+var publicProjectTestMemberSequence atomic.Int32
+
 func publicProjectTestUser(t *testing.T, app core.App, email, name string) *core.Record {
 	t.Helper()
 	record := core.NewRecord(publicProjectTestCollection(t, app, "users"))
 	record.SetEmail(email)
 	record.SetRandomPassword()
 	record.Set("role", "member")
+	number := int(publicProjectTestMemberSequence.Add(1)) + 900000
+	record.Set("identity_code", fmt.Sprintf("HAM-%06d", number))
+	record.Set("member_number", number)
 	record.Set("display_name", name)
 	record.Set("name", name)
 	record.Set("username", strings.ReplaceAll(email, "@", "_"))
@@ -324,6 +330,7 @@ func publicProjectTestProject(t *testing.T, app core.App, owner *core.Record, ti
 	project := core.NewRecord(publicProjectTestCollection(t, app, "projects"))
 	project.Set("creator_user_id", owner.Id)
 	project.Set("owner_user_id", owner.Id)
+	project.Set("identity_code", fmt.Sprintf("HAM-%06d", int(publicProjectTestMemberSequence.Add(1))+900000))
 	project.Set("responsible_admin_id", owner.Id)
 	project.Set("title", title)
 	project.Set("summary", "项目摘要")
@@ -358,7 +365,7 @@ func publicProjectTestSave(t *testing.T, app core.App, record *core.Record) {
 	}
 }
 
-func TestOpenJoinRollsBackOnMembershipFailure(t *testing.T) {
+func TestOpenJoinRequiresApprovalAndRejectsDuplicateRequests(t *testing.T) {
 	app, err := tests.NewTestApp()
 	if err != nil {
 		t.Fatal(err)
@@ -385,7 +392,7 @@ func TestOpenJoinRollsBackOnMembershipFailure(t *testing.T) {
 		mux.ServeHTTP(res, req)
 		return res
 	}
-	if _, err := app.DB().NewQuery(`CREATE TRIGGER fail_join BEFORE INSERT ON project_members BEGIN SELECT RAISE(ABORT, 'test failure'); END`).Execute(); err != nil {
+	if _, err := app.DB().NewQuery(`CREATE TRIGGER fail_join BEFORE INSERT ON project_join_requests BEGIN SELECT RAISE(ABORT, 'test failure'); END`).Execute(); err != nil {
 		t.Fatal(err)
 	}
 	if res := call(); res.Code != http.StatusInternalServerError {
@@ -414,12 +421,11 @@ func TestOpenJoinRollsBackOnMembershipFailure(t *testing.T) {
 		t.Fatalf("concurrent joins succeeded %d times", successes.Load())
 	}
 	rows, err = app.FindRecordsByFilter("project_join_requests", "project_id = {:project}", "", 0, 0, dbx.Params{"project": project.Id})
-	if err != nil || len(rows) != 1 || rows[0].GetString("status") != "accepted" {
+	if err != nil || len(rows) != 1 || rows[0].GetString("status") != "pending" {
 		t.Fatalf("concurrent applications: %v %v", rows, err)
 	}
-	membership, err := app.FindFirstRecordByFilter("project_members", "project_id = {:project} && user_id = {:user}", dbx.Params{"project": project.Id, "user": user.Id})
-	if err != nil || membership.GetString("duties") != "电子工程师 · 设计电路" {
-		t.Fatalf("join duties not saved: %v %v", membership, err)
+	if _, err := app.FindFirstRecordByFilter("project_members", `project_id = {:project} && user_id = {:user} && status = "active"`, dbx.Params{"project": project.Id, "user": user.Id}); err == nil {
+		t.Fatal("application bypassed project approval")
 	}
 	if res := call(); res.Code != http.StatusBadRequest {
 		t.Fatalf("duplicate join: %d %s", res.Code, res.Body.String())
