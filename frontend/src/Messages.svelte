@@ -58,6 +58,7 @@
 
   async function markRead(msg) {
     if (msg.read) return;
+    error = '';
     try {
       await request(`/api/hpahub/me/messages/${msg.id}/read`, { method: 'POST' });
       msg.read = true;
@@ -66,6 +67,7 @@
   }
 
   async function markAllRead() {
+    error = '';
     try {
       await request('/api/hpahub/me/messages/read-all', { method: 'POST' });
       messages = messages.map((m) => ({ ...m, read: true }));
@@ -103,6 +105,7 @@
       });
       subject = '';
       content = '';
+      recipientId = '';
       replyContext = null;
       notice = '消息已发送。';
     } catch (err) {
