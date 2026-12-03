@@ -153,6 +153,19 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &page); err != nil || len(page.Items) != 1 || page.HasMore {
 		t.Fatalf("request second page: %s %v", res.Body.String(), err)
 	}
+	requestID := page.Items[0]["id"].(string)
+	if res := call("PATCH", requests+"/"+requestID, token, `{"status":"closed"}`); res.Code != http.StatusBadRequest {
+		t.Fatalf("close without reason: %d", res.Code)
+	}
+	if res := call("PATCH", requests+"/"+requestID, token, `{"status":"closed","reason":"resolved"}`); res.Code != http.StatusOK {
+		t.Fatalf("close request: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("GET", requests+"?offset=20", "", ""); !strings.Contains(res.Body.String(), `"closeReason":"resolved"`) || strings.Contains(res.Body.String(), `"closedAt":""`) {
+		t.Fatalf("closure details: %s", res.Body.String())
+	}
+	if res := call("PATCH", requests+"/"+requestID, token, `{"status":"open"}`); res.Code != http.StatusOK {
+		t.Fatalf("reopen request: %d %s", res.Code, res.Body.String())
+	}
 	guest := core.NewRecord(users)
 	guest.SetEmail("task-collaborator@example.com")
 	guest.SetRandomPassword()

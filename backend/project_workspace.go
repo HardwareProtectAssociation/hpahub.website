@@ -242,7 +242,13 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 		}
 		items := make([]map[string]any, 0, len(rows))
 		for _, row := range rows {
-			items = append(items, map[string]any{"id": row.Id, "title": row.GetString("title"), "description": row.GetString("description"), "status": row.GetString("status"), "created": row.GetString("created")})
+			closedBy := ""
+			if id := row.GetString("closed_by"); id != "" {
+				if user, err := e.App.FindRecordById("users", id); err == nil {
+					closedBy = publicPersonName(user)
+				}
+			}
+			items = append(items, map[string]any{"id": row.Id, "title": row.GetString("title"), "description": row.GetString("description"), "status": row.GetString("status"), "created": row.GetString("created"), "closeReason": row.GetString("close_reason"), "closedBy": closedBy, "closedAt": row.GetString("closed_at")})
 		}
 		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": offset + len(items), "canWrite": projectWriter(e.App, project, e.Auth)})
 	})
@@ -308,10 +314,12 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 		}
 		var input struct {
 			Status string `json:"status"`
+			Reason string `json:"reason"`
 		}
-		if err := e.BindBody(&input); err != nil || (input.Status != "open" && input.Status != "closed") {
+		if err := e.BindBody(&input); err != nil || (input.Status != "open" && input.Status != "closed") || (input.Status == "closed" && input.Reason != "resolved" && input.Reason != "not_needed") || (input.Status == "open" && input.Reason != "") {
 			return e.BadRequestError("Invalid request status.", nil)
 		}
+		var closedBy, closedAt string
 		err = e.App.RunInTransaction(func(tx core.App) error {
 			latest, err := tx.FindRecordById("projects", project.Id)
 			if err != nil || !projectCanView(tx, latest, e.Auth) || !projectWriter(tx, latest, e.Auth) {
@@ -322,14 +330,29 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 				return e.NotFoundError("Not found.", nil)
 			}
 			item.Set("status", input.Status)
+			if input.Status == "closed" {
+				viewer, linked, err := personalCenterOwner(tx, e.Auth)
+				if err != nil || !linked {
+					return e.ForbiddenError("Insufficient permissions.", nil)
+				}
+				item.Set("close_reason", input.Reason)
+				item.Set("closed_by", viewer.Id)
+				item.Set("closed_at", time.Now())
+				closedBy = publicPersonName(viewer)
+			} else {
+				item.Set("close_reason", "")
+				item.Set("closed_by", "")
+				item.Set("closed_at", "")
+			}
 			if err := tx.Save(item); err != nil {
 				return e.BadRequestError("Unable to update request.", err)
 			}
+			closedAt = item.GetString("closed_at")
 			return nil
 		})
 		if err != nil {
 			return err
 		}
-		return e.JSON(200, map[string]any{"status": input.Status})
+		return e.JSON(200, map[string]any{"status": input.Status, "closeReason": input.Reason, "closedBy": closedBy, "closedAt": closedAt})
 	})
 }
