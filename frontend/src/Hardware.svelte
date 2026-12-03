@@ -10,7 +10,9 @@
   export let embedded = false;
   let memberId = '', types = [], items = [], selectedType = '', selected = null;
   let articles = [], articleOffset = 0, articleHasMore = false, articleLoading = false, itemLoading = false;
-  let page = 1, hasMore = false, loading = true, saving = false, error = '', notice = '', view = 'browse';
+  let page = 1, hasMore = false, loading = true, initialized = false, saving = false, error = '', notice = '', view = 'browse';
+  let articleVersion = 0;
+  let heading;
   let form = { kind: 'cpu', customKind: '', name: '', brand: '', subtitle: '', remark: '' };
   const headers = () => token ? { Authorization: `Bearer ${token}` } : {};
   const translate = (key, params) => get(t)(key, params);
@@ -23,7 +25,7 @@
     loading = true; error = '';
     try {
       const [schema, list] = await Promise.all([api('/api/hardware/schema'), api(`/api/hardware/items?page=1${admin ? '&all=true' : ''}`)]);
-      types = schema.items || []; items = list.items || []; page = 1; hasMore = list.hasMore;
+      types = schema.items || []; items = list.items || []; page = 1; hasMore = list.hasMore; initialized = true;
       if (token) { try { memberId = (await api('/api/hpahub/me/center')).profile?.id || ''; } catch { memberId = ''; } }
       const requestedId = new URLSearchParams(location.search).get('item');
       if (requestedId) { const requested = await api(`/api/hardware/items/${encodeURIComponent(requestedId)}`); open(requested); }
@@ -41,33 +43,33 @@
   }
   async function loadMoreItems() {
     if (itemLoading || !hasMore) return;
-    itemLoading = true; const version = filterVersion;
+    itemLoading = true; error = ''; const version = filterVersion;
     try { const result = await api(itemsURL(page + 1)); if (version === filterVersion) { items = [...items, ...result.items]; page += 1; hasMore = result.hasMore; } }
     catch (err) { if (version === filterVersion) error = err.message; } finally { if (version === filterVersion) itemLoading = false; }
   }
   async function loadArticles() {
     if (articleLoading || !articleHasMore) return;
-    articleLoading = true;
-    try { const result = await api(`/api/hardware/items/${selected.id}/articles?offset=${articleOffset}`); articles = [...articles, ...result.items]; articleOffset = result.nextOffset; articleHasMore = result.hasMore; }
-    catch (err) { error = err.message; } finally { articleLoading = false; }
+    articleLoading = true; error = ''; const version = articleVersion;
+    try { const result = await api(`/api/hardware/items/${selected.id}/articles?offset=${articleOffset}`); if (version === articleVersion) { articles = [...articles, ...result.items]; articleOffset = result.nextOffset; articleHasMore = result.hasMore; } }
+    catch (err) { if (version === articleVersion) error = err.message; } finally { if (version === articleVersion) articleLoading = false; }
   }
-  function open(item) { selected = item; articles = []; articleOffset = 0; articleHasMore = true; view = 'detail'; error = ''; loadArticles(); }
+  function open(item) { articleVersion += 1; selected = item; articles = []; articleOffset = 0; articleHasMore = true; articleLoading = false; view = 'detail'; error = ''; loadArticles(); }
   function newHardware() { form = { kind: selectedType || 'cpu', customKind: '', name: '', brand: '', subtitle: '', remark: '' }; selected = null; view = 'edit'; }
   function editHardware(item) { form = { kind: item.kind, customKind: item.customKind || '', name: item.name, brand: item.brand || '', subtitle: item.subtitle || '', remark: item.remark || '' }; selected = item; view = 'edit'; }
   async function saveHardware() {
     saving = true; error = '';
     try {
       const saved = await api(`/api/hardware/items${selected ? `/${selected.id}` : ''}`, { method: selected ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
-      const index = items.findIndex((item) => item.id === saved.id); items = index < 0 ? [saved, ...items] : items.map((item) => item.id === saved.id ? saved : item); selected = saved; view = 'detail';
+      const index = items.findIndex((item) => item.id === saved.id); items = index < 0 ? [saved, ...items] : items.map((item) => item.id === saved.id ? saved : item); open(saved);
     } catch (err) { error = err.message; } finally { saving = false; }
   }
   onMount(load);
 </script>
 
 <svelte:element this={embedded ? 'section' : 'main'} class="hardware-page dashboard">
-  <header class="page-head"><div><p class="eyebrow">HPA LAB</p><h1>{$t('硬件数据库')}</h1><p>{$t('硬件基本信息及其关联的评测文章。')}</p></div>{#if canPublish}<button class="primary" on:click={newHardware}>{$t('添加硬件')}</button>{/if}</header>
+  <header class="page-head"><div><p class="eyebrow">HPA LAB</p><h1 bind:this={heading} tabindex="-1">{$t('硬件数据库')}</h1><p>{$t('硬件基本信息及其关联的评测文章。')}</p></div>{#if canPublish}<button class="primary" on:click={newHardware}>{$t('添加硬件')}</button>{/if}</header>
   {#if error}<p class="message error" role="alert">{error}</p>{/if}{#if notice}<p class="message success" role="status">{notice}</p>{/if}
-  {#if loading}<p role="status">{$t('正在加载…')}</p>{:else}
+  {#if loading}<p role="status">{$t('正在加载…')}</p>{:else if !initialized}<button type="button" class="secondary" on:click={() => { heading?.focus(); load(); }}>{$t('重试')}</button>{:else}
     {#if view === 'edit'}
       <section class="panel"><div class="panel-head"><h2>{selected ? $t('编辑硬件') : $t('添加硬件')}</h2><button on:click={() => view = selected ? 'detail' : 'browse'}>{$t('返回')}</button></div>
         <form on:submit|preventDefault={saveHardware}><div class="fields"><div class="select-field"><span>{$t('分类')}</span>{#if form.kind === 'other'}<div class="custom-kind"><input aria-label={$t('自定义分类')} bind:value={form.customKind} maxlength="80" required placeholder={$t('例如：采集卡')} /><button type="button" on:click={() => form.kind = 'cpu'}>{$t('返回')}</button></div>{:else}<Select bind:value={form.kind} ariaLabel={$t('分类')} options={categoryOptions} />{/if}</div>
@@ -84,6 +86,7 @@
     {:else}
       <div class="catalog-head"><div class="filter"><span>{$t('分类')}</span><Select value={selectedType} on:value={(event) => changeFilter(event.detail)} ariaLabel={$t('分类')} options={[{ value: '', label: $t('全部') }, ...categoryOptions]} /></div></div>
       {#if visibleItems.length}<div class="hardware-grid">{#each visibleItems as item (item.id)}<button class="hardware-card" on:click={() => open(item)}>{#if item.cover}<img src={item.cover} alt="" />{:else}<div class="cover-placeholder">HPA / LAB</div>{/if}<span class="badge">{item.kind === 'other' ? item.customKind : $t(types.find((type) => type.key === item.kind)?.label || '硬件')}</span><div class="card-body"><small>{item.brand}</small><h3>{item.name}</h3><p>{item.subtitle}</p></div></button>{/each}</div>{:else if !itemLoading && !error}<p class="empty">{$t('暂无硬件记录。')}</p>{/if}
+      {#if error && !visibleItems.length && !itemLoading}<button type="button" class="secondary" on:click={() => { heading?.focus(); changeFilter(selectedType); }} >{$t('重试')}</button>{/if}
       {#if itemLoading}<p role="status">{$t('正在加载…')}</p>{/if}
       {#if hasMore}<InfiniteScroll hasMore={hasMore} loading={itemLoading} error={error} on:load={loadMoreItems} />{/if}
     {/if}
