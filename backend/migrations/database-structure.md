@@ -17,6 +17,7 @@
 | 资源请求评论 | `project_request_comments` | `project_resource_requests`、`users` | 按请求与时间分页展示评论 |
 | 任务依赖 | `project_task_dependencies` | `project_tasks` | 前置关系唯一，按前置任务索引以更新后续排期 |
 | 任务回收站 | `project_tasks.deleted_at` | `project_tasks` | 删除时解除依赖，14 天后清理；有历史贡献或投票引用的任务保留记录 |
+| 任务清单 | `project_task_checklist` | `project_tasks` | 按任务分页展示清单项目，任务彻底删除时级联清理 |
 | 项目需求状态 | `projects.project_needs`、`projects.satisfied_project_needs` | `project_need_details` | 已满足状态只允许对应当前需求，按需求分别保存；自定义需求使用需求说明填写内容 |
 | 重复项目 | `projects` | `project_completion_requests` | 项目可持续进行；每次通过的完成申请分别保存用户、次数和审核者 |
 | 硬件目录 | `hardware` | `hw_types`、`users` | 只存硬件基本信息；旧 `data` JSON 保留但不再由新录入流程使用 |

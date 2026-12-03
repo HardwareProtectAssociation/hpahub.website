@@ -6,6 +6,7 @@
   import InfiniteScroll from './InfiniteScroll.svelte';
   import TaskPredecessors from './TaskPredecessors.svelte';
   import DeletedTasks from './DeletedTasks.svelte';
+  import TaskChecklist from './TaskChecklist.svelte';
   export let projectId;
   export let token = '';
   export let view = 'board';
@@ -71,11 +72,8 @@
       const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(projectId)}/tasks${suffix}`, { method: editing.id ? 'PATCH' : 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), description, status, start, end, revision: editing.revision, duration: duration === '' || duration == null ? null : duration }) });
       if (response.status === 409) throw new Error('任务已被修改，请重新打开后再保存。');
       if (!response.ok) throw new Error('任务保存失败，请检查日期后重试。');
-      const item = await response.json();
-      const wasEditing = !!editing.id;
-      if (wasEditing) tasks = tasks.map((task) => task.id === item.id ? item : task);
       editing = null;
-      if (!wasEditing) await load();
+      await load();
     } catch (err) { error = err.message; } finally { saving = false; }
   }
   async function deleteTask() {
@@ -105,8 +103,7 @@
       const response = await fetch(url, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...await detail.json(), status: nextStatus }) });
       if (response.status === 409) throw new Error('任务已被修改，请重新打开后再保存。');
       if (!response.ok) throw new Error('任务保存失败，请检查日期后重试。');
-      const item = await response.json();
-      tasks = tasks.map((row) => row.id === item.id ? item : row);
+      await load();
     } catch (err) { error = err.message; } finally { saving = false; }
   }
   onMount(() => load());
@@ -129,12 +126,13 @@
         <h3>{title}</h3><p>{description}</p><p>{$t(statuses.find(([key]) => key === status)?.[1])} · {start || '—'} → {end || '—'}</p>
       {/if}
       {#if editing.id}{#key editing.id}<TaskPredecessors {projectId} taskId={editing.id} {token} {canWrite} on:change={(event) => hasPredecessors = event.detail.hasPredecessors} on:updated={refreshSchedule} />{/key}{/if}
+      {#if editing.id}{#key editing.id}<TaskChecklist {projectId} taskId={editing.id} {token} {canWrite} on:updated={() => load()} />{/key}{/if}
       <div class="actions">{#if canWrite}<button class="primary" type="submit" disabled={saving}>{$t('保存')}</button>{#if editing.id}<button type="button" disabled={saving} on:click={deleteTask}>{$t('删除任务')}</button>{/if}{/if}<button type="button" on:click={() => editing = null}>{$t('关闭')}</button></div>
     </form>
   {/if}
   {#if !tasks.length && !loading && !error}<p class="empty">{$t('暂无任务。')}</p>{/if}
   {#if view === 'board' && tasks.length}
-    <div class="board">{#each statuses as [key, label]}<section class="column" role="region" aria-label={$t(label)} on:dragover|preventDefault on:drop|preventDefault={() => moveTask(key)}><h3>{$t(label)}</h3>{#each tasks.filter((task) => task.status === key) as task (task.id)}<article class="task" draggable={canWrite} on:dragstart={() => draggedId = task.id} on:dragend={() => draggedId = ''}><strong>{task.title}</strong>{#if task.description}<p>{task.description}</p>{/if}{#if task.start || task.end}<small>{task.start || '—'} → {task.end || '—'}</small>{/if}{#if canViewDetail}<button type="button" on:click={() => edit(task)}>{$t(canWrite ? '编辑' : '查看')}</button>{/if}</article>{/each}</section>{/each}</div>
+    <div class="board">{#each statuses as [key, label]}<section class="column" role="region" aria-label={$t(label)} on:dragover|preventDefault on:drop|preventDefault={() => moveTask(key)}><h3>{$t(label)}</h3>{#each tasks.filter((task) => task.status === key) as task (task.id)}<article class="task" draggable={canWrite} on:dragstart={() => draggedId = task.id} on:dragend={() => draggedId = ''}><strong>{task.title}</strong>{#if task.description}<p>{task.description}</p>{/if}{#if task.start || task.end}<small>{task.start || '—'} → {task.end || '—'}</small>{/if}{#if task.checklistTotal}<small>{$t('任务清单')} {task.checklistDone}/{task.checklistTotal}</small>{/if}{#if canViewDetail}<button type="button" on:click={() => edit(task)}>{$t(canWrite ? '编辑' : '查看')}</button>{/if}</article>{/each}</section>{/each}</div>
   {:else if view === 'gantt' && tasks.length}
     {#if dated.length}<div class="gantt-scroll"><div class="gantt"><div class="gantt-head"><span>{$t('任务名称')}</span><div>{#each ticks as tick}<time>{tick}</time>{/each}</div></div>{#each dated as task (task.id)}<div class="gantt-row"><button type="button" disabled={!canViewDetail} on:click={() => edit(task)}>{task.title}</button><div class="track" role="img" aria-label={`${task.title} · ${task.start} — ${task.end} · ${$t(statuses.find(([key]) => key === task.status)?.[1])}`}><span class="bar" class:done={task.status === 'completed'} class:cancelled={task.status === 'cancelled'} style={barStyle(task)}></span></div></div>{/each}</div></div>{/if}
     {#if tasks.some((task) => !task.start || !task.end)}<p class="empty">{$t('未设置起止日期的任务不会显示在甘特图中。')}</p>{/if}

@@ -84,6 +84,7 @@ func main() {
 		bindPublicRoutes(e)
 		bindPublicProjectRoutes(e)
 		bindProjectWorkspaceRoutes(e)
+		bindTaskChecklistRoutes(e)
 		bindProjectCollaborationRoutes(e)
 		bindHomeRoutes(e)
 		bindAdminConsoleRoutes(e)

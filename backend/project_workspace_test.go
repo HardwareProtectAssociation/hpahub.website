@@ -74,6 +74,7 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	bindProjectWorkspaceRoutes(&core.ServeEvent{App: app, Router: router})
+	bindTaskChecklistRoutes(&core.ServeEvent{App: app, Router: router})
 	bindProjectCollaborationRoutes(&core.ServeEvent{App: app, Router: router})
 	bindPublicProjectRoutes(&core.ServeEvent{App: app, Router: router})
 	bindPublicRoutes(&core.ServeEvent{App: app, Router: router})
@@ -119,6 +120,26 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 		}
 	}
 	dependency := path + "/" + id + "/predecessors/" + firstID
+	checklist := path + "/" + id + "/checklist"
+	if res := call("GET", checklist, "", ""); res.Code != http.StatusForbidden {
+		t.Fatalf("anonymous checklist: %d", res.Code)
+	}
+	checklistResponse := call("POST", checklist, token, `{"title":"Prototype","done":false}`)
+	if res := checklistResponse; res.Code != http.StatusOK {
+		t.Fatalf("add checklist item: %d %s", res.Code, res.Body.String())
+	}
+	var checklistItem struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(checklistResponse.Body.Bytes(), &checklistItem); err != nil {
+		t.Fatal(err)
+	}
+	if res := call("PATCH", checklist+"/"+checklistItem.ID, token, `{"title":"Prototype","done":true}`); res.Code != http.StatusOK {
+		t.Fatalf("check item: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("GET", path+"?offset=20", "", ""); !strings.Contains(res.Body.String(), `"checklistTotal":1`) {
+		t.Fatalf("checklist count: %s", res.Body.String())
+	}
 	if res := call("POST", dependency, "", ""); res.Code != http.StatusForbidden {
 		t.Fatalf("anonymous dependency: %d", res.Code)
 	}
@@ -534,6 +555,12 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	if res := call("POST", path, guestToken, body); res.Code != http.StatusForbidden {
 		t.Fatalf("reader write: %d", res.Code)
 	}
+	if res := call("GET", checklist, guestToken, ""); res.Code != http.StatusOK {
+		t.Fatalf("reader checklist: %d", res.Code)
+	}
+	if res := call("PATCH", checklist+"/"+checklistItem.ID, guestToken, `{"title":"Prototype","done":false}`); res.Code != http.StatusForbidden {
+		t.Fatalf("reader checklist write: %d", res.Code)
+	}
 	if res := call("POST", requests, guestToken, requestBody); res.Code != http.StatusForbidden {
 		t.Fatalf("reader request: %d", res.Code)
 	}
@@ -548,6 +575,49 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	}
 	if res := call("POST", path+"/"+id+"/restore", token, ""); res.Code != http.StatusOK {
 		t.Fatalf("manager restore: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("GET", checklist, guestToken, ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"done":true`) {
+		t.Fatalf("restored checklist: %d %s", res.Code, res.Body.String())
+	}
+	for i := 0; i < 20; i++ {
+		if res := call("POST", checklist, token, `{"title":"Another","done":false}`); res.Code != http.StatusOK {
+			t.Fatalf("create checklist item: %d %s", res.Code, res.Body.String())
+		}
+	}
+	if res := call("GET", checklist+"?offset=20", guestToken, ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"nextOffset":21`) {
+		t.Fatalf("checklist second page: %d %s", res.Code, res.Body.String())
+	}
+	created := call("POST", path, token, `{"title":"Disposable","status":"open"}`)
+	var disposable struct {
+		ID string `json:"id"`
+	}
+	if created.Code != http.StatusOK || json.Unmarshal(created.Body.Bytes(), &disposable) != nil {
+		t.Fatalf("create disposable task: %d %s", created.Code, created.Body.String())
+	}
+	disposableChecklist := path + "/" + disposable.ID + "/checklist"
+	createdItem := call("POST", disposableChecklist, token, `{"title":"Disposable item","done":false}`)
+	var disposableItem struct {
+		ID string `json:"id"`
+	}
+	if createdItem.Code != http.StatusOK || json.Unmarshal(createdItem.Body.Bytes(), &disposableItem) != nil {
+		t.Fatalf("create disposable item: %d %s", createdItem.Code, createdItem.Body.String())
+	}
+	if res := call("DELETE", path+"/"+disposable.ID, token, ""); res.Code != http.StatusOK {
+		t.Fatalf("delete disposable: %d", res.Code)
+	}
+	deleted, err := app.FindRecordById("project_tasks", disposable.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleted.Set("deleted_at", baseTime.Add(-14*24*time.Hour))
+	if err := app.Save(deleted); err != nil {
+		t.Fatal(err)
+	}
+	if err := purgeExpiredTasks(app, baseTime); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.FindRecordById("project_task_checklist", disposableItem.ID); err == nil {
+		t.Fatal("expired checklist item retained")
 	}
 	if res := call("POST", path, guestToken, body); res.Code != http.StatusOK {
 		t.Fatalf("writer task: %d %s", res.Code, res.Body.String())

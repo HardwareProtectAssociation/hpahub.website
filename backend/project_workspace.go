@@ -145,6 +145,15 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 		for _, row := range rows {
 			item := workspaceTaskData(row)
 			delete(item, "description")
+			var counts struct {
+				Total int `db:"total"`
+				Done  int `db:"done"`
+			}
+			if err := e.App.DB().NewQuery(`SELECT COUNT(*) AS total, COALESCE(SUM(done), 0) AS done FROM project_task_checklist WHERE task_id = {:task}`).Bind(dbx.Params{"task": row.Id}).One(&counts); err != nil {
+				return e.InternalServerError("Unable to load checklist counts.", err)
+			}
+			item["checklistTotal"] = counts.Total
+			item["checklistDone"] = counts.Done
 			items = append(items, item)
 		}
 		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": offset + len(items), "canWrite": projectWriter(e.App, project, e.Auth), "canViewDetail": projectParticipant(e.App, project, e.Auth), "canManage": projectManager(e.App, project, e.Auth)})
