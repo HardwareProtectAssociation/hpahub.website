@@ -277,6 +277,17 @@ func reorderProjectTask(tx core.App, project, task *core.Record, view, targetID,
 	newStatus := oldStatus
 	if view == "board" {
 		newStatus = status
+		if newStatus != oldStatus {
+			if newStatus == "completed" {
+				location, err := time.LoadLocation("Asia/Shanghai")
+				if err != nil {
+					return err
+				}
+				task.Set("completed_at", time.Now().In(location).Format("2006-01-02"))
+			} else {
+				task.Set("completed_at", "")
+			}
+		}
 	}
 	destination := `project_id = {:project} AND deleted_at = "" AND id != {:task}`
 	destParams := dbx.Params{"project": project.Id, "task": task.Id}
@@ -464,7 +475,22 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 			if err != nil || task.GetString("project_id") != project.Id || task.GetString("deleted_at") != "" {
 				return e.NotFoundError("Not found.", nil)
 			}
-			return reorderProjectTask(tx, latest, task, input.View, input.TargetID, input.Placement, input.Status)
+			statusChanged := input.View == "board" && task.GetString("status") != input.Status
+			if err := reorderProjectTask(tx, latest, task, input.View, input.TargetID, input.Placement, input.Status); err != nil {
+				return err
+			}
+			if !statusChanged {
+				return nil
+			}
+			location, err := time.LoadLocation("Asia/Shanghai")
+			if err != nil {
+				return err
+			}
+			today, err := time.Parse("2006-01-02", time.Now().In(location).Format("2006-01-02"))
+			if err != nil {
+				return err
+			}
+			return updateProjectSchedule(tx, project.Id, task.Id, today)
 		})
 		if err != nil {
 			return e.BadRequestError("Unable to move task.", err)

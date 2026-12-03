@@ -437,6 +437,26 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	if schedule := decodeSchedule(id); schedule.Start != "2090-01-30" || schedule.End != "2090-02-14" {
 		t.Fatalf("dependent task did not follow moved predecessor: %+v", schedule)
 	}
+	if res := call("POST", path+"/"+id+"/position", token, `{"view":"board","placement":"end","status":"completed"}`); res.Code != http.StatusOK {
+		t.Fatalf("complete task from board: %d %s", res.Code, res.Body.String())
+	}
+	completedTask, err := app.FindRecordById("project_tasks", id)
+	if err != nil || completedTask.GetDateTime("completed_at").Time().Format("2006-01-02") != time.Now().In(location).Format("2006-01-02") {
+		t.Fatalf("board completion should store today's date: %v %v", err, completedTask)
+	}
+	if schedule := decodeSchedule(successorID); schedule.Start != time.Now().In(location).Format("2006-01-02") {
+		t.Fatalf("successor should follow actual completion: %+v", schedule)
+	}
+	if res := call("POST", path+"/"+id+"/position", token, `{"view":"board","placement":"end","status":"open"}`); res.Code != http.StatusOK {
+		t.Fatalf("reopen task from board: %d %s", res.Code, res.Body.String())
+	}
+	completedTask, err = app.FindRecordById("project_tasks", id)
+	if err != nil || !completedTask.GetDateTime("completed_at").Time().IsZero() {
+		t.Fatalf("reopened task retained completion date: %v %v", err, completedTask)
+	}
+	if schedule := decodeSchedule(successorID); schedule.Start != decodeSchedule(id).End {
+		t.Fatalf("reopened task should reschedule successor: %+v", schedule)
+	}
 	current, err := app.FindRecordById("project_tasks", id)
 	if err != nil {
 		t.Fatal(err)
