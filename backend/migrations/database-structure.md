@@ -11,6 +11,7 @@
 | 项目信息 | `projects` | `project_versions`、`project_stages` | 当前信息用于查询；版本快照用于追溯修改者和修改内容 |
 | 项目可见性 | `projects.is_private` | `project_members`、`project_permission_grants` | 私有项目仅拥有者及有效协作者可读，封面通过受控接口提供 |
 | 项目参与和权限 | `project_members` | `project_join_requests`、`project_permission_grants`、`project_member_departure_requests` | 成员关系记录核心成员/赞助商展示身份；申请、权限、退出/请离流程分开保存 |
+| 项目邀请 | `project_invitations` | `projects`、`users`、`project_members`、`project_permission_grants` | 待接受邀请单独保存；接受时事务内建立成员和权限，入会申请获批或管理者直接加入时撤销重复邀请 |
 | 账户权限与邀请 | `users.role` | `hpahub_invitations.role` | 邀请码保存注册身份，旧 `user` 身份按只读访客处理 |
 | 项目任务排期 | `project_tasks` | `projects` | 看板与甘特图共用任务状态和起止日期 |
 | 资源请求 | `project_resource_requests` | `projects`、`users` | 项目写入者发布并关闭或重新开启请求，关闭时记录原因、操作人和时间 |

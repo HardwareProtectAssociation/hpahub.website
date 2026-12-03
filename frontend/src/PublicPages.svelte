@@ -752,7 +752,7 @@
         {#if data.description}<details><summary>{$t('查看项目详情')}</summary><MarkdownContent text={data.description} /></details>{/if}
         {#if data.private ? privateCover : data.coverUrl}<img class="project-detail-cover" src={data.private ? privateCover : data.coverUrl} alt={data.title} />{/if}
       </header>
-      <ProjectDetailWorkspace projectId={data.id} {token} isOwner={data.isOwner} canWrite={data.canWrite} canViewApplications={data.alreadyMember || data.isOwner} />
+      <ProjectDetailWorkspace projectId={data.id} {token} isOwner={data.isOwner} canManage={data.canManage} canWrite={data.canWrite} canViewApplications={data.alreadyMember || data.isOwner} />
       {/if}
       {#if pageAction === 'content'}
       {#if projectContentTab === 'content'}

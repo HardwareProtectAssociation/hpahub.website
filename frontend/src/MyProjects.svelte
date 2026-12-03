@@ -6,6 +6,7 @@
   import { difficultyRank } from './tiers.js';
   import Select from './Select.svelte';
   import TabList from './TabList.svelte';
+  import ProjectInvitations from './ProjectInvitations.svelte';
 
   export let token;
   let data = { initiated: [], participated: [], followed: [] };
@@ -288,6 +289,7 @@
     <div><h1>{$t('我的项目')}<span class="heading-dot">.</span></h1><p>{$t('查看我发起、参与和关注的项目。')}</p></div>
     <div class="heading-actions"><a class="secondary" href="/showcase">{$t('项目大厅')}</a></div>
   </div>
+  <ProjectInvitations {token} />
   {#if loading}
     <p role="status">{$t('正在加载…')}</p>
   {:else if error}

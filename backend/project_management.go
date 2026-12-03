@@ -516,6 +516,9 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 				if err := tx.Save(member); err != nil {
 					return err
 				}
+				if err := revokePendingProjectInvitation(tx, project.Id, userID); err != nil {
+					return err
+				}
 				if request.GetString("source") == "application" {
 					grant, err := tx.FindFirstRecordByFilter("project_permission_grants", `project_id = {:project} && user_id = {:user} && permission_code = "write"`, dbx.Params{"project": project.Id, "user": userID})
 					if errors.Is(err, sql.ErrNoRows) && input.Permission == "write" {

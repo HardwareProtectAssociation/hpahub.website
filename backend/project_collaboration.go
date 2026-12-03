@@ -42,7 +42,7 @@ func bindProjectCollaborationRoutes(e *core.ServeEvent) {
 		}
 		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": offset + len(rows)})
 	})
-	ownerProject := func(e *core.RequestEvent) (*core.Record, *core.Record, error) {
+	managedProject := func(e *core.RequestEvent) (*core.Record, *core.Record, error) {
 		if e.Auth == nil {
 			return nil, nil, e.UnauthorizedError("Authentication required.", nil)
 		}
@@ -54,14 +54,14 @@ func bindProjectCollaborationRoutes(e *core.ServeEvent) {
 		if err != nil || project.GetString("deleted_at") != "" {
 			return nil, nil, e.NotFoundError("Not found.", nil)
 		}
-		if project.GetString("owner_user_id") != viewer.Id {
+		if !canManageProject(e.App, project, viewer.Id) {
 			return nil, nil, e.ForbiddenError("Insufficient permissions.", nil)
 		}
 		return project, viewer, nil
 	}
 	e.Router.PATCH("/api/hpahub/projects/{id}/privacy", func(e *core.RequestEvent) error {
 		noCache(e)
-		project, _, err := ownerProject(e)
+		project, _, err := managedProject(e)
 		if err != nil {
 			return err
 		}
@@ -79,7 +79,7 @@ func bindProjectCollaborationRoutes(e *core.ServeEvent) {
 	})
 	e.Router.GET("/api/hpahub/projects/{id}/collaborators", func(e *core.RequestEvent) error {
 		noCache(e)
-		project, _, err := ownerProject(e)
+		project, _, err := managedProject(e)
 		if err != nil {
 			return err
 		}
@@ -114,7 +114,7 @@ func bindProjectCollaborationRoutes(e *core.ServeEvent) {
 	})
 	e.Router.PUT("/api/hpahub/projects/{id}/collaborators", func(e *core.RequestEvent) error {
 		noCache(e)
-		project, viewer, err := ownerProject(e)
+		project, viewer, err := managedProject(e)
 		if err != nil {
 			return err
 		}
@@ -151,6 +151,9 @@ func bindProjectCollaborationRoutes(e *core.ServeEvent) {
 			}
 			member.Set("status", "active")
 			if err := tx.Save(member); err != nil {
+				return err
+			}
+			if err := revokePendingProjectInvitation(tx, project.Id, user.Id); err != nil {
 				return err
 			}
 			for _, code := range []string{"write", "manage"} {
@@ -190,7 +193,7 @@ func bindProjectCollaborationRoutes(e *core.ServeEvent) {
 	})
 	e.Router.DELETE("/api/hpahub/projects/{id}/collaborators/{user}", func(e *core.RequestEvent) error {
 		noCache(e)
-		project, _, err := ownerProject(e)
+		project, _, err := managedProject(e)
 		if err != nil {
 			return err
 		}

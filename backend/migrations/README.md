@@ -28,7 +28,7 @@ go run . migrate up --dir <临时数据目录>        # 在空库或已有库上
 | 账号 | `users`（扩展）、`membership_invitation_codes`、`user_titles`、`membership_applications`（无邀请码入会申请） |
 | 个人空间 | `collaboration_identities`、`user_identities`、`skills`、`user_skills`、`user_collaboration_preferences`、`user_showcases`、`user_skill_likes`（技能点赞扩展表） |
 | 项目核心 | `projects`、`project_stages`、`project_review_records` |
-| 成员权限 | `project_members`、`project_join_requests`、`project_permission_grants`、`project_permission_requests`、`project_participant_roles` |
+| 成员权限 | `project_members`、`project_join_requests`、`project_permission_grants`、`project_permission_requests`、`project_invitations`、`project_participant_roles` |
 | 内容互动 | `project_contents`、`media_assets`、`project_comments`、`project_ratings`、`project_follows`、`project_completion_ratings` |
 | 赞助奖励 | `project_rewards`、`project_sponsorship_needs`、`project_sponsorships`、`project_agreements`、`project_reward_fulfillments` |
 | 匹配 | `project_skill_needs` |
@@ -76,6 +76,7 @@ go run . migrate up --dir <临时数据目录>        # 在空库或已有库上
 | `membership_invitation_codes` | UNIQUE(code_hash)；UNIQUE(invitee_user_id) WHERE invitee_user_id != '' | 一码一人；未用码允许并存 |
 | `project_members` | UNIQUE(project_id, user_id) | 一个项目一条成员关系 |
 | `project_join_requests` | UNIQUE(project_id, user_id) WHERE status = 'pending' | 同项目同用户最多一条待处理申请 |
+| `project_invitations` | UNIQUE(project_id, invitee_user_id) WHERE status = 'pending' | 同项目同用户最多一条待接受邀请 |
 | `project_permission_grants` | UNIQUE(project_id, user_id, permission_code) | 同一权限只有一条有效/撤销记录 |
 | `project_permission_requests` | UNIQUE(project_id, user_id, permission_code) WHERE status = 'pending' | 同一权限最多一条待审批申请 |
 | `project_ratings` | UNIQUE(content_id, user_id) | 一人一内容一条评分 |
@@ -193,5 +194,6 @@ go run . migrate up --dir <临时数据目录>        # 在空库或已有库上
 - **任务评论**：`1760000074` 新增评论与受保护的图片附件，任务彻底清理时级联清理。
 - **任务负责人和边框色**：`1760000075` 新增任务负责人关系和卡片边框色，删除任务时级联清理负责人关系。
 - **任务排序**：`1760000076` 新增看板列内顺序和甘特行顺序，并为两种顺序建立项目索引。
+- **项目参与者邀请**：`1760000077` 新增待接受邀请及项目、收件箱索引；接受邀请时事务内创建成员关系和所选权限。
 
 - **私有项目**：`1760000068` 为现有项目添加默认公开的可见性标记，并保护原有封面文件；旧项目和文件均保留，通过受控接口访问。

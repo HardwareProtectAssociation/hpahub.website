@@ -111,6 +111,7 @@ type publicProjectDetail struct {
 	ApproveCount             int                   `json:"approveCount"`
 	OpposeCount              int                   `json:"opposeCount"`
 	IsOwner                  bool                  `json:"isOwner"`
+	CanManage                bool                  `json:"canManage"`
 }
 
 type managedProject struct {
@@ -334,6 +335,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 				if project.GetString("owner_user_id") == owner.Id {
 					detail.IsOwner = true
 				}
+				detail.CanManage = canManageProject(e.App, project, owner.Id)
 				if err := promoteExpiredProjectDepartures(e.App, project.Id); err != nil {
 					return e.InternalServerError("Unable to update expired departure requests.", err)
 				}
