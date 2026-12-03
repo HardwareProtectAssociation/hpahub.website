@@ -565,12 +565,13 @@
         </div>
       {/if}
       {#if data.cards?.length}<div class="public-grid">{#each data.cards as card}<article class="public-card"><h2><RedactedText text={card.title} hidden={!!card.redacted} /></h2>{#if card.redacted}<p><RedactedText text={card.text} hidden={true} /></p>{:else if card.layout?.version === 1}<CardCanvas layout={card.layout} images={card.imageUrls || []} />{:else}<MarkdownContent text={card.text} />{/if}{#if card.redacted || card.layout?.version !== 1}<div class="image-grid">{#if card.redacted}{#each Array(card.imageCount || 0) as _}<span class="redacted-image" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{/each}{/if}{#each card.imageUrls || [] as url}<a href={url} target="_blank" rel="noreferrer"><img src={url} alt={card.title} loading="lazy" /></a>{/each}</div>{/if}</article>{/each}</div>{:else}<p>{$t('暂无公开卡片。')}</p>{/if}
-      <nav class="profile-tabs" aria-label={$t('公开资料')}>
-        <button type="button" class:active={activeTab === 'completed'} on:click={() => activeTab = 'completed'}>{$t('完成项目')}<span>{data.projectsCompleted?.length || 0}</span></button>
-        <button type="button" class:active={activeTab === 'ongoing'} on:click={() => activeTab = 'ongoing'}>{$t('进行中项目')}<span>{data.projectsOngoing?.length || 0}</span></button>
-        <button type="button" class:active={activeTab === 'career'} on:click={() => activeTab = 'career'}>{$t('职业等级')}<span>{data.career?.length || 0}</span></button>
-        <button type="button" class:active={activeTab === 'skills'} on:click={() => activeTab = 'skills'}>{$t('技能展示')}<span>{shownSkills.length}</span></button>
-      </nav>
+      <TabList bind:value={activeTab} idPrefix="public-profile" label={$t('公开资料')} options={[
+        { value: 'completed', label: `${$t('完成项目')} (${data.projectsCompleted?.length || 0})` },
+        { value: 'ongoing', label: `${$t('进行中项目')} (${data.projectsOngoing?.length || 0})` },
+        { value: 'career', label: `${$t('职业等级')} (${data.career?.length || 0})` },
+        { value: 'skills', label: `${$t('技能展示')} (${shownSkills.length})` }
+      ]} />
+      <div id={`public-profile-panel-${activeTab}`} role="tabpanel" aria-labelledby={`public-profile-tab-${activeTab}`} tabindex="0">
       {#if activeTab === 'completed'}
         {#if data.projectsCompleted?.length}
           <div class="public-grid">
@@ -672,6 +673,7 @@
           <p class="tab-empty">{$t('暂无技能展示。')}</p>
         {/if}
       {/if}
+      </div>
     {:else}
       <h1>{$t('成员')}</h1><p>{$t('认识 HPA 的成员。')}</p>
       {#if items.length}
@@ -1314,11 +1316,6 @@
   .relation-actions button.active { border-color: var(--accent); background: var(--surface-tint); color: var(--accent-deep); font-weight: 600; }
   .relation-current, .relation-hint, .relation-error { flex-basis: 100%; margin: 0; color: var(--ink-muted); font-size: 12px; }
   .relation-error { color: var(--danger); }
-  .profile-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 22px; padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle); }
-  .profile-tabs button { border: 1px solid transparent; border-radius: var(--radius-sm); background: none; padding: 8px 14px; color: var(--ink-secondary); font-size: 13px; font-weight: 500; transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
-  .profile-tabs button:hover { background: var(--surface-tint); color: var(--accent-deep); }
-  .profile-tabs button.active { background: linear-gradient(135deg, var(--accent), var(--accent-deep)); color: #fff; box-shadow: var(--shadow-glow); }
-  .profile-tabs button span { margin-left: 6px; opacity: 0.78; font-family: var(--font-mono); font-size: 11.5px; }
   .career-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
   .career-card { padding: 16px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-xs); }
   .career-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }

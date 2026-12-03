@@ -4,6 +4,7 @@
   import AvatarCrop from './AvatarCrop.svelte';
   import Select from './Select.svelte';
   import InfiniteScroll from './InfiniteScroll.svelte';
+  import TabList from './TabList.svelte';
   import GuestCollaborations from './GuestCollaborations.svelte';
   import { difficultyRank, levelRank } from './tiers.js';
 
@@ -671,11 +672,12 @@
           <div><h2 id="center-projects">{$t('我的项目')}</h2><p>{$t('按角色分类展示你参与的所有项目。')}</p></div>
         </div>
         <div class="project-categories">
-          <nav class="project-tabs" aria-label={$t('我的项目分类')}>
-            <button type="button" class:active={projectTab === 'initiated'} on:click={() => projectTab = 'initiated'}>{$t('我发起的项目')}<span>{data.projects.initiated.length}</span></button>
-            <button type="button" class:active={projectTab === 'participated'} on:click={() => projectTab = 'participated'}>{$t('我参与的项目')}<span>{data.projects.participated.length}</span></button>
-            <button type="button" class:active={projectTab === 'followed'} on:click={() => projectTab = 'followed'}>{$t('我关注的项目')}<span>{data.projects.followed.length}</span></button>
-          </nav>
+          <TabList bind:value={projectTab} idPrefix="center-projects" label={$t('我的项目分类')} options={[
+            { value: 'initiated', label: `${$t('我发起的项目')} (${data.projects.initiated.length})` },
+            { value: 'participated', label: `${$t('我参与的项目')} (${data.projects.participated.length})` },
+            { value: 'followed', label: `${$t('我关注的项目')} (${data.projects.followed.length})` }
+          ]} />
+          <div id={`center-projects-panel-${projectTab}`} role="tabpanel" aria-labelledby={`center-projects-tab-${projectTab}`} tabindex="0">
           <div class="status-filters" role="group" aria-label={$t('执行状态')}>
             {#each projectStatusFilters as status}
               <button type="button" class:active={projectStatusFilter === status} aria-pressed={projectStatusFilter === status} on:click={() => projectStatusFilter = projectStatusFilter === status ? '' : status}>{$t(statusLabels[status])}</button>
@@ -694,6 +696,7 @@
           {:else}
             <p class="mini-empty">{$t(projectStatusFilter ? '该状态下暂无项目。' : projectTab === 'initiated' ? '还没有发起项目。' : projectTab === 'participated' ? '还没有参与项目。' : '还没有关注项目。')}</p>
           {/if}
+          </div>
         </div>
       </section>
 
@@ -888,11 +891,6 @@
   .center-contacts { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 10px; color: var(--ink-muted); font-size: 13px; }
   .center-contacts strong { color: var(--accent-deep); }
   .project-categories { display: grid; gap: 10px; }
-  .project-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle); }
-  .project-tabs button { border: 1px solid transparent; border-radius: var(--radius-sm); background: none; padding: 7px 12px; color: var(--ink-secondary); font-size: 13px; font-weight: 500; cursor: pointer; transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
-  .project-tabs button:hover { background: var(--surface-tint); color: var(--accent-deep); }
-  .project-tabs button.active { background: linear-gradient(135deg, var(--accent), var(--accent-deep)); color: #fff; box-shadow: var(--shadow-glow); }
-  .project-tabs button span { margin-left: 5px; opacity: 0.78; font-family: var(--font-mono); font-size: 11.5px; }
   .status-filters { display: flex; flex-wrap: wrap; gap: 8px; }
   .status-filters button { padding: 4px 12px; border: 1px solid var(--border-default); border-radius: 999px; background: var(--surface-elevated); color: var(--ink-secondary); font-size: 12px; cursor: pointer; transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out); }
   .status-filters button:hover { background: var(--surface-tint); border-color: var(--border-strong); }
