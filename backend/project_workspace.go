@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -156,6 +157,67 @@ func workspaceTaskPayload(app core.App, project, task *core.Record, auth *core.R
 	return data, nil
 }
 
+func reorderProjectTask(tx core.App, project, task *core.Record, view, targetID, placement, status string) error {
+	field := "board_position"
+	if view == "gantt" {
+		field = "gantt_position"
+	} else if view != "board" {
+		return errors.New("invalid task view")
+	}
+	if view == "board" && status != "open" && status != "in_progress" && status != "submitted" && status != "completed" && status != "cancelled" {
+		return errors.New("invalid task status")
+	}
+	if placement != "before" && placement != "after" && placement != "end" {
+		return errors.New("invalid task placement")
+	}
+	oldPosition := task.GetInt(field)
+	oldStatus := task.GetString("status")
+	group := `project_id = {:project} AND deleted_at = ""`
+	params := dbx.Params{"project": project.Id, "source": oldPosition, "task": task.Id}
+	if view == "board" {
+		group += ` AND status = {:status}`
+		params["status"] = oldStatus
+	}
+	if _, err := tx.DB().NewQuery(`UPDATE project_tasks SET ` + field + ` = ` + field + ` - 1 WHERE ` + group + ` AND ` + field + ` > {:source}`).Bind(params).Execute(); err != nil {
+		return err
+	}
+	newStatus := oldStatus
+	if view == "board" {
+		newStatus = status
+	}
+	destination := `project_id = {:project} AND deleted_at = "" AND id != {:task}`
+	destParams := dbx.Params{"project": project.Id, "task": task.Id}
+	if view == "board" {
+		destination += ` AND status = {:status}`
+		destParams["status"] = newStatus
+	}
+	position := 0
+	if placement == "end" {
+		if err := tx.DB().NewQuery(`SELECT COALESCE(MAX(` + field + `), -1) + 1 FROM project_tasks WHERE ` + destination).Bind(destParams).Row(&position); err != nil {
+			return err
+		}
+	} else {
+		target, err := tx.FindRecordById("project_tasks", targetID)
+		if err != nil || target.GetString("project_id") != project.Id || target.GetString("deleted_at") != "" || (view == "board" && target.GetString("status") != status) {
+			return errors.New("invalid task target")
+		}
+		position = target.GetInt(field)
+		if placement == "after" {
+			position++
+		}
+	}
+	destParams["position"] = position
+	if _, err := tx.DB().NewQuery(`UPDATE project_tasks SET ` + field + ` = ` + field + ` + 1 WHERE ` + destination + ` AND ` + field + ` >= {:position}`).Bind(destParams).Execute(); err != nil {
+		return err
+	}
+	if view == "board" {
+		task.Set("status", newStatus)
+	}
+	task.Set(field, position)
+	task.Set("revision", task.GetInt("revision")+1)
+	return tx.Save(task)
+}
+
 func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 	getProject := func(e *core.RequestEvent) (*core.Record, error) {
 		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
@@ -177,7 +239,11 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 				return e.BadRequestError("Invalid task offset.", nil)
 			}
 		}
-		rows, err := e.App.FindRecordsByFilter("project_tasks", "project_id = {:project} && deleted_at = \"\"", "created,id", 21, offset, dbx.Params{"project": project.Id})
+		order := "board_position,id"
+		if e.Request.URL.Query().Get("view") == "gantt" {
+			order = "gantt_position,id"
+		}
+		rows, err := e.App.FindRecordsByFilter("project_tasks", "project_id = {:project} && deleted_at = \"\"", order, 21, offset, dbx.Params{"project": project.Id})
 		if err != nil {
 			return e.InternalServerError("Unable to load tasks.", err)
 		}
@@ -286,6 +352,40 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 		}
 		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": nextOffset})
 	})
+	e.Router.POST("/api/hpahub/projects/{id}/tasks/{task}/position", func(e *core.RequestEvent) error {
+		noCache(e)
+		project, err := getProject(e)
+		if err != nil {
+			return err
+		}
+		if !projectWriter(e.App, project, e.Auth) {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
+		var input struct {
+			View      string `json:"view"`
+			TargetID  string `json:"targetId"`
+			Placement string `json:"placement"`
+			Status    string `json:"status"`
+		}
+		if err := e.BindBody(&input); err != nil {
+			return e.BadRequestError("Invalid task position.", err)
+		}
+		err = e.App.RunInTransaction(func(tx core.App) error {
+			latest, err := tx.FindRecordById("projects", project.Id)
+			if err != nil || !projectCanView(tx, latest, e.Auth) || !projectWriter(tx, latest, e.Auth) {
+				return e.ForbiddenError("Insufficient permissions.", nil)
+			}
+			task, err := tx.FindRecordById("project_tasks", e.Request.PathValue("task"))
+			if err != nil || task.GetString("project_id") != project.Id || task.GetString("deleted_at") != "" {
+				return e.NotFoundError("Not found.", nil)
+			}
+			return reorderProjectTask(tx, latest, task, input.View, input.TargetID, input.Placement, input.Status)
+		})
+		if err != nil {
+			return e.BadRequestError("Unable to move task.", err)
+		}
+		return e.JSON(200, map[string]any{"ok": true})
+	})
 	e.Router.GET("/api/hpahub/projects/{id}/tasks/{task}", func(e *core.RequestEvent) error {
 		noCache(e)
 		project, err := getProject(e)
@@ -391,6 +491,15 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 				}
 				task = core.NewRecord(collection)
 				task.Set("project_id", project.Id)
+				var boardPosition, ganttPosition int
+				if err := tx.DB().NewQuery(`SELECT COALESCE(MAX(board_position), -1) + 1 FROM project_tasks WHERE project_id = {:project} AND status = {:status} AND deleted_at = ""`).Bind(dbx.Params{"project": project.Id, "status": input.Status}).Row(&boardPosition); err != nil {
+					return err
+				}
+				if err := tx.DB().NewQuery(`SELECT COALESCE(MAX(gantt_position), -1) + 1 FROM project_tasks WHERE project_id = {:project} AND deleted_at = ""`).Bind(dbx.Params{"project": project.Id}).Row(&ganttPosition); err != nil {
+					return err
+				}
+				task.Set("board_position", boardPosition)
+				task.Set("gantt_position", ganttPosition)
 				viewer, _, err := personalCenterOwner(tx, e.Auth)
 				if err != nil {
 					return e.InternalServerError("Unable to load member.", err)
@@ -410,6 +519,13 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 				}
 				if len(dependencies) > 0 && input.Start != task.GetDateTime("planned_start").Time().Format("2006-01-02") {
 					return e.BadRequestError("Start date is controlled by predecessors.", nil)
+				}
+				if task.GetString("status") != input.Status {
+					var boardPosition int
+					if err := tx.DB().NewQuery(`SELECT COALESCE(MAX(board_position), -1) + 1 FROM project_tasks WHERE project_id = {:project} AND status = {:status} AND deleted_at = ""`).Bind(dbx.Params{"project": project.Id, "status": input.Status}).Row(&boardPosition); err != nil {
+						return err
+					}
+					task.Set("board_position", boardPosition)
 				}
 			}
 			if input.Status == "completed" && task.GetString("status") != "completed" {

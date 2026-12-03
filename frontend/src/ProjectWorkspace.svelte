@@ -18,6 +18,7 @@
   let tasks = [], offset = 0, hasMore = false, loading = false, canWrite = false, canViewDetail = false, canManage = false, error = '', showDeleted = false;
   let editing = null, title = '', description = '', status = 'open', start = '', end = '', duration = '', saving = false, assignees = [], borderColor = '';
   let draggedId = '';
+  let loadedView = view;
   let hasPredecessors = false;
   function dateOffset(date, amount) {
     const value = new Date(`${date}T00:00:00Z`);
@@ -40,7 +41,7 @@
     if (loading) return;
     loading = true; error = '';
     try {
-      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(projectId)}/tasks?offset=${append ? offset : 0}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
+      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(projectId)}/tasks?view=${view}&offset=${append ? offset : 0}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
       if (!response.ok) throw new Error('任务加载失败。');
       const body = await response.json();
       tasks = append ? [...tasks, ...body.items] : body.items;
@@ -94,22 +95,32 @@
     const width = Math.round((Date.parse(task.end + 'T00:00:00Z') - Date.parse(task.start + 'T00:00:00Z')) / 86400000) + 1;
     return `left:${left / days * 100}%;width:${width / days * 100}%`;
   }
-  async function moveTask(nextStatus) {
+  async function reorderTask(targetId, placement, status = '') {
     const task = tasks.find((item) => item.id === draggedId);
-    draggedId = '';
-    if (!task || !canWrite || task.status === nextStatus || saving) return;
+    if (!task || !canWrite || task.id === targetId || saving) return;
     saving = true; error = '';
     try {
-      const url = `/api/hpahub/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(task.id)}`;
-      const detail = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
-      if (!detail.ok) throw new Error('任务加载失败。');
-      const response = await fetch(url, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...await detail.json(), status: nextStatus }) });
-      if (response.status === 409) throw new Error('任务已被修改，请重新打开后再保存。');
-      if (!response.ok) throw new Error('任务保存失败，请检查日期后重试。');
+      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(task.id)}/position`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ view, targetId, placement, status }) });
+      if (!response.ok) throw new Error('任务移动失败，请重试。');
       await load();
     } catch (err) { error = err.message; } finally { saving = false; }
+    draggedId = '';
+  }
+  function dropOnTask(event, target, status = '') {
+    event.stopPropagation();
+    const placement = event.clientY < event.currentTarget.getBoundingClientRect().top + event.currentTarget.offsetHeight / 2 ? 'before' : 'after';
+    reorderTask(target.id, placement, status);
+  }
+  function moveRelative(task, direction, mode = view) {
+    const group = mode === 'board' ? tasks.filter((item) => item.status === task.status) : tasks;
+    const index = group.findIndex((item) => item.id === task.id);
+    const target = group[index + direction];
+    if (!target) return;
+    draggedId = task.id;
+    reorderTask(target.id, direction < 0 ? 'before' : 'after', task.status);
   }
   onMount(() => load());
+  $: if (view !== loadedView) { loadedView = view; load(); }
 </script>
 
 <section class="workspace" aria-label={$t('项目工作区')}>
@@ -137,9 +148,9 @@
   {/if}
   {#if !tasks.length && !loading && !error}<p class="empty">{$t('暂无任务。')}</p>{/if}
   {#if view === 'board' && tasks.length}
-    <div class="board">{#each statuses as [key, label]}<section class="column" role="region" aria-label={$t(label)} on:dragover|preventDefault on:drop|preventDefault={() => moveTask(key)}><h3>{$t(label)}</h3>{#each tasks.filter((task) => task.status === key) as task (task.id)}<article class="task" class:overdue={task.overdue} class:status-progress={task.status === 'in_progress'} class:status-done={task.status === 'completed'} class:status-cancelled={task.status === 'cancelled'} class:edge-red={task.borderColor === 'red'} class:edge-orange={task.borderColor === 'orange'} class:edge-yellow={task.borderColor === 'yellow'} class:edge-green={task.borderColor === 'green'} class:edge-blue={task.borderColor === 'blue'} class:edge-purple={task.borderColor === 'purple'} draggable={canWrite} on:dragstart={() => draggedId = task.id} on:dragend={() => draggedId = ''}><strong>{task.title}</strong>{#if task.description}<p>{task.description}</p>{/if}{#if task.overdue}<small class="late">{$t('超期未完成')}</small>{/if}{#if task.start || task.end}<small>{task.start || '—'} → {task.end || '—'}</small>{/if}{#if task.checklistTotal}<small>{$t('任务清单')} {task.checklistDone}/{task.checklistTotal}</small>{/if}{#if task.commentCount}<small>{$t('评论')} {task.commentCount}</small>{/if}<footer>{#if canViewDetail}<button type="button" on:click={() => edit(task)}>{$t(canWrite ? '编辑' : '查看')}</button>{/if}<span class="assignee-avatars">{#each task.assignees || [] as person (person.id)}{#if person.avatarUrl}<img src={person.avatarUrl} alt={person.name} title={person.name} loading="lazy" />{:else}<span class="avatar" title={person.name} aria-label={person.name}></span>{/if}{/each}</span></footer></article>{/each}</section>{/each}</div>
+    <div class="board">{#each statuses as [key, label]}<section class="column" role="region" aria-label={$t(label)} on:dragover|preventDefault on:drop|preventDefault={() => reorderTask('', 'end', key)}><h3>{$t(label)}</h3>{#each tasks.filter((task) => task.status === key) as task (task.id)}<article class="task" class:overdue={task.overdue} class:status-progress={task.status === 'in_progress'} class:status-done={task.status === 'completed'} class:status-cancelled={task.status === 'cancelled'} class:edge-red={task.borderColor === 'red'} class:edge-orange={task.borderColor === 'orange'} class:edge-yellow={task.borderColor === 'yellow'} class:edge-green={task.borderColor === 'green'} class:edge-blue={task.borderColor === 'blue'} class:edge-purple={task.borderColor === 'purple'} draggable={canWrite} on:dragstart={() => draggedId = task.id} on:dragend={() => draggedId = ''} on:dragover|preventDefault on:drop|preventDefault={(event) => dropOnTask(event, task, key)}><strong>{task.title}</strong>{#if task.description}<p>{task.description}</p>{/if}{#if task.overdue}<small class="late">{$t('超期未完成')}</small>{/if}{#if task.start || task.end}<small>{task.start || '—'} → {task.end || '—'}</small>{/if}{#if task.checklistTotal}<small>{$t('任务清单')} {task.checklistDone}/{task.checklistTotal}</small>{/if}{#if task.commentCount}<small>{$t('评论')} {task.commentCount}</small>{/if}<footer>{#if canWrite}<span class="move-buttons"><button type="button" disabled={tasks.filter((item) => item.status === key)[0]?.id === task.id} on:click={() => moveRelative(task, -1, 'board')}>{$t('向上移动')}</button><button type="button" disabled={tasks.filter((item) => item.status === key).at(-1)?.id === task.id} on:click={() => moveRelative(task, 1, 'board')}>{$t('向下移动')}</button></span>{/if}{#if canViewDetail}<button type="button" on:click={() => edit(task)}>{$t(canWrite ? '编辑' : '查看')}</button>{/if}<span class="assignee-avatars">{#each task.assignees || [] as person (person.id)}{#if person.avatarUrl}<img src={person.avatarUrl} alt={person.name} title={person.name} loading="lazy" />{:else}<span class="avatar" title={person.name} aria-label={person.name}></span>{/if}{/each}</span></footer></article>{/each}</section>{/each}</div>
   {:else if view === 'gantt' && tasks.length}
-    {#if dated.length}<div class="gantt-scroll"><div class="gantt"><div class="gantt-head"><span>{$t('任务名称')}</span><div>{#each ticks as tick}<time>{tick}</time>{/each}</div></div>{#each dated as task (task.id)}<div class="gantt-row"><button type="button" disabled={!canViewDetail} on:click={() => edit(task)}>{task.title}</button><div class="track" role="img" aria-label={`${task.title} · ${task.start} — ${task.end} · ${$t(statuses.find(([key]) => key === task.status)?.[1])}`}><span class="bar" class:done={task.status === 'completed'} class:overdue={task.overdue} class:cancelled={task.status === 'cancelled'} style={barStyle(task)}></span></div></div>{/each}</div></div>{/if}
+    {#if dated.length}<div class="gantt-scroll"><div class="gantt"><div class="gantt-head"><span>{$t('任务名称')}</span><div>{#each ticks as tick}<time>{tick}</time>{/each}</div></div>{#each dated as task (task.id)}<div class="gantt-row" draggable={canWrite} on:dragstart={() => draggedId = task.id} on:dragend={() => draggedId = ''} on:dragover|preventDefault on:drop|preventDefault={(event) => dropOnTask(event, task)}><span class="gantt-name"><button type="button" disabled={!canViewDetail} on:click={() => edit(task)}>{task.title}</button>{#if canWrite}<span class="move-buttons"><button type="button" disabled={dated[0]?.id === task.id} on:click={() => moveRelative(task, -1, 'gantt')}>{$t('向上移动')}</button><button type="button" disabled={dated.at(-1)?.id === task.id} on:click={() => moveRelative(task, 1, 'gantt')}>{$t('向下移动')}</button></span>{/if}</span><div class="track" role="img" aria-label={`${task.title} · ${task.start} — ${task.end} · ${$t(statuses.find(([key]) => key === task.status)?.[1])}`}><span class="bar" class:done={task.status === 'completed'} class:overdue={task.overdue} class:cancelled={task.status === 'cancelled'} style={barStyle(task)}></span></div></div>{/each}</div></div>{/if}
     {#if tasks.some((task) => !task.start || !task.end)}<p class="empty">{$t('未设置起止日期的任务不会显示在甘特图中。')}</p>{/if}
   {/if}
   {#if loading}<p role="status">{$t('正在加载…')}</p>{/if}
@@ -151,8 +162,8 @@
   header, .actions { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; } h2,h3,p { margin:0; } .eyebrow { color:var(--ink-muted); font-size:12px; margin-bottom:5px; } h2 { font-size:24px; }
   .tabs { display:flex; gap:8px; margin:20px 0; border-bottom:1px solid var(--border-subtle); } .tabs button { border:0; border-bottom:2px solid transparent; padding:10px 14px; background:transparent; color:var(--ink-muted); cursor:pointer; } .tabs button.active { color:var(--accent-deep); border-color:var(--accent); }
   .board { display:grid; grid-auto-columns:minmax(210px, 1fr); grid-auto-flow:column; gap:12px; overflow-x:auto; align-items:start; } .column { min-height:130px; padding:12px; border-radius:var(--radius-sm); background:var(--surface-soft); } .column h3 { display:flex; justify-content:space-between; margin:0 0 12px; font-size:14px; } .column h3 span { color:var(--ink-muted); }
-  .task { display:grid; gap:10px; margin-top:8px; padding:14px; border:1px solid var(--border-subtle); border-radius:var(--radius-sm); background:var(--surface-elevated); } .task.status-progress { background:#eef7ff; } .task.status-done { background:#edf8f0; } .task.status-cancelled { background:#f2f2f2; } .task.overdue { background:var(--warn-bg); } .task.edge-red { border-color:#c43b3b; } .task.edge-orange { border-color:#d26a28; } .task.edge-yellow { border-color:#a78300; } .task.edge-green { border-color:#168553; } .task.edge-blue { border-color:#2476ad; } .task.edge-purple { border-color:#8057aa; } .task p, .task small { color:var(--ink-muted); font-size:12px; overflow-wrap:anywhere; } .task button { justify-self:start; } .task .late { color:var(--warn-ink); font-weight:700; } .task footer { display:flex; justify-content:space-between; align-items:center; gap:8px; } .assignee-avatars { display:flex; justify-content:flex-end; } .assignee-avatars img,.assignee-avatars .avatar { width:26px; height:26px; margin-left:-6px; border:2px solid var(--surface); border-radius:50%; object-fit:cover; background:var(--surface-tint); }
+  .task { display:grid; gap:10px; margin-top:8px; padding:14px; border:1px solid var(--border-subtle); border-radius:var(--radius-sm); background:var(--surface-elevated); } .task.status-progress { background:#eef7ff; } .task.status-done { background:#edf8f0; } .task.status-cancelled { background:#f2f2f2; } .task.overdue { background:var(--warn-bg); } .task.edge-red { border-color:#c43b3b; } .task.edge-orange { border-color:#d26a28; } .task.edge-yellow { border-color:#a78300; } .task.edge-green { border-color:#168553; } .task.edge-blue { border-color:#2476ad; } .task.edge-purple { border-color:#8057aa; } .task p, .task small { color:var(--ink-muted); font-size:12px; overflow-wrap:anywhere; } .task button { justify-self:start; } .task .late { color:var(--warn-ink); font-weight:700; } .task footer { display:flex; justify-content:space-between; align-items:center; gap:8px; } .move-buttons { display:inline-flex; flex-wrap:wrap; gap:4px; } .move-buttons button { padding:4px 6px; font-size:11px; } .assignee-avatars { display:flex; justify-content:flex-end; } .assignee-avatars img,.assignee-avatars .avatar { width:26px; height:26px; margin-left:-6px; border:2px solid var(--surface); border-radius:50%; object-fit:cover; background:var(--surface-tint); }
   .task-form { display:grid; gap:14px; padding:18px; margin-bottom:20px; border:1px solid var(--border-default); border-radius:var(--radius-sm); } label, .fields > div { display:grid; gap:6px; font-size:13px; } input, textarea { width:100%; padding:10px; border:1px solid var(--border-default); border-radius:var(--radius-sm); background:var(--surface-elevated); color:var(--ink-primary); font:inherit; } .fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; } .actions { justify-content:flex-start; }
-  .gantt-scroll { overflow-x:auto; } .gantt { min-width:700px; } .gantt-head,.gantt-row { display:grid; grid-template-columns:180px 1fr; gap:16px; align-items:center; min-height:48px; border-bottom:1px solid var(--border-subtle); } .gantt-head { color:var(--ink-muted); font-size:12px; } .gantt-head div { display:flex; justify-content:space-between; gap:8px; } .gantt-head time { white-space:nowrap; } .gantt-row button { overflow:hidden; text-align:left; text-overflow:ellipsis; white-space:nowrap; border:0; background:none; color:var(--ink-primary); } .track { position:relative; height:24px; background:repeating-linear-gradient(to right, var(--surface-soft) 0, var(--surface-soft) calc(20% - 1px), var(--border-subtle) 20%); border-radius:4px; } .bar { position:absolute; top:5px; height:14px; min-width:4px; border-radius:4px; background:var(--accent); } .bar.done { background:#47845d; } .bar.overdue { background:#b98218; } .bar.cancelled { background:var(--ink-muted); } .empty { padding:16px 0; color:var(--ink-muted); }
+  .gantt-scroll { overflow-x:auto; } .gantt { min-width:700px; } .gantt-head,.gantt-row { display:grid; grid-template-columns:280px 1fr; gap:16px; align-items:center; min-height:48px; border-bottom:1px solid var(--border-subtle); } .gantt-head { color:var(--ink-muted); font-size:12px; } .gantt-head div { display:flex; justify-content:space-between; gap:8px; } .gantt-head time { white-space:nowrap; } .gantt-row button { overflow:hidden; text-align:left; text-overflow:ellipsis; white-space:nowrap; border:0; background:none; color:var(--ink-primary); } .gantt-name { display:flex; min-width:0; align-items:center; gap:6px; } .gantt-name > button { flex:1; min-width:0; } .track { position:relative; height:24px; background:repeating-linear-gradient(to right, var(--surface-soft) 0, var(--surface-soft) calc(20% - 1px), var(--border-subtle) 20%); border-radius:4px; } .bar { position:absolute; top:5px; height:14px; min-width:4px; border-radius:4px; background:var(--accent); } .bar.done { background:#47845d; } .bar.overdue { background:#b98218; } .bar.cancelled { background:var(--ink-muted); } .empty { padding:16px 0; color:var(--ink-muted); }
   @media (max-width:600px) { .workspace { padding:16px; } .board { grid-auto-columns:230px; } }
 </style>

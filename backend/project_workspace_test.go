@@ -125,6 +125,20 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 			firstID = id
 		}
 	}
+	if res := call("POST", path+"/"+id+"/position", token, fmt.Sprintf(`{"view":"board","targetId":%q,"placement":"before","status":"open"}`, firstID)); res.Code != http.StatusOK {
+		t.Fatalf("reorder board task: %d %s", res.Code, res.Body.String())
+	}
+	var firstPage struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	if res := call("GET", path+"?view=board", token, ""); res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &firstPage) != nil || len(firstPage.Items) < 2 || firstPage.Items[0].ID != id || firstPage.Items[1].ID != firstID {
+		t.Fatalf("board order not updated: %d %+v", res.Code, firstPage.Items)
+	}
+	if res := call("POST", path+"/"+firstID+"/position", token, fmt.Sprintf(`{"view":"gantt","targetId":%q,"placement":"after"}`, id)); res.Code != http.StatusOK {
+		t.Fatalf("reorder gantt row: %d %s", res.Code, res.Body.String())
+	}
 	dependency := path + "/" + id + "/predecessors/" + firstID
 	checklist := path + "/" + id + "/checklist"
 	taskResponse := call("GET", path+"/"+id, token, "")
@@ -271,8 +285,26 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	if res := call("PATCH", checklist+"/"+checklistItem.ID, token, `{"title":"Prototype","done":true}`); res.Code != http.StatusOK {
 		t.Fatalf("check item: %d %s", res.Code, res.Body.String())
 	}
-	if res := call("GET", path+"?offset=20", "", ""); !strings.Contains(res.Body.String(), `"checklistTotal":1`) {
-		t.Fatalf("checklist count: %s", res.Body.String())
+	checklistCountFound := false
+	for _, offset := range []int{0, 20} {
+		res := call("GET", fmt.Sprintf("%s?offset=%d", path, offset), "", "")
+		var page struct {
+			Items []struct {
+				ID             string `json:"id"`
+				ChecklistTotal int    `json:"checklistTotal"`
+			} `json:"items"`
+		}
+		if err := json.Unmarshal(res.Body.Bytes(), &page); err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range page.Items {
+			if item.ID == id {
+				checklistCountFound = item.ChecklistTotal == 1
+			}
+		}
+	}
+	if !checklistCountFound {
+		t.Fatal("checklist count not present on task card")
 	}
 	if res := call("POST", dependency, "", ""); res.Code != http.StatusForbidden {
 		t.Fatalf("anonymous dependency: %d", res.Code)
