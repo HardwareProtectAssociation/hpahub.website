@@ -149,8 +149,19 @@ func main() {
 		go func() {
 			ticker := time.NewTicker(time.Minute)
 			defer ticker.Stop()
+			lastScheduleDay := ""
 			for {
 				runScheduled(app, &policyMu)
+				location, err := time.LoadLocation("Asia/Shanghai")
+				if err != nil {
+					app.Logger().Error("load project schedule timezone", "error", err)
+				} else if day := time.Now().In(location).Format("2006-01-02"); day != lastScheduleDay {
+					if err := rollOverdueProjectSchedules(app, day); err != nil {
+						app.Logger().Error("roll overdue project schedules", "error", err)
+					} else {
+						lastScheduleDay = day
+					}
+				}
 				select {
 				case <-stop:
 					return

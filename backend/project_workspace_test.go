@@ -100,7 +100,7 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	if res := call("POST", path, token, `{"title":"Task","status":"open","start":"2026-12-10","end":"2026-12-01"}`); res.Code != http.StatusBadRequest {
 		t.Fatalf("invalid dates: %d", res.Code)
 	}
-	var id string
+	var id, firstID string
 	for i := 0; i < 21; i++ {
 		res := call("POST", path, token, strings.Replace(body, "Task", fmt.Sprintf("Task %02d", i), 1))
 		if res.Code != http.StatusOK {
@@ -113,6 +113,50 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 			t.Fatal(err)
 		}
 		id = item.ID
+		if i == 0 {
+			firstID = id
+		}
+	}
+	dependency := path + "/" + id + "/predecessors/" + firstID
+	if res := call("POST", dependency, "", ""); res.Code != http.StatusForbidden {
+		t.Fatalf("anonymous dependency: %d", res.Code)
+	}
+	if res := call("POST", dependency, token, ""); res.Code != http.StatusOK {
+		t.Fatalf("add dependency: %d %s", res.Code, res.Body.String())
+	}
+	if err := rollOverdueProjectSchedules(app, "2090-01-10"); err != nil {
+		t.Fatal(err)
+	}
+	if res := call("GET", path+"/"+id, token, ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"start":"2090-01-10"`) {
+		t.Fatalf("overdue rollover: %d %s", res.Code, res.Body.String())
+	}
+	current, err := app.FindRecordById("project_tasks", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := call("PATCH", path+"/"+id, token, fmt.Sprintf(`{"title":"Task","status":"open","start":"2090-01-11","end":"2090-01-20","revision":%d}`, current.GetInt("revision"))); res.Code != http.StatusBadRequest {
+		t.Fatalf("dependent start changed: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("POST", path+"/"+firstID+"/predecessors/"+id, token, ""); res.Code != http.StatusBadRequest {
+		t.Fatalf("cyclic dependency: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("GET", path+"/"+id+"/predecessors", token, ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), firstID) {
+		t.Fatalf("list dependencies: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("DELETE", dependency, token, ""); res.Code != http.StatusOK {
+		t.Fatalf("delete dependency: %d %s", res.Code, res.Body.String())
+	}
+	concurrent := make(chan int, 2)
+	go func() { concurrent <- call("POST", dependency, token, "").Code }()
+	go func() { concurrent <- call("POST", path+"/"+firstID+"/predecessors/"+id, token, "").Code }()
+	a, b := <-concurrent, <-concurrent
+	if (a == http.StatusOK) == (b == http.StatusOK) {
+		t.Fatalf("concurrent cycle: %d %d", a, b)
+	}
+	if a == http.StatusOK {
+		call("DELETE", dependency, token, "")
+	} else {
+		call("DELETE", path+"/"+firstID+"/predecessors/"+id, token, "")
 	}
 	if res := call("GET", path, "", ""); strings.Contains(res.Body.String(), "Private details") {
 		t.Fatalf("public list exposed description: %s", res.Body.String())
@@ -123,7 +167,25 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	if res := call("GET", path+"/"+id, token, ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "Private details") {
 		t.Fatalf("owner detail: %d %s", res.Code, res.Body.String())
 	}
-	res := call("PATCH", path+"/"+id, token, `{"title":"Updated","status":"completed","start":"2026-12-01","end":"2026-12-11"}`)
+	current, err = app.FindRecordById("project_tasks", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	editBody := fmt.Sprintf(`{"title":"Concurrent","description":"Private details","status":"open","start":"2026-12-01","end":"2026-12-10","revision":%d}`, current.GetInt("revision"))
+	go func() { concurrent <- call("PATCH", path+"/"+id, token, editBody).Code }()
+	go func() { concurrent <- call("PATCH", path+"/"+id, token, editBody).Code }()
+	a, b = <-concurrent, <-concurrent
+	if (a == http.StatusOK) == (b == http.StatusOK) {
+		t.Fatalf("concurrent edits: %d %d", a, b)
+	}
+	current, err = app.FindRecordById("project_tasks", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := call("PATCH", path+"/"+id, token, `{"title":"Stale","status":"open","revision":-1}`); res.Code != http.StatusConflict {
+		t.Fatalf("stale update: %d", res.Code)
+	}
+	res := call("PATCH", path+"/"+id, token, fmt.Sprintf(`{"title":"Updated","status":"completed","start":"2026-12-01","end":"2026-12-11","revision":%d}`, current.GetInt("revision")))
 	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"completed"`) {
 		t.Fatalf("update: %d %s", res.Code, res.Body.String())
 	}

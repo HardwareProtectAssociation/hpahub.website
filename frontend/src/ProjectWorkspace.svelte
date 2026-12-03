@@ -3,6 +3,7 @@
   import { t } from './i18n.js';
   import Select from './Select.svelte';
   import InfiniteScroll from './InfiniteScroll.svelte';
+  import TaskPredecessors from './TaskPredecessors.svelte';
   export let projectId;
   export let token = '';
   export let view = 'board';
@@ -11,6 +12,7 @@
   let tasks = [], offset = 0, hasMore = false, loading = false, canWrite = false, canViewDetail = false, error = '';
   let editing = null, title = '', description = '', status = 'open', start = '', end = '', duration = '', saving = false;
   let draggedId = '';
+  let hasPredecessors = false;
   function dateOffset(date, amount) {
     const value = new Date(`${date}T00:00:00Z`);
     if (!Number.isFinite(value.getTime())) return '';
@@ -47,14 +49,25 @@
         task = await response.json();
       } catch (err) { error = err.message; return; }
     }
-    editing = task || {}; title = task?.title || ''; description = task?.description || ''; status = task?.status || 'open'; start = task?.start || ''; end = task?.end || ''; duration = '';
+    editing = task || {}; title = task?.title || ''; description = task?.description || ''; status = task?.status || 'open'; start = task?.start || ''; end = task?.end || ''; duration = ''; hasPredecessors = false;
+  }
+  async function refreshSchedule() {
+    try {
+      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(editing.id)}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+      if (!response.ok) throw new Error('任务加载失败。');
+      const task = await response.json();
+      start = task.start || ''; end = task.end || ''; duration = '';
+      if (task.title === editing.title && task.description === editing.description && task.status === editing.status) editing = { ...editing, revision: task.revision };
+      await load();
+    } catch (err) { error = err.message; }
   }
   async function save() {
     if (saving || !title.trim()) return;
     saving = true; error = '';
     try {
       const suffix = editing.id ? '/' + encodeURIComponent(editing.id) : '';
-      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(projectId)}/tasks${suffix}`, { method: editing.id ? 'PATCH' : 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), description, status, start, end, duration: duration === '' || duration == null ? null : duration }) });
+      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(projectId)}/tasks${suffix}`, { method: editing.id ? 'PATCH' : 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), description, status, start, end, revision: editing.revision, duration: duration === '' || duration == null ? null : duration }) });
+      if (response.status === 409) throw new Error('任务已被修改，请重新打开后再保存。');
       if (!response.ok) throw new Error('任务保存失败，请检查日期后重试。');
       const item = await response.json();
       const wasEditing = !!editing.id;
@@ -78,6 +91,7 @@
       const detail = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
       if (!detail.ok) throw new Error('任务加载失败。');
       const response = await fetch(url, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...await detail.json(), status: nextStatus }) });
+      if (response.status === 409) throw new Error('任务已被修改，请重新打开后再保存。');
       if (!response.ok) throw new Error('任务保存失败，请检查日期后重试。');
       const item = await response.json();
       tasks = tasks.map((row) => row.id === item.id ? item : row);
@@ -94,13 +108,14 @@
       {#if canWrite}
         <label>{$t('任务名称')}<input bind:value={title} maxlength="160" required /></label>
         <label>{$t('任务说明')}<textarea bind:value={description} maxlength="20000" rows="3"></textarea></label>
-        <div class="fields"><div><span>{$t('状态')}</span><Select bind:value={status} ariaLabel={$t('状态')} options={statuses.map(([value, label]) => ({ value, label: $t(label) }))} /></div><label>{$t('开始日期')}<input type="date" bind:value={start} /></label><label>{$t('结束日期')}<input type="date" bind:value={end} min={start || undefined} /></label><label>{$t('工期（天）')}<input type="number" min="1" max="365000" step="1" bind:value={duration} /></label></div>
+        <div class="fields"><div><span>{$t('状态')}</span><Select bind:value={status} ariaLabel={$t('状态')} options={statuses.map(([value, label]) => ({ value, label: $t(label) }))} /></div><label>{$t('开始日期')}<input type="date" bind:value={start} disabled={hasPredecessors} /></label><label>{$t('结束日期')}<input type="date" bind:value={end} min={start || undefined} /></label><label>{$t('工期（天）')}<input type="number" min="1" max="365000" step="1" bind:value={duration} /></label></div>
         {#if previewStart}<p>{$t('预计开始日期')}：{previewStart}</p>{/if}
         {#if previewEnd}<p>{$t('预计结束日期')}：{previewEnd}</p>{/if}
         {#if previewDuration && (duration === '' || duration == null)}<p>{$t('工期（天）')}：{previewDuration}</p>{/if}
       {:else}
         <h3>{title}</h3><p>{description}</p><p>{$t(statuses.find(([key]) => key === status)?.[1])} · {start || '—'} → {end || '—'}</p>
       {/if}
+      {#if editing.id}{#key editing.id}<TaskPredecessors {projectId} taskId={editing.id} {token} {canWrite} on:change={(event) => hasPredecessors = event.detail.hasPredecessors} on:updated={refreshSchedule} />{/key}{/if}
       <div class="actions">{#if canWrite}<button class="primary" type="submit" disabled={saving}>{$t('保存')}</button>{/if}<button type="button" on:click={() => editing = null}>{$t('关闭')}</button></div>
     </form>
   {/if}

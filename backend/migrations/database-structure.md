@@ -15,6 +15,7 @@
 | 项目任务排期 | `project_tasks` | `projects` | 看板与甘特图共用任务状态和起止日期 |
 | 资源请求 | `project_resource_requests` | `projects`、`users` | 项目写入者发布并关闭或重新开启请求，关闭时记录原因、操作人和时间 |
 | 资源请求评论 | `project_request_comments` | `project_resource_requests`、`users` | 按请求与时间分页展示评论 |
+| 任务依赖 | `project_task_dependencies` | `project_tasks` | 前置关系唯一，按前置任务索引以更新后续排期 |
 | 项目需求状态 | `projects.project_needs`、`projects.satisfied_project_needs` | `project_need_details` | 已满足状态只允许对应当前需求，按需求分别保存；自定义需求使用需求说明填写内容 |
 | 重复项目 | `projects` | `project_completion_requests` | 项目可持续进行；每次通过的完成申请分别保存用户、次数和审核者 |
 | 硬件目录 | `hardware` | `hw_types`、`users` | 只存硬件基本信息；旧 `data` JSON 保留但不再由新录入流程使用 |
