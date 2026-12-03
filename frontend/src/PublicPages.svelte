@@ -707,7 +707,7 @@
             <section class="project-apply" aria-labelledby="project-apply-title">
               <h2 id="project-apply-title">{$t(data.joinMode === 'open' ? '加入项目' : '申请加入')}</h2>
               <p>{data.joinMode === 'open' ? $t('此项目允许自由加入，填写身份和帮助后即可成为成员。') : $t('此项目需要申请，填写身份和帮助后等待审批。')}</p>
-              <label>{$t('参与身份')}<select bind:value={applyProfession}><option value="">{$t('请选择身份')}</option>{#each identityOptions as identity}<option value={identity.name}>{identity.name}</option>{/each}</select></label>
+              <div class="select-field"><span>{$t('参与身份')}</span><Select bind:value={applyProfession} ariaLabel={$t('参与身份')} options={[{ value: '', label: $t('请选择身份') }, ...identityOptions.map(identity => ({ value: identity.name, label: identity.name }))]} /></div>
               <label>{$t('可提供的帮助')}<textarea bind:value={applyAbility} maxlength="200" rows="2" placeholder={$t('例如：负责结构设计与打样')}></textarea></label>
               <label>{$t('可投入时间')}<input bind:value={applyTime} maxlength="100" placeholder={$t('例如：每周 10 小时、周末')} /></label>
               <label>{$t('补充说明')}<textarea bind:value={applyMessage} maxlength="500" rows="3" placeholder={$t('例如：我可以负责结构设计与打样。')}></textarea></label>
