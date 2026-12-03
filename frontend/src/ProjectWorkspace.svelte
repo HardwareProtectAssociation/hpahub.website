@@ -8,13 +8,15 @@
   import DeletedTasks from './DeletedTasks.svelte';
   import TaskChecklist from './TaskChecklist.svelte';
   import TaskComments from './TaskComments.svelte';
+  import TaskAssignees from './TaskAssignees.svelte';
   export let projectId;
   export let token = '';
   export let view = 'board';
 
   const statuses = [['open', '待处理'], ['in_progress', '进行中'], ['submitted', '待审核'], ['completed', '已完成'], ['cancelled', '已取消']];
+  const borderColors = [['', '默认'], ['red', '红色'], ['orange', '橙色'], ['yellow', '黄色'], ['green', '绿色'], ['blue', '蓝色'], ['purple', '紫色']];
   let tasks = [], offset = 0, hasMore = false, loading = false, canWrite = false, canViewDetail = false, canManage = false, error = '', showDeleted = false;
-  let editing = null, title = '', description = '', status = 'open', start = '', end = '', duration = '', saving = false;
+  let editing = null, title = '', description = '', status = 'open', start = '', end = '', duration = '', saving = false, assignees = [], borderColor = '';
   let draggedId = '';
   let hasPredecessors = false;
   function dateOffset(date, amount) {
@@ -53,14 +55,14 @@
         task = await response.json();
       } catch (err) { error = err.message; return; }
     }
-    editing = task || {}; title = task?.title || ''; description = task?.description || ''; status = task?.status || 'open'; start = task?.start || ''; end = task?.end || ''; duration = ''; hasPredecessors = false;
+    editing = task || {}; title = task?.title || ''; description = task?.description || ''; status = task?.status || 'open'; start = task?.start || ''; end = task?.end || ''; duration = ''; hasPredecessors = false; assignees = (task?.assignees || []).map((person) => person.id); borderColor = task?.borderColor || '';
   }
   async function refreshSchedule() {
     try {
       const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(editing.id)}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
       if (!response.ok) throw new Error('任务加载失败。');
       const task = await response.json();
-      start = task.start || ''; end = task.end || ''; duration = '';
+      start = task.start || ''; end = task.end || ''; duration = ''; assignees = (task.assignees || []).map((person) => person.id); borderColor = task.borderColor || '';
       if (task.title === editing.title && task.description === editing.description && task.status === editing.status) editing = { ...editing, revision: task.revision };
       await load();
     } catch (err) { error = err.message; }
@@ -70,7 +72,7 @@
     saving = true; error = '';
     try {
       const suffix = editing.id ? '/' + encodeURIComponent(editing.id) : '';
-      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(projectId)}/tasks${suffix}`, { method: editing.id ? 'PATCH' : 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), description, status, start, end, revision: editing.revision, duration: duration === '' || duration == null ? null : duration }) });
+      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(projectId)}/tasks${suffix}`, { method: editing.id ? 'PATCH' : 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), description, status, start, end, revision: editing.revision, duration: duration === '' || duration == null ? null : duration, assignees, borderColor }) });
       if (response.status === 409) throw new Error('任务已被修改，请重新打开后再保存。');
       if (!response.ok) throw new Error('任务保存失败，请检查日期后重试。');
       editing = null;
@@ -119,7 +121,8 @@
       {#if canWrite}
         <label>{$t('任务名称')}<input bind:value={title} maxlength="160" required /></label>
         <label>{$t('任务说明')}<textarea bind:value={description} maxlength="20000" rows="3"></textarea></label>
-        <div class="fields"><div><span>{$t('状态')}</span><Select bind:value={status} ariaLabel={$t('状态')} options={statuses.map(([value, label]) => ({ value, label: $t(label) }))} /></div><label>{$t('开始日期')}<input type="date" bind:value={start} disabled={hasPredecessors} /></label><label>{$t('结束日期')}<input type="date" bind:value={end} min={start || undefined} /></label><label>{$t('工期（天）')}<input type="number" min="1" max="365000" step="1" bind:value={duration} /></label></div>
+        <div class="fields"><div><span>{$t('状态')}</span><Select bind:value={status} ariaLabel={$t('状态')} options={statuses.map(([value, label]) => ({ value, label: $t(label) }))} /></div><div><span>{$t('任务边框色')}</span><Select bind:value={borderColor} ariaLabel={$t('任务边框色')} options={borderColors.map(([value, label]) => ({ value, label: $t(label) }))} /></div><label>{$t('开始日期')}<input type="date" bind:value={start} disabled={hasPredecessors} /></label><label>{$t('结束日期')}<input type="date" bind:value={end} min={start || undefined} /></label><label>{$t('工期（天）')}<input type="number" min="1" max="365000" step="1" bind:value={duration} /></label></div>
+        <TaskAssignees {projectId} {token} bind:value={assignees} />
         {#if previewStart}<p>{$t('预计开始日期')}：{previewStart}</p>{/if}
         {#if previewEnd}<p>{$t('预计结束日期')}：{previewEnd}</p>{/if}
         {#if previewDuration && (duration === '' || duration == null)}<p>{$t('工期（天）')}：{previewDuration}</p>{/if}
@@ -134,9 +137,9 @@
   {/if}
   {#if !tasks.length && !loading && !error}<p class="empty">{$t('暂无任务。')}</p>{/if}
   {#if view === 'board' && tasks.length}
-    <div class="board">{#each statuses as [key, label]}<section class="column" role="region" aria-label={$t(label)} on:dragover|preventDefault on:drop|preventDefault={() => moveTask(key)}><h3>{$t(label)}</h3>{#each tasks.filter((task) => task.status === key) as task (task.id)}<article class="task" draggable={canWrite} on:dragstart={() => draggedId = task.id} on:dragend={() => draggedId = ''}><strong>{task.title}</strong>{#if task.description}<p>{task.description}</p>{/if}{#if task.start || task.end}<small>{task.start || '—'} → {task.end || '—'}</small>{/if}{#if task.checklistTotal}<small>{$t('任务清单')} {task.checklistDone}/{task.checklistTotal}</small>{/if}{#if task.commentCount}<small>{$t('评论')} {task.commentCount}</small>{/if}{#if canViewDetail}<button type="button" on:click={() => edit(task)}>{$t(canWrite ? '编辑' : '查看')}</button>{/if}</article>{/each}</section>{/each}</div>
+    <div class="board">{#each statuses as [key, label]}<section class="column" role="region" aria-label={$t(label)} on:dragover|preventDefault on:drop|preventDefault={() => moveTask(key)}><h3>{$t(label)}</h3>{#each tasks.filter((task) => task.status === key) as task (task.id)}<article class="task" class:overdue={task.overdue} class:status-progress={task.status === 'in_progress'} class:status-done={task.status === 'completed'} class:status-cancelled={task.status === 'cancelled'} class:edge-red={task.borderColor === 'red'} class:edge-orange={task.borderColor === 'orange'} class:edge-yellow={task.borderColor === 'yellow'} class:edge-green={task.borderColor === 'green'} class:edge-blue={task.borderColor === 'blue'} class:edge-purple={task.borderColor === 'purple'} draggable={canWrite} on:dragstart={() => draggedId = task.id} on:dragend={() => draggedId = ''}><strong>{task.title}</strong>{#if task.description}<p>{task.description}</p>{/if}{#if task.overdue}<small class="late">{$t('超期未完成')}</small>{/if}{#if task.start || task.end}<small>{task.start || '—'} → {task.end || '—'}</small>{/if}{#if task.checklistTotal}<small>{$t('任务清单')} {task.checklistDone}/{task.checklistTotal}</small>{/if}{#if task.commentCount}<small>{$t('评论')} {task.commentCount}</small>{/if}<footer>{#if canViewDetail}<button type="button" on:click={() => edit(task)}>{$t(canWrite ? '编辑' : '查看')}</button>{/if}<span class="assignee-avatars">{#each task.assignees || [] as person (person.id)}{#if person.avatarUrl}<img src={person.avatarUrl} alt={person.name} title={person.name} loading="lazy" />{:else}<span class="avatar" title={person.name} aria-label={person.name}></span>{/if}{/each}</span></footer></article>{/each}</section>{/each}</div>
   {:else if view === 'gantt' && tasks.length}
-    {#if dated.length}<div class="gantt-scroll"><div class="gantt"><div class="gantt-head"><span>{$t('任务名称')}</span><div>{#each ticks as tick}<time>{tick}</time>{/each}</div></div>{#each dated as task (task.id)}<div class="gantt-row"><button type="button" disabled={!canViewDetail} on:click={() => edit(task)}>{task.title}</button><div class="track" role="img" aria-label={`${task.title} · ${task.start} — ${task.end} · ${$t(statuses.find(([key]) => key === task.status)?.[1])}`}><span class="bar" class:done={task.status === 'completed'} class:cancelled={task.status === 'cancelled'} style={barStyle(task)}></span></div></div>{/each}</div></div>{/if}
+    {#if dated.length}<div class="gantt-scroll"><div class="gantt"><div class="gantt-head"><span>{$t('任务名称')}</span><div>{#each ticks as tick}<time>{tick}</time>{/each}</div></div>{#each dated as task (task.id)}<div class="gantt-row"><button type="button" disabled={!canViewDetail} on:click={() => edit(task)}>{task.title}</button><div class="track" role="img" aria-label={`${task.title} · ${task.start} — ${task.end} · ${$t(statuses.find(([key]) => key === task.status)?.[1])}`}><span class="bar" class:done={task.status === 'completed'} class:overdue={task.overdue} class:cancelled={task.status === 'cancelled'} style={barStyle(task)}></span></div></div>{/each}</div></div>{/if}
     {#if tasks.some((task) => !task.start || !task.end)}<p class="empty">{$t('未设置起止日期的任务不会显示在甘特图中。')}</p>{/if}
   {/if}
   {#if loading}<p role="status">{$t('正在加载…')}</p>{/if}
@@ -148,8 +151,8 @@
   header, .actions { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; } h2,h3,p { margin:0; } .eyebrow { color:var(--ink-muted); font-size:12px; margin-bottom:5px; } h2 { font-size:24px; }
   .tabs { display:flex; gap:8px; margin:20px 0; border-bottom:1px solid var(--border-subtle); } .tabs button { border:0; border-bottom:2px solid transparent; padding:10px 14px; background:transparent; color:var(--ink-muted); cursor:pointer; } .tabs button.active { color:var(--accent-deep); border-color:var(--accent); }
   .board { display:grid; grid-auto-columns:minmax(210px, 1fr); grid-auto-flow:column; gap:12px; overflow-x:auto; align-items:start; } .column { min-height:130px; padding:12px; border-radius:var(--radius-sm); background:var(--surface-soft); } .column h3 { display:flex; justify-content:space-between; margin:0 0 12px; font-size:14px; } .column h3 span { color:var(--ink-muted); }
-  .task { display:grid; gap:10px; margin-top:8px; padding:14px; border:1px solid var(--border-subtle); border-radius:var(--radius-sm); background:var(--surface-elevated); } .task p, .task small { color:var(--ink-muted); font-size:12px; overflow-wrap:anywhere; } .task button { justify-self:start; }
+  .task { display:grid; gap:10px; margin-top:8px; padding:14px; border:1px solid var(--border-subtle); border-radius:var(--radius-sm); background:var(--surface-elevated); } .task.status-progress { background:#eef7ff; } .task.status-done { background:#edf8f0; } .task.status-cancelled { background:#f2f2f2; } .task.overdue { background:var(--warn-bg); } .task.edge-red { border-color:#c43b3b; } .task.edge-orange { border-color:#d26a28; } .task.edge-yellow { border-color:#a78300; } .task.edge-green { border-color:#168553; } .task.edge-blue { border-color:#2476ad; } .task.edge-purple { border-color:#8057aa; } .task p, .task small { color:var(--ink-muted); font-size:12px; overflow-wrap:anywhere; } .task button { justify-self:start; } .task .late { color:var(--warn-ink); font-weight:700; } .task footer { display:flex; justify-content:space-between; align-items:center; gap:8px; } .assignee-avatars { display:flex; justify-content:flex-end; } .assignee-avatars img,.assignee-avatars .avatar { width:26px; height:26px; margin-left:-6px; border:2px solid var(--surface); border-radius:50%; object-fit:cover; background:var(--surface-tint); }
   .task-form { display:grid; gap:14px; padding:18px; margin-bottom:20px; border:1px solid var(--border-default); border-radius:var(--radius-sm); } label, .fields > div { display:grid; gap:6px; font-size:13px; } input, textarea { width:100%; padding:10px; border:1px solid var(--border-default); border-radius:var(--radius-sm); background:var(--surface-elevated); color:var(--ink-primary); font:inherit; } .fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; } .actions { justify-content:flex-start; }
-  .gantt-scroll { overflow-x:auto; } .gantt { min-width:700px; } .gantt-head,.gantt-row { display:grid; grid-template-columns:180px 1fr; gap:16px; align-items:center; min-height:48px; border-bottom:1px solid var(--border-subtle); } .gantt-head { color:var(--ink-muted); font-size:12px; } .gantt-head div { display:flex; justify-content:space-between; gap:8px; } .gantt-head time { white-space:nowrap; } .gantt-row button { overflow:hidden; text-align:left; text-overflow:ellipsis; white-space:nowrap; border:0; background:none; color:var(--ink-primary); } .track { position:relative; height:24px; background:repeating-linear-gradient(to right, var(--surface-soft) 0, var(--surface-soft) calc(20% - 1px), var(--border-subtle) 20%); border-radius:4px; } .bar { position:absolute; top:5px; height:14px; min-width:4px; border-radius:4px; background:var(--accent); } .bar.done { opacity:.65; } .bar.cancelled { background:var(--ink-muted); } .empty { padding:16px 0; color:var(--ink-muted); }
+  .gantt-scroll { overflow-x:auto; } .gantt { min-width:700px; } .gantt-head,.gantt-row { display:grid; grid-template-columns:180px 1fr; gap:16px; align-items:center; min-height:48px; border-bottom:1px solid var(--border-subtle); } .gantt-head { color:var(--ink-muted); font-size:12px; } .gantt-head div { display:flex; justify-content:space-between; gap:8px; } .gantt-head time { white-space:nowrap; } .gantt-row button { overflow:hidden; text-align:left; text-overflow:ellipsis; white-space:nowrap; border:0; background:none; color:var(--ink-primary); } .track { position:relative; height:24px; background:repeating-linear-gradient(to right, var(--surface-soft) 0, var(--surface-soft) calc(20% - 1px), var(--border-subtle) 20%); border-radius:4px; } .bar { position:absolute; top:5px; height:14px; min-width:4px; border-radius:4px; background:var(--accent); } .bar.done { background:#47845d; } .bar.overdue { background:#b98218; } .bar.cancelled { background:var(--ink-muted); } .empty { padding:16px 0; color:var(--ink-muted); }
   @media (max-width:600px) { .workspace { padding:16px; } .board { grid-auto-columns:230px; } }
 </style>

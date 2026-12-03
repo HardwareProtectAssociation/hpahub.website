@@ -112,6 +112,50 @@ func workspaceTaskData(task *core.Record) map[string]any {
 	return map[string]any{"id": task.Id, "title": task.GetString("title"), "description": task.GetString("description"), "status": task.GetString("status"), "start": date("planned_start"), "end": date("planned_end"), "revision": task.GetInt("revision")}
 }
 
+func workspaceTaskAssignees(app core.App, project, task *core.Record, auth *core.Record) ([]map[string]string, error) {
+	rows, err := app.FindRecordsByFilter("project_task_assignees", "task_id = {:task}", "created,id", 10, 0, dbx.Params{"task": task.Id})
+	if err != nil {
+		return nil, err
+	}
+	items := make([]map[string]string, 0, len(rows))
+	for _, row := range rows {
+		user, err := app.FindRecordById("users", row.GetString("user_id"))
+		if err != nil {
+			continue
+		}
+		name := publicPersonName(user)
+		hidden := profileSectionHidden(user, "projects") || profileSectionHiddenForViewer(app, user, "project:"+project.Id, auth)
+		if hidden {
+			name = maskedText(name)
+		}
+		avatar := ""
+		if !hidden && user.GetBool("profilePublic") && !profileSectionHidden(user, "avatar") && user.GetString("avatar") != "" {
+			avatar = contentURL("members", user.Id, "avatar")
+		}
+		items = append(items, map[string]string{"id": user.Id, "name": name, "avatarUrl": avatar})
+	}
+	return items, nil
+}
+
+func workspaceTaskPayload(app core.App, project, task *core.Record, auth *core.Record) (map[string]any, error) {
+	data := workspaceTaskData(task)
+	data["borderColor"] = task.GetString("border_color")
+	location, err := time.LoadLocation("Asia/Shanghai")
+	if err == nil && task.GetString("planned_end") != "" && task.GetString("status") != "completed" && task.GetString("status") != "cancelled" {
+		data["overdue"] = data["end"].(string) < time.Now().In(location).Format("2006-01-02")
+	}
+	if projectParticipant(app, project, auth) {
+		assignees, err := workspaceTaskAssignees(app, project, task, auth)
+		if err != nil {
+			return nil, err
+		}
+		data["assignees"] = assignees
+	} else {
+		data["assignees"] = []map[string]string{}
+	}
+	return data, nil
+}
+
 func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 	getProject := func(e *core.RequestEvent) (*core.Record, error) {
 		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
@@ -143,7 +187,10 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 		}
 		items := make([]map[string]any, 0, len(rows))
 		for _, row := range rows {
-			item := workspaceTaskData(row)
+			item, err := workspaceTaskPayload(e.App, project, row, e.Auth)
+			if err != nil {
+				return e.InternalServerError("Unable to load task assignees.", err)
+			}
 			delete(item, "description")
 			var counts struct {
 				Total int `db:"total"`
@@ -163,6 +210,82 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 		}
 		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": offset + len(items), "canWrite": projectWriter(e.App, project, e.Auth), "canViewDetail": projectParticipant(e.App, project, e.Auth), "canManage": projectManager(e.App, project, e.Auth)})
 	})
+	e.Router.GET("/api/hpahub/projects/{id}/participants", func(e *core.RequestEvent) error {
+		noCache(e)
+		project, err := getProject(e)
+		if err != nil {
+			return err
+		}
+		if !projectParticipant(e.App, project, e.Auth) {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
+		offset := 0
+		if raw := e.Request.URL.Query().Get("offset"); raw != "" {
+			offset, err = strconv.Atoi(raw)
+			if err != nil || offset < 0 || offset%20 != 0 {
+				return e.BadRequestError("Invalid participant offset.", nil)
+			}
+		}
+		ownerIsMember := false
+		if _, err := e.App.FindFirstRecordByFilter("project_members", `project_id = {:project} && user_id = {:user} && status = "active"`, dbx.Params{"project": project.Id, "user": project.GetString("owner_user_id")}); err == nil {
+			ownerIsMember = true
+		}
+		memberOffset := offset
+		if !ownerIsMember && offset > 0 {
+			memberOffset--
+		}
+		rows, err := e.App.FindRecordsByFilter("project_members", `project_id = {:project} && status = "active"`, "joined_at,id", 21, memberOffset, dbx.Params{"project": project.Id})
+		if err != nil {
+			return e.InternalServerError("Unable to load participants.", err)
+		}
+		items := make([]map[string]string, 0, 20)
+		limit := 20
+		ownerAdded := false
+		if !ownerIsMember {
+			if offset == 0 {
+				owner, err := e.App.FindRecordById("users", project.GetString("owner_user_id"))
+				if err == nil {
+					ownerAdded = true
+					name := publicPersonName(owner)
+					hidden := profileSectionHidden(owner, "projects") || profileSectionHiddenForViewer(e.App, owner, "project:"+project.Id, e.Auth)
+					if hidden {
+						name = maskedText(name)
+					}
+					avatar := ""
+					if !hidden && owner.GetBool("profilePublic") && !profileSectionHidden(owner, "avatar") && owner.GetString("avatar") != "" {
+						avatar = contentURL("members", owner.Id, "avatar")
+					}
+					items = append(items, map[string]string{"id": owner.Id, "name": name, "avatarUrl": avatar})
+				}
+				limit--
+			}
+		}
+		more := len(rows) > limit
+		if more {
+			rows = rows[:limit]
+		}
+		for _, row := range rows {
+			user, err := e.App.FindRecordById("users", row.GetString("user_id"))
+			if err != nil {
+				continue
+			}
+			name := publicPersonName(user)
+			hidden := profileSectionHidden(user, "projects") || profileSectionHiddenForViewer(e.App, user, "project:"+project.Id, e.Auth)
+			if hidden {
+				name = maskedText(name)
+			}
+			avatar := ""
+			if !hidden && user.GetBool("profilePublic") && !profileSectionHidden(user, "avatar") && user.GetString("avatar") != "" {
+				avatar = contentURL("members", user.Id, "avatar")
+			}
+			items = append(items, map[string]string{"id": user.Id, "name": name, "avatarUrl": avatar})
+		}
+		nextOffset := offset + len(rows)
+		if ownerAdded {
+			nextOffset++
+		}
+		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": nextOffset})
+	})
 	e.Router.GET("/api/hpahub/projects/{id}/tasks/{task}", func(e *core.RequestEvent) error {
 		noCache(e)
 		project, err := getProject(e)
@@ -176,7 +299,11 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 		if err != nil || task.GetString("project_id") != project.Id || task.GetString("deleted_at") != "" {
 			return e.NotFoundError("Not found.", nil)
 		}
-		return e.JSON(200, workspaceTaskData(task))
+		data, err := workspaceTaskPayload(e.App, project, task, e.Auth)
+		if err != nil {
+			return e.InternalServerError("Unable to load task assignees.", err)
+		}
+		return e.JSON(200, data)
 	})
 	save := func(e *core.RequestEvent, create bool) error {
 		noCache(e)
@@ -188,13 +315,15 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 			return e.ForbiddenError("Insufficient permissions.", nil)
 		}
 		var input struct {
-			Title       string `json:"title"`
-			Description string `json:"description"`
-			Status      string `json:"status"`
-			Start       string `json:"start"`
-			End         string `json:"end"`
-			Duration    *int   `json:"duration"`
-			Revision    *int   `json:"revision"`
+			Title       string    `json:"title"`
+			Description string    `json:"description"`
+			Status      string    `json:"status"`
+			Start       string    `json:"start"`
+			End         string    `json:"end"`
+			Duration    *int      `json:"duration"`
+			Revision    *int      `json:"revision"`
+			Assignees   *[]string `json:"assignees"`
+			BorderColor string    `json:"borderColor"`
 		}
 		if err := e.BindBody(&input); err != nil {
 			return e.BadRequestError("Invalid task.", err)
@@ -206,6 +335,12 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 		}
 		if input.Status != "open" && input.Status != "in_progress" && input.Status != "submitted" && input.Status != "completed" && input.Status != "cancelled" {
 			return e.BadRequestError("Invalid task status.", nil)
+		}
+		if input.BorderColor != "" && input.BorderColor != "red" && input.BorderColor != "orange" && input.BorderColor != "yellow" && input.BorderColor != "green" && input.BorderColor != "blue" && input.BorderColor != "purple" {
+			return e.BadRequestError("Invalid task border color.", nil)
+		}
+		if input.Assignees != nil && len(*input.Assignees) > 10 {
+			return e.BadRequestError("Too many task assignees.", nil)
 		}
 		for _, date := range []string{input.Start, input.End} {
 			if date != "" {
@@ -291,9 +426,46 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 			task.Set("status", input.Status)
 			task.Set("planned_start", input.Start)
 			task.Set("planned_end", input.End)
+			task.Set("border_color", input.BorderColor)
 			task.Set("revision", task.GetInt("revision")+1)
 			if err := tx.Save(task); err != nil {
 				return e.BadRequestError("Unable to save task.", err)
+			}
+			if input.Assignees != nil {
+				assignments, err := tx.FindRecordsByFilter("project_task_assignees", "task_id = {:task}", "id", 20, 0, dbx.Params{"task": task.Id})
+				if err != nil {
+					return err
+				}
+				for _, assignment := range assignments {
+					if err := tx.Delete(assignment); err != nil {
+						return err
+					}
+				}
+				seen := map[string]bool{}
+				for _, userID := range *input.Assignees {
+					if seen[userID] {
+						continue
+					}
+					seen[userID] = true
+					_, err := tx.FindFirstRecordByFilter("project_members", `project_id = {:project} && user_id = {:user} && status = "active"`, dbx.Params{"project": project.Id, "user": userID})
+					if err != nil && userID != project.GetString("owner_user_id") {
+						return e.BadRequestError("Assignees must be active project members.", nil)
+					}
+					user, err := tx.FindRecordById("users", userID)
+					if err != nil {
+						return e.BadRequestError("Invalid task assignee.", nil)
+					}
+					collection, err := tx.FindCollectionByNameOrId("project_task_assignees")
+					if err != nil {
+						return err
+					}
+					assignment := core.NewRecord(collection)
+					assignment.Set("task_id", task.Id)
+					assignment.Set("user_id", user.Id)
+					if err := tx.Save(assignment); err != nil {
+						return err
+					}
+				}
 			}
 			location, err := time.LoadLocation("Asia/Shanghai")
 			if err != nil {
@@ -315,7 +487,11 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 		if err != nil {
 			return err
 		}
-		return e.JSON(200, workspaceTaskData(task))
+		data, err := workspaceTaskPayload(e.App, project, task, e.Auth)
+		if err != nil {
+			return e.InternalServerError("Unable to load task assignees.", err)
+		}
+		return e.JSON(200, data)
 	}
 	e.Router.POST("/api/hpahub/projects/{id}/tasks", func(e *core.RequestEvent) error { return save(e, true) })
 	e.Router.PATCH("/api/hpahub/projects/{id}/tasks/{task}", func(e *core.RequestEvent) error { return save(e, false) })

@@ -87,6 +87,7 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := "/api/hpahub/projects/" + project.Id + "/tasks"
+	participantsPath := "/api/hpahub/projects/" + project.Id + "/participants"
 	call := func(method, url, auth, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, url, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
@@ -100,6 +101,9 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	body := `{"title":"Task","description":"Private details","status":"open","start":"2026-12-01","end":"2026-12-10"}`
 	if res := call("POST", path, "", body); res.Code != http.StatusForbidden {
 		t.Fatalf("anonymous write: %d", res.Code)
+	}
+	if res := call("GET", participantsPath, token, ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), owner.Id) {
+		t.Fatalf("project owner missing from assignees: %d %s", res.Code, res.Body.String())
 	}
 	if res := call("POST", path, token, `{"title":"Task","status":"open","start":"2026-12-10","end":"2026-12-01"}`); res.Code != http.StatusBadRequest {
 		t.Fatalf("invalid dates: %d", res.Code)
@@ -123,6 +127,21 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	}
 	dependency := path + "/" + id + "/predecessors/" + firstID
 	checklist := path + "/" + id + "/checklist"
+	taskResponse := call("GET", path+"/"+id, token, "")
+	var taskRevision struct {
+		Revision int `json:"revision"`
+	}
+	if err := json.Unmarshal(taskResponse.Body.Bytes(), &taskRevision); err != nil {
+		t.Fatal(err)
+	}
+	assignTask := fmt.Sprintf(`{"title":"Task 20","description":"Private details","status":"open","start":"2026-12-01","end":"2026-12-10","revision":%d,"assignees":[%q],"borderColor":"blue"}`, taskRevision.Revision, owner.Id)
+	assignResult := call("PATCH", path+"/"+id, token, assignTask)
+	if assignResult.Code != http.StatusOK || !strings.Contains(assignResult.Body.String(), `"borderColor":"blue"`) || !strings.Contains(assignResult.Body.String(), owner.Id) {
+		t.Fatalf("assign task: %d %s", assignResult.Code, assignResult.Body.String())
+	}
+	if res := call("PATCH", path+"/"+id, token, strings.Replace(assignTask, `"borderColor":"blue"`, `"borderColor":"unlisted"`, 1)); res.Code != http.StatusBadRequest {
+		t.Fatalf("invalid border color: %d %s", res.Code, res.Body.String())
+	}
 	commentsPath := path + "/" + id + "/comments"
 	var upload bytes.Buffer
 	form := multipart.NewWriter(&upload)

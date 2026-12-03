@@ -19,6 +19,7 @@
 | 任务回收站 | `project_tasks.deleted_at` | `project_tasks` | 删除时解除依赖，14 天后清理；有历史贡献或投票引用的任务保留记录 |
 | 任务清单 | `project_task_checklist` | `project_tasks` | 按任务分页展示清单项目，任务彻底删除时级联清理 |
 | 任务评论 | `project_task_comments` | `project_tasks`、`users` | 评论按任务和时间分页，图片通过授权接口访问，任务彻底删除时级联清理 |
+| 任务负责人 | `project_task_assignees`、`project_tasks.border_color` | `project_tasks`、`users` | 负责人限于项目有效参与者，按任务唯一；任务删除时级联清理 |
 | 项目需求状态 | `projects.project_needs`、`projects.satisfied_project_needs` | `project_need_details` | 已满足状态只允许对应当前需求，按需求分别保存；自定义需求使用需求说明填写内容 |
 | 重复项目 | `projects` | `project_completion_requests` | 项目可持续进行；每次通过的完成申请分别保存用户、次数和审核者 |
 | 硬件目录 | `hardware` | `hw_types`、`users` | 只存硬件基本信息；旧 `data` JSON 保留但不再由新录入流程使用 |
