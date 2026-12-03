@@ -38,9 +38,7 @@ func TestLegacyAvatarMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.Set("avatar", file)
-	if err := app.Save(r); err != nil {
-		t.Fatal(err)
-	}
+	coTestSave(t, app, r)
 	old := r.GetString("avatar")
 	if err := migrateLegacyAvatars(app); err != nil {
 		t.Fatal(err)
@@ -134,9 +132,7 @@ func TestLegacyAvatarMigrationRollsBackOnMissingFile(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.Set("avatar", file)
-		if err := app.Save(r); err != nil {
-			t.Fatal(err)
-		}
+		coTestSave(t, app, r)
 		ids = append(ids, r.Id)
 	}
 	missing, err := app.FindRecordById("users", ids[1])

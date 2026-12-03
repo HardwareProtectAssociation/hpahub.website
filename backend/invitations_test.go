@@ -148,8 +148,14 @@ func TestInvitationAPIRestrictions(t *testing.T) {
 		if identity.collection == "users" {
 			record.Set("role", identity.role)
 		}
-		if err := app.Save(record); err != nil {
-			t.Fatal(err)
+		var saveErr error
+		if identity.collection == "users" {
+			saveErr = saveNewIdentifiedRecord(app, record)
+		} else {
+			saveErr = app.Save(record)
+		}
+		if saveErr != nil {
+			t.Fatal(saveErr)
 		}
 		token, err := record.NewAuthToken()
 		if err != nil {
@@ -226,7 +232,12 @@ func TestInvitationAPIRestrictions(t *testing.T) {
 		} else {
 			record.SetPassword("admin-password-123")
 		}
-		if err := app.Save(record); err != nil {
+		if collectionName == "users" {
+			err = saveNewIdentifiedRecord(app, record)
+		} else {
+			err = app.Save(record)
+		}
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -326,7 +337,7 @@ func TestInvitationBatchLimit(t *testing.T) {
 	member.SetEmail("batch@example.com")
 	member.SetPassword("valid-password-123")
 	member.Set("role", "member")
-	if err := app.Save(member); err != nil {
+	if err := saveNewIdentifiedRecord(app, member); err != nil {
 		t.Fatal(err)
 	}
 	token, err := member.NewAuthToken()

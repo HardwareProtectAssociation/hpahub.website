@@ -788,6 +788,19 @@ func centerTestRecord(t *testing.T, app core.App, collection string) *core.Recor
 
 func centerTestSave(t *testing.T, app core.App, record *core.Record) {
 	t.Helper()
+	if record.GetString("identity_code") == "" && record.Collection().Fields.GetByName("identity_code") != nil {
+		displayName := record.GetString("display_name")
+		if err := saveNewIdentifiedRecord(app, record); err != nil {
+			t.Fatalf("save %s: %v", record.Collection().Name, err)
+		}
+		if record.Collection().Name == "users" && displayName != "" {
+			record.Set("display_name", displayName)
+			if err := app.Save(record); err != nil {
+				t.Fatalf("save %s: %v", record.Collection().Name, err)
+			}
+		}
+		return
+	}
 	if err := app.Save(record); err != nil {
 		t.Fatalf("save %s: %v", record.Collection().Name, err)
 	}

@@ -37,9 +37,7 @@ func TestClearHardwareData(t *testing.T) {
 	record.Set("kind", "gpu")
 	record.Set("name", "GPU")
 	record.Set("data", map[string]any{})
-	if err := app.Save(record); err != nil {
-		t.Fatal(err)
-	}
+	coTestSave(t, app, record)
 	medium := core.NewRecord(media)
 	medium.Set("hardware", record.Id)
 	medium.Set("paths", []any{"https://example.com/image.png"})
@@ -55,9 +53,7 @@ func TestClearHardwareData(t *testing.T) {
 	keep := core.NewRecord(users)
 	keep.SetEmail("keep@example.com")
 	keep.SetRandomPassword()
-	if err := app.Save(keep); err != nil {
-		t.Fatal(err)
-	}
+	coTestSave(t, app, keep)
 
 	if err := clearHardwareData(app); err != nil {
 		t.Fatal(err)
