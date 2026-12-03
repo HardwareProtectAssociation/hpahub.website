@@ -316,6 +316,9 @@ func publicMemberProjects(e *core.RequestEvent, member *core.Record) ([]publicPr
 	ongoing := []publicProject{}
 	owners := map[string]*core.Record{}
 	for _, project := range projects {
+		if !projectCanView(e.App, project, e.Auth) {
+			continue
+		}
 		switch project.GetString("execution_status") {
 		case "completed":
 			completed = append(completed, projectSummary(e, project, owners))
@@ -329,7 +332,7 @@ func publicMemberProjects(e *core.RequestEvent, member *core.Record) ([]publicPr
 	}
 	for _, completion := range completionRows {
 		project, err := e.App.FindRecordById("projects", completion.GetString("project_id"))
-		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
+		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" || !projectCanView(e.App, project, e.Auth) {
 			continue
 		}
 		item := projectSummary(e, project, owners)
@@ -516,11 +519,11 @@ func publicMemberCards(e *core.RequestEvent, members []*core.Record) (map[string
 	}
 	query := `SELECT user_id, project_id, difficulty FROM (
 		SELECT p.owner_user_id AS user_id, p.id AS project_id, p.difficulty AS difficulty
-		FROM projects p WHERE ` + owners + ` AND p.review_status = 'approved' AND p.deleted_at = '' AND p.execution_status = 'completed'
+		FROM projects p WHERE ` + owners + ` AND p.review_status = 'approved' AND p.deleted_at = '' AND p.is_private = 0 AND p.execution_status = 'completed'
 		UNION
 		SELECT pm.user_id AS user_id, p.id AS project_id, p.difficulty AS difficulty
 		FROM project_members pm JOIN projects p ON p.id = pm.project_id
-		WHERE ` + users + ` AND pm.status = 'active' AND p.review_status = 'approved' AND p.deleted_at = '' AND p.execution_status = 'completed'
+		WHERE ` + users + ` AND pm.status = 'active' AND p.review_status = 'approved' AND p.deleted_at = '' AND p.is_private = 0 AND p.execution_status = 'completed'
 	)`
 	var ratings []struct {
 		UserID     string `db:"user_id"`

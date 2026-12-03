@@ -1204,7 +1204,7 @@ func personalCenterData(app core.App, auth *core.Record) (centerResponse, error)
 	}
 	for _, completion := range completions {
 		project, err := app.FindRecordById("projects", completion.GetString("project_id"))
-		if err != nil || project.GetString("deleted_at") != "" {
+		if err != nil || project.GetString("deleted_at") != "" || !projectCanView(app, project, auth) {
 			continue
 		}
 		item := centerProject{
@@ -1226,7 +1226,7 @@ func personalCenterData(app core.App, auth *core.Record) (centerResponse, error)
 	}
 	for _, follow := range follows {
 		project, err := app.FindRecordById("projects", follow.GetString("project_id"))
-		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
+		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" || !projectCanView(app, project, auth) {
 			continue
 		}
 		if seen[project.Id] {

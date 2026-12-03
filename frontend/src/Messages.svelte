@@ -160,13 +160,13 @@
             <div class="message-head">
               <div>
                 <span class="category-tag">{msg.category === 'user' ? $t('用户消息') : msg.category === 'system' ? $t('系统通知') : $t('项目审核')}</span>
-                <strong>{msg.subject || (msg.senderName || '—')}</strong>
+                <strong>{msg.restricted ? $t('私有项目消息') : msg.subject || (msg.senderName || '—')}</strong>
               </div>
               <div class="message-head-actions">{#if !msg.read}<button type="button" class="read-button" on:click={() => markRead(msg)}>{$t('标记为已读')}</button>{/if}<time>{new Date(msg.created).toLocaleString()}</time></div>
             </div>
             {#if msg.subject}<p class="sender">{$t('来自')}：{msg.senderName || '—'}</p>{/if}
             {#if msg.projectTitle}<p class="project-ref">{$t('相关项目')}：{msg.projectTitle}</p>{/if}
-            <p class="message-content">{msg.content}</p>
+            <p class="message-content">{msg.restricted ? $t('你已无法查看此项目的消息。') : msg.content}</p>
             {#if msg.category === 'user' && msg.senderId}
               <div class="message-actions">
                 <button type="button" class="reply-button" on:click|stopPropagation={() => reply(msg)} on:keydown|stopPropagation>{$t('回复')}</button>

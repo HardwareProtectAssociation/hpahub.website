@@ -1,0 +1,58 @@
+<script>
+  import { onMount } from 'svelte';
+  import { t } from './i18n.js';
+  import Select from './Select.svelte';
+  import InfiniteScroll from './InfiniteScroll.svelte';
+  export let projectId;
+  export let token;
+  let items = [], offset = 0, hasMore = false, loading = false, busy = false, error = '', isPrivate = false, userId = '', permission = 'read';
+  const base = `/api/hpahub/projects/${encodeURIComponent(projectId)}`;
+  async function load(append = false) {
+    if (loading) return; loading = true; error = '';
+    try {
+      const res = await fetch(`${base}/collaborators?offset=${append ? offset : 0}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+      if (!res.ok) throw new Error('协作者加载失败。');
+      const data = await res.json(); items = append ? [...items, ...data.items] : data.items; offset = data.nextOffset; hasMore = data.hasMore; isPrivate = data.private;
+    } catch (err) { error = err.message; } finally { loading = false; }
+  }
+  async function setPrivacy(value) {
+    if (busy) return; busy = true; error = '';
+    try {
+      const res = await fetch(`${base}/privacy`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ private: value }) });
+      if (!res.ok) throw new Error('项目可见性更新失败。');
+      location.reload();
+    } catch (err) { error = err.message; busy = false; }
+  }
+  async function setPermission(id, access) {
+    if (busy || !id.trim()) return; busy = true; error = '';
+    try {
+      const res = await fetch(`${base}/collaborators`, { method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: id.trim(), permission: access }) });
+      if (!res.ok) throw new Error('协作者保存失败，请检查成员编号和权限。');
+      userId = ''; await load();
+    } catch (err) { error = err.message; } finally { busy = false; }
+  }
+  async function remove(item) {
+    if (busy) return; busy = true; error = '';
+    try {
+      const res = await fetch(`${base}/collaborators/${encodeURIComponent(item.id)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) throw new Error('移除协作者失败。');
+      await load();
+    } catch (err) { error = err.message; } finally { busy = false; }
+  }
+  onMount(() => load());
+</script>
+
+<section class="collaboration" aria-labelledby="manage-title">
+  <header><p>{$t('项目设置')}</p><h2 id="manage-title">{$t('管理协作')}</h2></header>
+  {#if error}<p class="message error" role="alert">{$t(error)}</p>{/if}
+  <div class="privacy"><div><h3>{$t('项目可见性')}</h3><p>{$t(isPrivate ? '仅项目协作者可以查看此项目。' : '所有人都可以查看此项目。')}</p></div><button type="button" disabled={busy || loading} on:click={() => setPrivacy(!isPrivate)}>{$t(isPrivate ? '设为公开' : '设为私有')}</button></div>
+  <p class="invite-note">{$t('邀请后，对方将立即获得所选权限并可在协作项目中找到此项目。')}</p>
+  <form on:submit|preventDefault={() => setPermission(userId, permission)}><label>{$t('成员编号')}<input bind:value={userId} required placeholder={$t('输入成员编号')} /></label><div><span>{$t('协作权限')}</span><Select bind:value={permission} ariaLabel={$t('协作权限')} options={[{ value:'read', label:$t('只读') }, { value:'write', label:$t('读写') }]} /></div><button class="primary" disabled={busy || !userId.trim()}>{$t('邀请协作者')}</button></form>
+  {#if items.length}<ul>{#each items as item (item.id)}<li><div><strong>{item.name}</strong><small>{item.identityCode}</small></div><Select value={item.permission} ariaLabel={$t('协作权限')} disabled={busy} options={[{ value:'read', label:$t('只读') }, { value:'write', label:$t('读写') }]} on:value={(event) => setPermission(item.id, event.detail)} /><button type="button" disabled={busy} on:click={() => remove(item)}>{$t('移除')}</button></li>{/each}</ul>{:else if !loading}<p>{$t('暂无协作者。')}</p>{/if}
+  {#if loading}<p role="status">{$t('正在加载…')}</p>{/if}
+  {#if hasMore}<InfiniteScroll {hasMore} {loading} {error} on:load={() => load(true)} />{/if}
+</section>
+
+<style>
+  .collaboration { margin:28px 0; padding:24px; border:1px solid var(--border-subtle); border-radius:var(--radius-md); background:var(--surface); } header p, .privacy p, .invite-note { margin:0 0 5px; color:var(--ink-muted); font-size:13px; } .invite-note { margin:0 0 12px; } h2,h3 { margin:0; } h2 { font-size:24px; } h3 { font-size:16px; } .privacy { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; margin:20px 0; padding:16px; background:var(--surface-soft); border-radius:var(--radius-sm); } .privacy p { margin:6px 0 0; } form { display:grid; grid-template-columns:minmax(180px,1fr) minmax(120px,180px) auto; align-items:end; gap:12px; } label, form div { display:grid; gap:6px; } input { padding:10px; border:1px solid var(--border-default); border-radius:var(--radius-sm); background:var(--surface-elevated); color:var(--ink-primary); font:inherit; } ul { padding:0; list-style:none; } li { display:grid; grid-template-columns:1fr 150px auto; gap:12px; align-items:center; padding:14px 0; border-bottom:1px solid var(--border-subtle); } li small { display:block; color:var(--ink-muted); margin-top:4px; } @media(max-width:600px) { .collaboration { padding:16px; } form { grid-template-columns:1fr; } li { grid-template-columns:1fr; } }
+</style>

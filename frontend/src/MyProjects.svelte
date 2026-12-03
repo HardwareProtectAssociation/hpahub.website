@@ -1,4 +1,5 @@
 <script>
+  import ProjectCover from './ProjectCover.svelte';
   import RedactedText from './RedactedText.svelte';
   import { onMount } from 'svelte';
   import { t } from './i18n.js';
@@ -334,7 +335,7 @@
         <div class="manage-cover">
           <div class="cover-preview-wrap">
             {#if coverPreview && !removeCover}<img class="cover-image" src={coverPreview} alt={$t('封面预览')} />
-            {:else if editForm.coverUrl && !removeCover}<img class="cover-image" src={editForm.coverUrl} alt={$t('当前封面')} />
+            {:else if editForm.coverUrl && !removeCover}<ProjectCover url={editForm.coverUrl} {token} alt={$t('当前封面')} />
             {:else}<span class="cover-empty">{$t('暂无封面')}</span>{/if}
           </div>
           <div class="cover-controls">

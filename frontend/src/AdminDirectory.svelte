@@ -18,6 +18,7 @@
   let departuresMore = false;
   let moreBusy = false;
   let projects = [];
+  let projectsMore = false;
   let loading = true;
   let error = '';
   let notice = '';
@@ -79,6 +80,7 @@
       membershipApplications = membershipApplicationData.items || [];
       membershipMore = membershipApplicationData.hasMore;
       projects = projectData.items || [];
+      projectsMore = projectData.hasMore;
       departureRequests = departureData.items || [];
       departuresMore = departureData.hasMore;
     } catch (err) {
@@ -93,7 +95,7 @@
     moreBusy = true;
     error = '';
     try {
-      const current = kind === 'members' ? members : kind === 'applications' ? applications : kind === 'membership-applications' ? membershipApplications : departureRequests;
+      const current = kind === 'members' ? members : kind === 'applications' ? applications : kind === 'membership-applications' ? membershipApplications : kind === 'projects' ? projects : departureRequests;
       const data = await request(`/api/hpahub/manage/${kind}?offset=${current.length}`);
       if (kind === 'members') {
         members = [...members, ...data.items];
@@ -104,6 +106,9 @@
       } else if (kind === 'membership-applications') {
         membershipApplications = [...membershipApplications, ...data.items];
         membershipMore = data.hasMore;
+      } else if (kind === 'projects') {
+        projects = [...projects, ...data.items];
+        projectsMore = data.hasMore;
       } else {
         departureRequests = [...departureRequests, ...data.items];
         departuresMore = data.hasMore;
@@ -347,6 +352,7 @@
     {:else}
       <p>{$t('暂无项目。')}</p>
     {/if}
+    {#if projectsMore}<InfiniteScroll hasMore={projectsMore} loading={moreBusy} error={error} on:load={() => loadMore('projects')} />{/if}
   </section>
   {/if}
 </section>

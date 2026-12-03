@@ -256,6 +256,7 @@
     page = 'home';
     error = '';
     notice = '';
+    if (pathname !== '/') location.assign('/');
   }
 
   function refreshAuthToken(event) {
@@ -513,7 +514,7 @@
       </section>
     </main>
   {:else if pathname !== '/' || page === 'home' || !isAdmin}
-    <PublicPages {pathname} {token} {role} />
+    {#key token}<PublicPages {pathname} {token} {role} />{/key}
   {:else}
     <main class="dashboard">
       <div class="breadcrumb">{$t('管理控制台')} <span>/</span> {$t(consoleSection === 'settings' ? '设置' : consoleSection === 'members' ? '成员管理' : consoleSection === 'projects' ? '项目管理' : consoleSection === 'database' ? '数据库管理' : consoleSection === 'reviews' ? '评测文章管理' : consoleSection === 'votes' ? '投票' : '官方发布')}</div>

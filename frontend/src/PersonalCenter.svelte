@@ -4,6 +4,7 @@
   import AvatarCrop from './AvatarCrop.svelte';
   import Select from './Select.svelte';
   import InfiniteScroll from './InfiniteScroll.svelte';
+  import GuestCollaborations from './GuestCollaborations.svelte';
   import { difficultyRank, levelRank } from './tiers.js';
 
   export let token;
@@ -618,6 +619,7 @@
     {#if !data.profile.member && !data.profile.canEditProfile}
       <p class="message">{$t('当前为平台超级管理员账号，个人中心不包含会员资料；请使用会员账号查看完整信息。')}</p>
     {/if}
+    {#if !data.profile.member && data.profile.canEditProfile}<GuestCollaborations {token} />{/if}
 
     {#if data.profile.member || !data.profile.canEditProfile}
     <div class="stat-grid">

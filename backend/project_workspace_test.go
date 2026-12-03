@@ -1,16 +1,21 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/pocketbase/pocketbase/apis"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
+	"github.com/pocketbase/pocketbase/tools/filesystem"
 )
 
 func TestProjectWorkspaceTasks(t *testing.T) {
@@ -47,6 +52,18 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	if err := saveNewIdentifiedRecord(app, project); err != nil {
 		t.Fatal(err)
 	}
+	var imageBytes bytes.Buffer
+	if err := png.Encode(&imageBytes, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	cover, err := filesystem.NewFileFromBytes(imageBytes.Bytes(), "cover.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	project.Set("cover", cover)
+	if err := app.Save(project); err != nil {
+		t.Fatal(err)
+	}
 	token, err := owner.NewAuthToken()
 	if err != nil {
 		t.Fatal(err)
@@ -56,6 +73,11 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	bindProjectWorkspaceRoutes(&core.ServeEvent{App: app, Router: router})
+	bindProjectCollaborationRoutes(&core.ServeEvent{App: app, Router: router})
+	bindPublicProjectRoutes(&core.ServeEvent{App: app, Router: router})
+	bindPublicRoutes(&core.ServeEvent{App: app, Router: router})
+	bindHomeRoutes(&core.ServeEvent{App: app, Router: router})
+	bindAdminConsoleRoutes(&core.ServeEvent{App: app, Router: router})
 	mux, err := router.BuildMux()
 	if err != nil {
 		t.Fatal(err)
@@ -121,5 +143,195 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	}{}
 	if err := json.Unmarshal(res.Body.Bytes(), &page); err != nil || len(page.Items) != 1 || page.HasMore {
 		t.Fatalf("request second page: %s %v", res.Body.String(), err)
+	}
+	guest := core.NewRecord(users)
+	guest.SetEmail("task-collaborator@example.com")
+	guest.SetRandomPassword()
+	guest.Set("role", "member")
+	if err := saveNewIdentifiedRecord(app, guest); err != nil {
+		t.Fatal(err)
+	}
+	guestToken, err := guest.NewAuthToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	visitor := core.NewRecord(users)
+	visitor.SetEmail("task-visitor@example.com")
+	visitor.SetRandomPassword()
+	visitor.Set("role", "visitor")
+	if err := saveNewIdentifiedRecord(app, visitor); err != nil {
+		t.Fatal(err)
+	}
+	visitorToken, err := visitor.NewAuthToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	projectPath := "/api/hpahub/projects/" + project.Id
+	if res := call("PATCH", projectPath+"/privacy", guestToken, `{"private":true}`); res.Code != http.StatusForbidden {
+		t.Fatalf("nonowner privacy: %d", res.Code)
+	}
+	if res := call("PATCH", projectPath+"/privacy", token, `{"private":true}`); res.Code != http.StatusOK {
+		t.Fatalf("set private: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("GET", projectPath+"/cover", token, ""); res.Code != http.StatusOK {
+		t.Fatalf("owner private cover: %d", res.Code)
+	}
+	for _, url := range []string{projectPath, path, requests, projectPath + "/versions", projectPath + "/cover"} {
+		if res := call("GET", url, "", ""); res.Code != http.StatusNotFound {
+			t.Fatalf("private endpoint %s: %d", url, res.Code)
+		}
+	}
+	if res := call("GET", "/api/hpahub/projects", "", ""); res.Code != http.StatusOK || strings.Contains(res.Body.String(), project.Id) {
+		t.Fatalf("private list leak: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("GET", "/api/hpahub/home", "", ""); res.Code != http.StatusOK || strings.Contains(res.Body.String(), project.Id) {
+		t.Fatalf("private home leak: %d %s", res.Code, res.Body.String())
+	}
+	admin := core.NewRecord(users)
+	admin.SetEmail("task-admin@example.com")
+	admin.SetRandomPassword()
+	admin.Set("role", "admin")
+	if err := saveNewIdentifiedRecord(app, admin); err != nil {
+		t.Fatal(err)
+	}
+	adminToken, err := admin.NewAuthToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := call("GET", "/api/hpahub/manage/applications", adminToken, ""); res.Code != http.StatusOK || strings.Contains(res.Body.String(), project.Id) {
+		t.Fatalf("private admin applications: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("GET", "/api/hpahub/manage/departure-requests", adminToken, ""); res.Code != http.StatusOK || strings.Contains(res.Body.String(), project.Id) {
+		t.Fatalf("private admin departures: %d %s", res.Code, res.Body.String())
+	}
+	for i := 0; i < 21; i++ {
+		member := core.NewRecord(users)
+		member.SetEmail(fmt.Sprintf("picker-%02d@example.com", i))
+		member.SetRandomPassword()
+		member.Set("role", "member")
+		if err := saveNewIdentifiedRecord(app, member); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res = call("GET", "/api/hpahub/me/profile-visibility/members?offset=20", token, "")
+	page = struct {
+		Items   []map[string]any `json:"items"`
+		HasMore bool             `json:"hasMore"`
+	}{}
+	if err := json.Unmarshal(res.Body.Bytes(), &page); err != nil || res.Code != http.StatusOK || len(page.Items) == 0 {
+		t.Fatalf("visibility member second page: %d %s %v", res.Code, res.Body.String(), err)
+	}
+	if res := call("GET", "/api/hpahub/me/profile-visibility/members", visitorToken, ""); res.Code != http.StatusForbidden {
+		t.Fatalf("visitor member picker: %d", res.Code)
+	}
+	for i := 0; i < 51; i++ {
+		entry := core.NewRecord(projects)
+		entry.Set("creator_user_id", owner.Id)
+		entry.Set("owner_user_id", owner.Id)
+		entry.Set("title", fmt.Sprintf("Public %d", i))
+		entry.Set("review_status", "approved")
+		entry.Set("execution_status", "ongoing")
+		entry.Set("collaboration_mode", "collaborative")
+		entry.Set("join_mode", "open")
+		entry.Set("version", 1)
+		entry.Set("adventure_style", "project")
+		if err := saveNewIdentifiedRecord(app, entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res = call("GET", "/api/hpahub/manage/projects?offset=50", adminToken, "")
+	page = struct {
+		Items   []map[string]any `json:"items"`
+		HasMore bool             `json:"hasMore"`
+	}{}
+	if err := json.Unmarshal(res.Body.Bytes(), &page); err != nil || res.Code != http.StatusOK || len(page.Items) == 0 {
+		t.Fatalf("admin project second page: %d %s %v", res.Code, res.Body.String(), err)
+	}
+	if res := call("PUT", projectPath+"/collaborators", token, fmt.Sprintf(`{"userId":%q,"permission":"write"}`, visitor.Id)); res.Code != http.StatusBadRequest {
+		t.Fatalf("visitor write grant: %d", res.Code)
+	}
+	if res := call("GET", path, visitorToken, ""); res.Code != http.StatusNotFound {
+		t.Fatalf("failed grant gave visitor access: %d", res.Code)
+	}
+	if res := call("PUT", projectPath+"/collaborators", token, fmt.Sprintf(`{"userId":%q,"permission":"read"}`, visitor.Id)); res.Code != http.StatusOK {
+		t.Fatalf("visitor read grant: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("GET", path, visitorToken, ""); res.Code != http.StatusOK {
+		t.Fatalf("visitor read access: %d", res.Code)
+	}
+	if res := call("GET", "/api/hpahub/me/collaborations", visitorToken, ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), project.Id) {
+		t.Fatalf("visitor collaboration list: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("POST", path, visitorToken, body); res.Code != http.StatusForbidden {
+		t.Fatalf("visitor write: %d", res.Code)
+	}
+	if res := call("PUT", projectPath+"/collaborators", token, fmt.Sprintf(`{"userId":%q,"permission":"read"}`, guest.Id)); res.Code != http.StatusOK {
+		t.Fatalf("add reader: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("GET", path, guestToken, ""); res.Code != http.StatusOK {
+		t.Fatalf("reader access: %d", res.Code)
+	}
+	if res := call("POST", path, guestToken, body); res.Code != http.StatusForbidden {
+		t.Fatalf("reader write: %d", res.Code)
+	}
+	if res := call("POST", requests, guestToken, requestBody); res.Code != http.StatusForbidden {
+		t.Fatalf("reader request: %d", res.Code)
+	}
+	if res := call("PUT", projectPath+"/collaborators", token, fmt.Sprintf(`{"userId":%q,"permission":"write"}`, guest.Id)); res.Code != http.StatusOK {
+		t.Fatalf("grant write: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("POST", path, guestToken, body); res.Code != http.StatusOK {
+		t.Fatalf("writer task: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("DELETE", projectPath+"/collaborators/"+guest.Id, token, ""); res.Code != http.StatusOK {
+		t.Fatalf("remove collaborator: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("GET", path, guestToken, ""); res.Code != http.StatusNotFound {
+		t.Fatalf("removed collaborator access: %d", res.Code)
+	}
+	messageCollection, err := app.FindCollectionByNameOrId("messages")
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := core.NewRecord(messageCollection)
+	msg.Set("project_id", project.Id)
+	msg.Set("recipient_user_id", guest.Id)
+	msg.Set("subject", "Private title")
+	msg.Set("content", "Private content")
+	masked := messageToItem(app, msg)
+	if !masked.Restricted || masked.ProjectID != "" || masked.Subject != "" || masked.Content != "" {
+		t.Fatalf("private message leak: %+v", masked)
+	}
+	if res := call("PUT", projectPath+"/collaborators", token, fmt.Sprintf(`{"userId":%q,"permission":"write"}`, guest.Id)); res.Code != http.StatusOK {
+		t.Fatalf("restore collaborator: %d", res.Code)
+	}
+	var wg sync.WaitGroup
+	results := make(chan int, 2)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		results <- call("PUT", projectPath+"/collaborators", token, fmt.Sprintf(`{"userId":%q,"permission":"write"}`, guest.Id)).Code
+	}()
+	go func() {
+		defer wg.Done()
+		results <- call("DELETE", projectPath+"/collaborators/"+guest.Id, token, "").Code
+	}()
+	wg.Wait()
+	close(results)
+	for result := range results {
+		if result != http.StatusOK && result != http.StatusNotFound {
+			t.Fatalf("concurrent collaborator update: %d", result)
+		}
+	}
+	membership, err := app.FindFirstRecordByFilter("project_members", `project_id = {:project} && user_id = {:user}`, map[string]any{"project": project.Id, "user": guest.Id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant, err := app.FindFirstRecordByFilter("project_permission_grants", `project_id = {:project} && user_id = {:user} && permission_code = "write"`, map[string]any{"project": project.Id, "user": guest.Id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if (membership.GetString("status") == "active") != (grant.GetString("revoked_at") == "") {
+		t.Fatal("collaborator membership and write grant diverged")
 	}
 }

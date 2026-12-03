@@ -303,7 +303,7 @@ func bindMemberDepartureRoutes(e *core.ServeEvent) {
 		if err != nil {
 			return err
 		}
-		rows, err := e.App.FindRecordsByFilter("project_member_departure_requests", `status = "pending_admin"`, "escalated_at,id", 51, offset)
+		rows, err := e.App.FindRecordsByFilter("project_member_departure_requests", `status = "pending_admin" && project_id.is_private = false`, "escalated_at,id", 51, offset)
 		if err != nil {
 			return e.InternalServerError("Unable to load departure requests.", err)
 		}
@@ -343,6 +343,10 @@ func bindMemberDepartureRoutes(e *core.ServeEvent) {
 			result, err = tx.FindRecordById("project_member_departure_requests", e.Request.PathValue("request"))
 			if err != nil || result.GetString("status") != "pending_admin" {
 				return e.NotFoundError("Pending administrator review not found.", nil)
+			}
+			project, err := tx.FindRecordById("projects", result.GetString("project_id"))
+			if err != nil || !projectCanView(tx, project, e.Auth) {
+				return e.NotFoundError("Not found.", nil)
 			}
 			status := "rejected"
 			if input.Decision == "approve" {

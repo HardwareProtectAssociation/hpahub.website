@@ -40,7 +40,7 @@ func bindHomeRoutes(e *core.ServeEvent) {
 func homeHotProjects(e *core.RequestEvent) ([]homeProject, error) {
 	var rows []*core.Record
 	err := e.App.RecordQuery("projects").
-		AndWhere(dbx.HashExp{"review_status": "approved", "deleted_at": ""}).
+		AndWhere(dbx.HashExp{"review_status": "approved", "deleted_at": "", "is_private": false}).
 		OrderBy("(SELECT COUNT(*) FROM project_follows WHERE project_follows.project_id = projects.id AND is_active = 1) DESC", "updated DESC", "id DESC").
 		Limit(8).All(&rows)
 	if err != nil {

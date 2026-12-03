@@ -282,6 +282,9 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 			if err != nil || project.GetString("deleted_at") != "" || project.GetString("review_status") != "approved" {
 				return e.NotFoundError("Not found.", nil)
 			}
+			if !projectCanView(tx, project, e.Auth) || !projectWriter(tx, project, e.Auth) {
+				return e.ForbiddenError("Insufficient permissions.", nil)
+			}
 			if !project.GetBool("is_repeatable") || project.GetString("execution_status") == "completed" || project.GetString("execution_status") == "terminated" {
 				return e.BadRequestError("This project does not accept completion requests.", nil)
 			}

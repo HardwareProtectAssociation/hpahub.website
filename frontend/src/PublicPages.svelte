@@ -1,6 +1,6 @@
 <script>
   export let role = 'guest';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { get } from 'svelte/store';
   import { locale, t } from './i18n.js';
   import { difficultyRank, levelRank } from './tiers.js';
@@ -9,11 +9,11 @@
   import MarkdownContent from './MarkdownContent.svelte';
   import CardCanvas from './CardCanvas.svelte';
   import InfiniteScroll from './InfiniteScroll.svelte';
-  import ProjectWorkspace from './ProjectWorkspace.svelte';
-  import ProjectRequests from './ProjectRequests.svelte';
+  import ProjectDetailWorkspace from './ProjectDetailWorkspace.svelte';
   export let pathname;
   export let token = '';
   let data = null;
+  let privateCover = '';
   let projectVersions = [];
   let latestProjectVersion = 1;
   let selectedProjectVersion = '';
@@ -102,6 +102,10 @@
       if (!response.ok) { error = response.status === 404 ? '内容不存在或未公开。' : '加载失败（{status}）'; errorParams = { status: response.status }; return; }
       data = await response.json();
       if (section === 'showcase' && id) {
+        if (data.private && data.coverUrl && token) {
+          const cover = await fetch(data.coverUrl, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+          if (cover.ok) privateCover = URL.createObjectURL(await cover.blob());
+        }
         await loadPublicProjectVersions();
         if (token) {
           await loadManagement();
@@ -125,6 +129,7 @@
       }
     } catch (e) { error = e.message; } finally { loading = false; }
   });
+  onDestroy(() => { if (privateCover) URL.revokeObjectURL(privateCover); });
   async function loadMoreProjects() {
     if (projectPageLoading || (projectOffset > 0 && !projectHasMore)) return;
     projectPageLoading = true;
@@ -740,56 +745,13 @@
       {:else}
       <a class="project-back-link" href="/showcase">{$t('返回项目列表')}</a>
       <header class="project-detail-head">
-        <div class="project-meta">{#if data.projectNumber}<span class="project-number">{data.projectNumber}</span>{/if}{#if data.difficulty}<span class="project-grade-tag">{$t('级别')}<span class={`rank rank-text project-grade rank-${difficultyRank(data.difficulty)}`}>{data.difficulty}</span></span>{:else}<span class="rank-pending">{$t('级别')} {$t('待定')}</span>{/if}<span class:done={data.status === 'completed'} class="project-status">{statusLabel(data.status)}</span>{#if data.currentStage}<span class="project-stage">{$t('当前阶段')}：{data.currentStage}</span>{/if}</div>
-        <div class="project-title-row">
-          <h1>{projectInfo.title || data.title}</h1>
-          <div class="project-detail-actions">
-            {#if data.canFollow}<div class="follow-row">
-              <button type="button" class:following={data.following} class="follow-button" on:click={toggleFollow} disabled={followBusy}>
-                <span aria-hidden="true">{data.following ? '♥' : '♡'}</span>
-                {data.following ? $t('已关注') : $t('关注项目')}
-              </button>
-              {#if followError}<span class="follow-error">{$t(followError)}</span>{/if}
-            </div>{/if}
-            <a class="primary" href={'/showcase/' + encodeURIComponent(data.id) + '/content'} target="_blank" rel="noopener">{$t('进入项目内容')}</a>
-          </div>
-        </div>
-        <p class="project-title-meta"><span>{$t('发起人')}：<RedactedText text={data.creatorName || $t('未填写')} hidden={!!data.creatorRedacted} /></span><span>{$t('发布时间：{date} · {time}更新', { date: data.publishedAt ? formatDate(data.publishedAt) : $t('未填写'), time: relativeUpdateTime(data.updated || data.publishedAt) })}</span></p>
-        {#if data.coverUrl}<img class="project-detail-cover" src={data.coverUrl} alt={data.title} />{:else}<div class="project-cover-placeholder project-detail-cover" aria-hidden="true"><span>HPA HUB</span></div>{/if}
-        <section class="project-section project-introduction" aria-labelledby="project-introduction-title">
-          <h2 id="project-introduction-title">{$t('项目简介')}</h2>
-          <p class="project-description">{projectInfo.summary || $t('未填写')}</p>
-        </section>
-        <section class="project-information" aria-label={$t('项目信息')}>
-          <div class="project-information-heading">
-            <h2>{$t('项目信息')}</h2>
-            {#if projectVersions.length > 1}<div class="project-version-picker"><span>{$t('版本')}</span><Select bind:value={selectedProjectVersion} ariaLabel={$t('版本')} options={projectVersionOptions} disabled={projectVersionLoading} on:value={selectPublicProjectVersion} /></div>{/if}
-          </div>
-          {#if projectVersions.length}<p class="project-version-message project-version-editor">{$t('当前版本修改者')}：{selectedProjectVersionEditor || $t('未填写')}</p>{/if}
-          {#if projectVersionLoading}<p class="project-version-message">{$t('加载版本中…')}</p>{/if}
-          {#if projectVersionError}<p class="project-version-message" role="alert">{$t(projectVersionError)}</p>{/if}
-          <div class="project-info-table-wrap"><table class="project-info-table"><tbody>
-            <tr><th scope="row">{$t('负责人')}</th><td><RedactedText text={data.ownerName || $t('未填写')} hidden={!!data.ownerRedacted} />{#if data.updated}<span class="info-secondary"> · {$t('更新于')} {formatDate(data.updated)}</span>{/if}</td></tr>
-            <tr><th scope="row">{$t('管理员')}</th><td>{#if data.managers?.length}{#each data.managers as manager, index}{#if index}、{/if}<RedactedText text={manager.name || $t('未填写')} hidden={!!manager.redacted} />{/each}{:else}{$t('未填写')}{/if}</td></tr>
-            <tr><th scope="row">{$t('赞助者')}</th><td>{projectInfo.sponsor || $t('未填写')}</td></tr>
-            <tr><th scope="row">{$t('危险性')}</th><td>{projectInfo.dangerLevel ? $t(({ low: '低', medium: '中', high: '高', extreme: '极高' })[projectInfo.dangerLevel] || projectInfo.dangerLevel) : $t('未填写')}</td></tr>
-            <tr><th scope="row">{$t('难度')}</th><td>{projectInfo.taskDifficulty ? $t(({ easy: '简单', normal: '一般', hard: '困难', extreme: '极难' })[projectInfo.taskDifficulty] || projectInfo.taskDifficulty) : $t('未填写')}</td></tr>
-            <tr><th scope="row">{$t('项目设置')}</th><td class="info-tags"><span>{$t('是否接受赞助')}：{$t(projectInfo.acceptsSponsorship ? '是' : '否')}</span><span>{$t('允许他人管理')}：{$t(projectInfo.allowOthersManagement ? '是' : '否')}</span><span>{$t('是否需要保密')}：{$t(projectInfo.confidentialityRequested ? '是' : '否')}</span></td></tr>
-            <tr><th scope="row">{$t('项目需要')}</th><td>{#if projectInfo.projectNeeds?.length}{projectInfo.projectNeeds.map((need) => $t(({ funding: '资金支持', technical: '技术支持', equipment: '设备支持', venue: '场地支持', manpower: '人手支持', promotion: '宣传支持', emotional: '自定义需求' })[need] || need) + (projectInfo.projectNeedDetails?.[need] ? '：' + projectInfo.projectNeedDetails[need] : '') + (data.satisfiedProjectNeeds?.includes(need) ? ' · ' + $t('已满足') : '')).join(' · ')}{:else}{$t('未填写')}{/if}</td></tr>
-            <tr><th scope="row">{$t('发起人可提供')}</th><td>{#if projectInfo.providerOffers?.length}{projectInfo.providerOffers.map((offer) => $t(({ technical: '技术', funding: '资金', equipment: '设备', venue: '场地', manpower: '人手', promotion: '宣传', title: '头衔认证', custom: '自定义需求' })[offer] || offer) + (projectInfo.providerOfferDetails?.[offer] ? '：' + projectInfo.providerOfferDetails[offer] : '')).join(' · ')}{:else}{$t('未填写')}{/if}</td></tr>
-            <tr><th scope="row">{$t('协作方式')}</th><td>{projectInfo.collaborationMode ? $t(projectInfo.collaborationMode === 'independent' ? '独立项目' : '协作项目') : $t('未填写')}</td></tr>
-            {#if projectInfo.collaborationMode === 'collaborative'}<tr><th scope="row">{$t('加入方式')}</th><td>{$t(projectInfo.joinMode === 'open' ? '自由加入' : '申请加入')}</td></tr>{/if}
-            <tr><th scope="row">{$t('计划开始日期')}</th><td>{projectInfo.plannedStartDate ? formatDate(projectInfo.plannedStartDate) : $t('未填写')}</td></tr>
-            <tr><th scope="row">{$t('时间安排')}</th><td>{projectInfo.scheduleNote || $t('未填写')}</td></tr>
-            <tr><th scope="row">{$t('状态原因')}</th><td>{projectInfo.statusReason || $t('未填写')}</td></tr>
-            <tr><th scope="row">{$t('项目性质')}</th><td>{projectInfo.projectNature ? $t(({ commercial: '商业盈利', learning: '学习交流', showcase: '技术展示', research: '科学研究' })[projectInfo.projectNature]) : $t('未填写')}</td></tr>
-            <tr><th scope="row">{$t('重复项目')}</th><td>{#if projectInfo.repeatable}{$t('是')} · {$t('每位参与者最多完成次数')}：{projectInfo.repeatLimit}{:else}{$t('否')}{/if}</td></tr>
-            <tr><th scope="row">{$t('预计周期')}</th><td>{#if projectInfo.longTerm}{$t('长期项目')}{:else if projectInfo.estimatedDurationDays}{projectInfo.estimatedDurationDays} {$t('天')}{:else}{$t('未填写')}{/if}</td></tr>
-          </tbody></table></div>
-        </section>
+        <div class="project-meta">{#if data.projectNumber}<span class="project-number">{data.projectNumber}</span>{/if}{#if data.private}<span class="project-status">{$t('私有项目')}</span>{/if}</div>
+        <h1>{data.title}</h1>
+        <p class="project-description">{data.summary || $t('未填写')}</p>
+        {#if data.description}<details><summary>{$t('查看项目详情')}</summary><MarkdownContent text={data.description} /></details>{/if}
+        {#if data.private ? privateCover : data.coverUrl}<img class="project-detail-cover" src={data.private ? privateCover : data.coverUrl} alt={data.title} />{/if}
       </header>
-      <ProjectWorkspace projectId={data.id} {token} />
-      <ProjectRequests projectId={data.id} {token} />
+      <ProjectDetailWorkspace projectId={data.id} {token} isOwner={data.isOwner} />
       {/if}
       {#if pageAction === 'content'}
       {#if projectContentTab === 'content'}

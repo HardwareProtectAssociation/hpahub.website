@@ -10,8 +10,43 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 )
 
+func projectCanView(app core.App, project, auth *core.Record) bool {
+	if !project.GetBool("is_private") {
+		return true
+	}
+	if auth == nil {
+		return false
+	}
+	viewerID := auth.Id
+	if auth.Collection().Name != "users" {
+		if auth.Email() == "" {
+			return false
+		}
+		member, err := app.FindAuthRecordByEmail("users", auth.Email())
+		if err != nil {
+			return false
+		}
+		viewerID = member.Id
+	}
+	if project.GetString("owner_user_id") == viewerID {
+		return true
+	}
+	_, err := app.FindFirstRecordByFilter("project_members", `project_id = {:project} && user_id = {:user} && status = "active"`, dbx.Params{"project": project.Id, "user": viewerID})
+	return err == nil
+}
+
 func projectWriter(app core.App, project *core.Record, auth *core.Record) bool {
-	if auth == nil || !internalRole(auth) {
+	if auth == nil {
+		return false
+	}
+	if auth.Collection().Name == "users" {
+		latest, err := app.FindRecordById("users", auth.Id)
+		if err != nil {
+			return false
+		}
+		auth = latest
+	}
+	if !internalRole(auth) {
 		return false
 	}
 	viewer, linked, err := personalCenterOwner(app, auth)
@@ -42,7 +77,7 @@ func workspaceTaskData(task *core.Record) map[string]any {
 func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 	getProject := func(e *core.RequestEvent) (*core.Record, error) {
 		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
-		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
+		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" || !projectCanView(e.App, project, e.Auth) {
 			return nil, e.NotFoundError("Not found.", nil)
 		}
 		return project, nil
@@ -112,31 +147,41 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 			return e.BadRequestError("Invalid task date.", nil)
 		}
 		var task *core.Record
-		if create {
-			collection, err := e.App.FindCollectionByNameOrId("project_tasks")
-			if err != nil {
-				return e.InternalServerError("Unable to create task.", err)
+		err = e.App.RunInTransaction(func(tx core.App) error {
+			latest, err := tx.FindRecordById("projects", project.Id)
+			if err != nil || !projectCanView(tx, latest, e.Auth) || !projectWriter(tx, latest, e.Auth) {
+				return e.ForbiddenError("Insufficient permissions.", nil)
 			}
-			task = core.NewRecord(collection)
-			task.Set("project_id", project.Id)
-			viewer, _, err := personalCenterOwner(e.App, e.Auth)
-			if err != nil {
-				return e.InternalServerError("Unable to load member.", err)
+			if create {
+				collection, err := tx.FindCollectionByNameOrId("project_tasks")
+				if err != nil {
+					return e.InternalServerError("Unable to create task.", err)
+				}
+				task = core.NewRecord(collection)
+				task.Set("project_id", project.Id)
+				viewer, _, err := personalCenterOwner(tx, e.Auth)
+				if err != nil {
+					return e.InternalServerError("Unable to load member.", err)
+				}
+				task.Set("creator_user_id", viewer.Id)
+			} else {
+				task, err = tx.FindRecordById("project_tasks", e.Request.PathValue("task"))
+				if err != nil || task.GetString("project_id") != project.Id {
+					return e.NotFoundError("Not found.", nil)
+				}
 			}
-			task.Set("creator_user_id", viewer.Id)
-		} else {
-			task, err = e.App.FindRecordById("project_tasks", e.Request.PathValue("task"))
-			if err != nil || task.GetString("project_id") != project.Id {
-				return e.NotFoundError("Not found.", nil)
+			task.Set("title", input.Title)
+			task.Set("description", input.Description)
+			task.Set("status", input.Status)
+			task.Set("planned_start", input.Start)
+			task.Set("planned_end", input.End)
+			if err := tx.Save(task); err != nil {
+				return e.BadRequestError("Unable to save task.", err)
 			}
-		}
-		task.Set("title", input.Title)
-		task.Set("description", input.Description)
-		task.Set("status", input.Status)
-		task.Set("planned_start", input.Start)
-		task.Set("planned_end", input.End)
-		if err := e.App.Save(task); err != nil {
-			return e.BadRequestError("Unable to save task.", err)
+			return nil
+		})
+		if err != nil {
+			return err
 		}
 		return e.JSON(200, workspaceTaskData(task))
 	}
@@ -190,22 +235,33 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 		if input.Title == "" || utf8.RuneCountInString(input.Title) > 160 || input.Description == "" || utf8.RuneCountInString(input.Description) > 20000 {
 			return e.BadRequestError("Invalid request.", nil)
 		}
-		collection, err := e.App.FindCollectionByNameOrId("project_resource_requests")
+		var item *core.Record
+		err = e.App.RunInTransaction(func(tx core.App) error {
+			latest, err := tx.FindRecordById("projects", project.Id)
+			if err != nil || !projectCanView(tx, latest, e.Auth) || !projectWriter(tx, latest, e.Auth) {
+				return e.ForbiddenError("Insufficient permissions.", nil)
+			}
+			collection, err := tx.FindCollectionByNameOrId("project_resource_requests")
+			if err != nil {
+				return e.InternalServerError("Unable to create request.", err)
+			}
+			viewer, _, err := personalCenterOwner(tx, e.Auth)
+			if err != nil {
+				return e.InternalServerError("Unable to load member.", err)
+			}
+			item = core.NewRecord(collection)
+			item.Set("project_id", project.Id)
+			item.Set("creator_user_id", viewer.Id)
+			item.Set("title", input.Title)
+			item.Set("description", input.Description)
+			item.Set("status", "open")
+			if err := tx.Save(item); err != nil {
+				return e.BadRequestError("Unable to create request.", err)
+			}
+			return nil
+		})
 		if err != nil {
-			return e.InternalServerError("Unable to create request.", err)
-		}
-		viewer, _, err := personalCenterOwner(e.App, e.Auth)
-		if err != nil {
-			return e.InternalServerError("Unable to load member.", err)
-		}
-		item := core.NewRecord(collection)
-		item.Set("project_id", project.Id)
-		item.Set("creator_user_id", viewer.Id)
-		item.Set("title", input.Title)
-		item.Set("description", input.Description)
-		item.Set("status", "open")
-		if err := e.App.Save(item); err != nil {
-			return e.BadRequestError("Unable to create request.", err)
+			return err
 		}
 		return e.JSON(200, map[string]any{"id": item.Id})
 	})
@@ -224,13 +280,23 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 		if err := e.BindBody(&input); err != nil || (input.Status != "open" && input.Status != "closed") {
 			return e.BadRequestError("Invalid request status.", nil)
 		}
-		item, err := e.App.FindRecordById("project_resource_requests", e.Request.PathValue("request"))
-		if err != nil || item.GetString("project_id") != project.Id {
-			return e.NotFoundError("Not found.", nil)
-		}
-		item.Set("status", input.Status)
-		if err := e.App.Save(item); err != nil {
-			return e.BadRequestError("Unable to update request.", err)
+		err = e.App.RunInTransaction(func(tx core.App) error {
+			latest, err := tx.FindRecordById("projects", project.Id)
+			if err != nil || !projectCanView(tx, latest, e.Auth) || !projectWriter(tx, latest, e.Auth) {
+				return e.ForbiddenError("Insufficient permissions.", nil)
+			}
+			item, err := tx.FindRecordById("project_resource_requests", e.Request.PathValue("request"))
+			if err != nil || item.GetString("project_id") != project.Id {
+				return e.NotFoundError("Not found.", nil)
+			}
+			item.Set("status", input.Status)
+			if err := tx.Save(item); err != nil {
+				return e.BadRequestError("Unable to update request.", err)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
 		}
 		return e.JSON(200, map[string]any{"status": input.Status})
 	})

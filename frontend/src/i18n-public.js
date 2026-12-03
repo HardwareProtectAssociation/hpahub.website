@@ -1,4 +1,10 @@
 export default {
+  '查看项目详情': ['查看專案詳情', 'プロジェクトの詳細を見る', 'View project details'],
+  '邀请协作者': ['邀請協作者', '共同作業者を招待', 'Invite collaborator'],
+  '邀请后，对方将立即获得所选权限并可在协作项目中找到此项目。': ['邀請後，對方將立即取得所選權限，並可在協作專案中找到此專案。', '招待後、相手には選択した権限がすぐに付与され、共同作業プロジェクトから閲覧できます。', 'The collaborator receives the selected access immediately and can find the project in their collaborations.'],
+  '协作项目': ['協作專案', '共同作業プロジェクト', 'Collaborations'],
+  '暂无协作项目。': ['暫無協作專案。', '共同作業プロジェクトはまだありません。', 'No collaborations yet.'],
+  '协作项目加载失败。': ['協作專案載入失敗。', '共同作業プロジェクトを読み込めませんでした。', 'Could not load collaborations.'],
   '管理项目': ['管理專案', 'プロジェクトを管理', 'Manage'],
   '搜索成员或编号': ['搜尋成員或編號', 'メンバー名または番号を検索', 'Search members or IDs'],
   '移除成员 {name}': ['移除成員 {name}', 'メンバー {name} を削除', 'Remove member {name}'],

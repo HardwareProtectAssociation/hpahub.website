@@ -139,7 +139,7 @@ func bindAdminConsoleRoutes(e *core.ServeEvent) {
 		if err != nil {
 			return err
 		}
-		rows, err := e.App.FindRecordsByFilter("project_join_requests", `status = "pending"`, "created,id", 101, offset)
+		rows, err := e.App.FindRecordsByFilter("project_join_requests", `status = "pending" && project_id.is_private = false`, "created,id", 101, offset)
 		if err != nil {
 			return e.InternalServerError("Unable to load applications.", err)
 		}
@@ -189,6 +189,10 @@ func bindAdminConsoleRoutes(e *core.ServeEvent) {
 		err := e.App.RunInTransaction(func(tx core.App) error {
 			request, err := tx.FindRecordById("project_join_requests", e.Request.PathValue("id"))
 			if err != nil {
+				return e.NotFoundError("Not found.", nil)
+			}
+			project, err := tx.FindRecordById("projects", request.GetString("project_id"))
+			if err != nil || !projectCanView(tx, project, e.Auth) {
 				return e.NotFoundError("Not found.", nil)
 			}
 			if request.GetString("status") != "pending" {
