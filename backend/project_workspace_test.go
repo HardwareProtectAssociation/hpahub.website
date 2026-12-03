@@ -135,6 +135,20 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &page); err != nil || len(page.Items) != 1 || page.HasMore {
 		t.Fatalf("second page: %s %v", res.Body.String(), err)
 	}
+	if res := call("POST", path, token, `{"title":"Duration","status":"open","start":"2026-12-01","duration":3}`); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"end":"2026-12-03"`) {
+		t.Fatalf("start and duration: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("POST", path, token, `{"title":"Duration","status":"open","end":"2026-12-03","duration":3}`); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"start":"2026-12-01"`) {
+		t.Fatalf("end and duration: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("POST", path, token, `{"title":"Duration","status":"open","start":"2026-12-01","end":"2026-12-04","duration":3}`); res.Code != http.StatusBadRequest {
+		t.Fatalf("inconsistent duration: %d", res.Code)
+	}
+	for _, body := range []string{`{"title":"Duration","status":"open","start":"2026-12-01","duration":0}`, `{"title":"Duration","status":"open","duration":2}`, `{"title":"Duration","status":"open","start":"9999-12-31","duration":2}`} {
+		if res := call("POST", path, token, body); res.Code != http.StatusBadRequest {
+			t.Fatalf("invalid duration %s: %d %s", body, res.Code, res.Body.String())
+		}
+	}
 	requests := "/api/hpahub/projects/" + project.Id + "/requests"
 	requestBody := `{"title":"Equipment","description":"Need a test rig"}`
 	if res := call("POST", requests, "", requestBody); res.Code != http.StatusForbidden {

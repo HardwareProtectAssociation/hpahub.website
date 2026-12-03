@@ -9,8 +9,19 @@
 
   const statuses = [['open', '待处理'], ['in_progress', '进行中'], ['submitted', '待审核'], ['completed', '已完成'], ['cancelled', '已取消']];
   let tasks = [], offset = 0, hasMore = false, loading = false, canWrite = false, canViewDetail = false, error = '';
-  let editing = null, title = '', description = '', status = 'open', start = '', end = '', saving = false;
+  let editing = null, title = '', description = '', status = 'open', start = '', end = '', duration = '', saving = false;
   let draggedId = '';
+  function dateOffset(date, amount) {
+    const value = new Date(`${date}T00:00:00Z`);
+    if (!Number.isFinite(value.getTime())) return '';
+    value.setUTCDate(value.getUTCDate() + amount);
+    const result = value.toISOString();
+    return /^\d{4}-/.test(result) ? result.slice(0, 10) : '';
+  }
+  $: validDuration = Number.isInteger(duration) && duration > 0 && duration <= 365000;
+  $: previewStart = !start && end && validDuration ? dateOffset(end, 1 - duration) : '';
+  $: previewEnd = !end && start && validDuration ? dateOffset(start, duration - 1) : '';
+  $: previewDuration = start && end && end >= start ? Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86400000) + 1 : 0;
   $: dated = tasks.filter((task) => task.start && task.end);
   $: minDate = dated.length ? Math.min(...dated.map((task) => Date.parse(task.start + 'T00:00:00Z'))) : 0;
   $: maxDate = dated.length ? Math.max(...dated.map((task) => Date.parse(task.end + 'T00:00:00Z'))) : 0;
@@ -36,14 +47,14 @@
         task = await response.json();
       } catch (err) { error = err.message; return; }
     }
-    editing = task || {}; title = task?.title || ''; description = task?.description || ''; status = task?.status || 'open'; start = task?.start || ''; end = task?.end || '';
+    editing = task || {}; title = task?.title || ''; description = task?.description || ''; status = task?.status || 'open'; start = task?.start || ''; end = task?.end || ''; duration = '';
   }
   async function save() {
     if (saving || !title.trim()) return;
     saving = true; error = '';
     try {
       const suffix = editing.id ? '/' + encodeURIComponent(editing.id) : '';
-      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(projectId)}/tasks${suffix}`, { method: editing.id ? 'PATCH' : 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), description, status, start, end }) });
+      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(projectId)}/tasks${suffix}`, { method: editing.id ? 'PATCH' : 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), description, status, start, end, duration: duration === '' || duration == null ? null : duration }) });
       if (!response.ok) throw new Error('任务保存失败，请检查日期后重试。');
       const item = await response.json();
       const wasEditing = !!editing.id;
@@ -83,7 +94,10 @@
       {#if canWrite}
         <label>{$t('任务名称')}<input bind:value={title} maxlength="160" required /></label>
         <label>{$t('任务说明')}<textarea bind:value={description} maxlength="20000" rows="3"></textarea></label>
-        <div class="fields"><div><span>{$t('状态')}</span><Select bind:value={status} ariaLabel={$t('状态')} options={statuses.map(([value, label]) => ({ value, label: $t(label) }))} /></div><label>{$t('开始日期')}<input type="date" bind:value={start} /></label><label>{$t('结束日期')}<input type="date" bind:value={end} min={start || undefined} /></label></div>
+        <div class="fields"><div><span>{$t('状态')}</span><Select bind:value={status} ariaLabel={$t('状态')} options={statuses.map(([value, label]) => ({ value, label: $t(label) }))} /></div><label>{$t('开始日期')}<input type="date" bind:value={start} /></label><label>{$t('结束日期')}<input type="date" bind:value={end} min={start || undefined} /></label><label>{$t('工期（天）')}<input type="number" min="1" max="365000" step="1" bind:value={duration} /></label></div>
+        {#if previewStart}<p>{$t('预计开始日期')}：{previewStart}</p>{/if}
+        {#if previewEnd}<p>{$t('预计结束日期')}：{previewEnd}</p>{/if}
+        {#if previewDuration && (duration === '' || duration == null)}<p>{$t('工期（天）')}：{previewDuration}</p>{/if}
       {:else}
         <h3>{title}</h3><p>{description}</p><p>{$t(statuses.find(([key]) => key === status)?.[1])} · {start || '—'} → {end || '—'}</p>
       {/if}

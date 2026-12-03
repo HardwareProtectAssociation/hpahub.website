@@ -170,6 +170,7 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 			Status      string `json:"status"`
 			Start       string `json:"start"`
 			End         string `json:"end"`
+			Duration    *int   `json:"duration"`
 		}
 		if err := e.BindBody(&input); err != nil {
 			return e.BadRequestError("Invalid task.", err)
@@ -181,6 +182,32 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 		}
 		if input.Status != "open" && input.Status != "in_progress" && input.Status != "submitted" && input.Status != "completed" && input.Status != "cancelled" {
 			return e.BadRequestError("Invalid task status.", nil)
+		}
+		for _, date := range []string{input.Start, input.End} {
+			if date != "" {
+				if _, err := time.Parse("2006-01-02", date); err != nil {
+					return e.BadRequestError("Invalid task date.", nil)
+				}
+			}
+		}
+		if input.Duration != nil {
+			if *input.Duration < 1 || *input.Duration > 365000 {
+				return e.BadRequestError("Invalid task duration.", nil)
+			}
+			if input.Start == "" && input.End == "" {
+				return e.BadRequestError("A date is required with duration.", nil)
+			}
+			if input.Start != "" {
+				start, _ := time.Parse("2006-01-02", input.Start)
+				end := start.AddDate(0, 0, *input.Duration-1).Format("2006-01-02")
+				if input.End != "" && input.End != end {
+					return e.BadRequestError("Inconsistent task duration.", nil)
+				}
+				input.End = end
+			} else {
+				end, _ := time.Parse("2006-01-02", input.End)
+				input.Start = end.AddDate(0, 0, 1-*input.Duration).Format("2006-01-02")
+			}
 		}
 		for _, date := range []string{input.Start, input.End} {
 			if date != "" {
