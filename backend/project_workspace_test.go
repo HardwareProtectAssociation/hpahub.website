@@ -154,6 +154,16 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 		t.Fatalf("request second page: %s %v", res.Body.String(), err)
 	}
 	requestID := page.Items[0]["id"].(string)
+	comments := requests + "/" + requestID + "/comments"
+	if res := call("POST", comments, "", `{"body":"Anonymous"}`); res.Code != http.StatusForbidden {
+		t.Fatalf("anonymous comment: %d", res.Code)
+	}
+	if res := call("POST", comments, token, `{"body":"Progress"}`); res.Code != http.StatusOK {
+		t.Fatalf("post comment: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("GET", comments, "", ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "Progress") {
+		t.Fatalf("read comments: %d %s", res.Code, res.Body.String())
+	}
 	if res := call("PATCH", requests+"/"+requestID, token, `{"status":"closed"}`); res.Code != http.StatusBadRequest {
 		t.Fatalf("close without reason: %d", res.Code)
 	}
@@ -209,12 +219,40 @@ func TestProjectWorkspaceTasks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if res := call("POST", comments, visitorToken, `{"body":"Visitor"}`); res.Code != http.StatusForbidden {
+		t.Fatalf("visitor comment: %d", res.Code)
+	}
+	if res := call("POST", comments, guestToken, `{"body":"Participant"}`); res.Code != http.StatusOK {
+		t.Fatalf("participant comment: %d %s", res.Code, res.Body.String())
+	}
+	outsider := core.NewRecord(users)
+	outsider.SetEmail("request-outsider@example.com")
+	outsider.SetRandomPassword()
+	outsider.Set("role", "member")
+	if err := saveNewIdentifiedRecord(app, outsider); err != nil {
+		t.Fatal(err)
+	}
+	outsiderToken, err := outsider.NewAuthToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 19; i++ {
+		if res := call("POST", comments, outsiderToken, `{"body":"External"}`); res.Code != http.StatusOK {
+			t.Fatalf("external comment: %d %s", res.Code, res.Body.String())
+		}
+	}
+	if res := call("GET", comments+"?offset=20", "", ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"nextOffset":21`) {
+		t.Fatalf("comment second page: %d %s", res.Code, res.Body.String())
+	}
 	projectPath := "/api/hpahub/projects/" + project.Id
 	if res := call("PATCH", projectPath+"/privacy", guestToken, `{"private":true}`); res.Code != http.StatusForbidden {
 		t.Fatalf("nonowner privacy: %d", res.Code)
 	}
 	if res := call("PATCH", projectPath+"/privacy", token, `{"private":true}`); res.Code != http.StatusOK {
 		t.Fatalf("set private: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("POST", comments, outsiderToken, `{"body":"Private"}`); res.Code != http.StatusNotFound {
+		t.Fatalf("private project outsider comment: %d", res.Code)
 	}
 	if res := call("GET", projectPath+"/cover", token, ""); res.Code != http.StatusOK {
 		t.Fatalf("owner private cover: %d", res.Code)

@@ -79,6 +79,20 @@ func projectParticipant(app core.App, project, auth *core.Record) bool {
 	return err == nil
 }
 
+func projectCanComment(app core.App, project, auth *core.Record) bool {
+	if auth == nil {
+		return false
+	}
+	if auth.Collection().Name == "users" {
+		var err error
+		auth, err = app.FindRecordById("users", auth.Id)
+		if err != nil {
+			return false
+		}
+	}
+	return projectParticipant(app, project, auth) || internalRole(auth)
+}
+
 func workspaceTaskData(task *core.Record) map[string]any {
 	date := func(field string) string {
 		if task.GetString(field) == "" {
@@ -252,6 +266,90 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 		}
 		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": offset + len(items), "canWrite": projectWriter(e.App, project, e.Auth)})
 	})
+	requestComments := func(e *core.RequestEvent, create bool) error {
+		noCache(e)
+		project, err := getProject(e)
+		if err != nil {
+			return err
+		}
+		request, err := e.App.FindRecordById("project_resource_requests", e.Request.PathValue("request"))
+		if err != nil || request.GetString("project_id") != project.Id {
+			return e.NotFoundError("Not found.", nil)
+		}
+		canComment := projectCanComment(e.App, project, e.Auth)
+		if create {
+			if !canComment {
+				return e.ForbiddenError("Insufficient permissions.", nil)
+			}
+			var input struct {
+				Body string `json:"body"`
+			}
+			if err := e.BindBody(&input); err != nil {
+				return e.BadRequestError("Invalid comment.", err)
+			}
+			input.Body = strings.TrimSpace(input.Body)
+			if input.Body == "" || utf8.RuneCountInString(input.Body) > 20000 {
+				return e.BadRequestError("Invalid comment.", nil)
+			}
+			var created map[string]any
+			err = e.App.RunInTransaction(func(tx core.App) error {
+				latest, err := tx.FindRecordById("projects", project.Id)
+				if err != nil || !projectCanView(tx, latest, e.Auth) || !projectCanComment(tx, latest, e.Auth) {
+					return e.ForbiddenError("Insufficient permissions.", nil)
+				}
+				if _, err := tx.FindRecordById("project_resource_requests", request.Id); err != nil {
+					return e.NotFoundError("Not found.", nil)
+				}
+				viewer, linked, err := personalCenterOwner(tx, e.Auth)
+				if err != nil || !linked {
+					return e.ForbiddenError("Insufficient permissions.", nil)
+				}
+				collection, err := tx.FindCollectionByNameOrId("project_request_comments")
+				if err != nil {
+					return err
+				}
+				comment := core.NewRecord(collection)
+				comment.Set("request_id", request.Id)
+				comment.Set("author_id", viewer.Id)
+				comment.Set("body", input.Body)
+				if err := tx.Save(comment); err != nil {
+					return err
+				}
+				created = map[string]any{"id": comment.Id, "author": publicPersonName(viewer), "body": comment.GetString("body"), "created": comment.GetString("created")}
+				return nil
+			})
+			if err != nil {
+				return err
+			}
+			return e.JSON(200, created)
+		}
+		offset := 0
+		if raw := e.Request.URL.Query().Get("offset"); raw != "" {
+			offset, err = strconv.Atoi(raw)
+			if err != nil || offset < 0 || offset%20 != 0 {
+				return e.BadRequestError("Invalid comment offset.", nil)
+			}
+		}
+		rows, err := e.App.FindRecordsByFilter("project_request_comments", "request_id = {:request}", "created,id", 21, offset, dbx.Params{"request": request.Id})
+		if err != nil {
+			return e.InternalServerError("Unable to load comments.", err)
+		}
+		more := len(rows) > 20
+		if more {
+			rows = rows[:20]
+		}
+		items := make([]map[string]any, 0, len(rows))
+		for _, row := range rows {
+			name := ""
+			if author, err := e.App.FindRecordById("users", row.GetString("author_id")); err == nil {
+				name = publicPersonName(author)
+			}
+			items = append(items, map[string]any{"id": row.Id, "author": name, "body": row.GetString("body"), "created": row.GetString("created")})
+		}
+		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": offset + len(rows), "canComment": canComment})
+	}
+	e.Router.GET("/api/hpahub/projects/{id}/requests/{request}/comments", func(e *core.RequestEvent) error { return requestComments(e, false) })
+	e.Router.POST("/api/hpahub/projects/{id}/requests/{request}/comments", func(e *core.RequestEvent) error { return requestComments(e, true) })
 	e.Router.POST("/api/hpahub/projects/{id}/requests", func(e *core.RequestEvent) error {
 		noCache(e)
 		project, err := getProject(e)

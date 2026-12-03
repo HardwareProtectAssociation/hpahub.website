@@ -2,9 +2,11 @@
   import { onMount } from 'svelte';
   import { t } from './i18n.js';
   import InfiniteScroll from './InfiniteScroll.svelte';
+  import ProjectRequestComments from './ProjectRequestComments.svelte';
   export let projectId;
   export let token = '';
   let items = [], offset = 0, hasMore = false, loading = false, canWrite = false, error = '', open = false, title = '', description = '', busy = false;
+  let expanded = '';
   const base = `/api/hpahub/projects/${encodeURIComponent(projectId)}/requests`;
   async function load(append = false) {
     if (loading) return; loading = true; error = '';
@@ -39,7 +41,7 @@
   <header><div><p>{$t('对外协作')}</p><h2 id="requests-title">{$t('资源请求')}</h2></div>{#if canWrite}<button class="primary" type="button" on:click={() => open = !open}>{$t('新建请求')}</button>{/if}</header>
   {#if open}<form on:submit|preventDefault={submit}><label>{$t('请求标题')}<input bind:value={title} maxlength="160" required /></label><label>{$t('请求说明')}<textarea bind:value={description} maxlength="20000" rows="4" required></textarea></label><div class="actions"><button class="primary" disabled={busy}>{$t('提交请求')}</button><button type="button" on:click={() => open = false}>{$t('取消')}</button></div></form>{/if}
   {#if error}<p class="message error" role="alert">{$t(error)}</p>{#if !items.length}<button type="button" class="secondary" on:click={() => load()}>{$t('重试')}</button>{/if}{/if}
-  {#if items.length}<ul>{#each items as item (item.id)}<li><div><span class:closed={item.status === 'closed'} class="status">{$t(item.status === 'open' ? '进行中' : item.closeReason === 'resolved' ? '已解决' : item.closeReason === 'not_needed' ? '不再需要' : '已关闭')}</span><h3>{item.title}</h3><p>{item.description}</p>{#if item.closedAt}<p>{$t('关闭人')}：{item.closedBy} · {$t('关闭时间')}：<time>{item.closedAt}</time></p>{/if}</div>{#if canWrite}<div class="actions">{#if item.status === 'open'}<button type="button" disabled={busy} on:click={() => toggle(item, 'resolved')}>{$t('已解决')}</button><button type="button" disabled={busy} on:click={() => toggle(item, 'not_needed')}>{$t('不再需要')}</button>{:else}<button type="button" disabled={busy} on:click={() => toggle(item)}>{$t('重新开启')}</button>{/if}</div>{/if}</li>{/each}</ul>{:else if !loading && !error}<p class="empty">{$t('暂无资源请求。')}</p>{/if}
+  {#if items.length}<ul>{#each items as item (item.id)}<li><div><span class:closed={item.status === 'closed'} class="status">{$t(item.status === 'open' ? '进行中' : item.closeReason === 'resolved' ? '已解决' : item.closeReason === 'not_needed' ? '不再需要' : '已关闭')}</span><h3>{item.title}</h3><p>{item.description}</p>{#if item.closedAt}<p>{$t('关闭人')}：{item.closedBy} · {$t('关闭时间')}：<time>{item.closedAt}</time></p>{/if}</div>{#if canWrite}<div class="actions">{#if item.status === 'open'}<button type="button" disabled={busy} on:click={() => toggle(item, 'resolved')}>{$t('已解决')}</button><button type="button" disabled={busy} on:click={() => toggle(item, 'not_needed')}>{$t('不再需要')}</button>{:else}<button type="button" disabled={busy} on:click={() => toggle(item)}>{$t('重新开启')}</button>{/if}</div>{/if}<button type="button" on:click={() => expanded = expanded === item.id ? '' : item.id}>{$t(expanded === item.id ? '收起评论' : '查看评论')}</button>{#if expanded === item.id}{#key item.id}<ProjectRequestComments url={`${base}/${encodeURIComponent(item.id)}/comments`} {token} />{/key}{/if}</li>{/each}</ul>{:else if !loading && !error}<p class="empty">{$t('暂无资源请求。')}</p>{/if}
   {#if loading}<p role="status">{$t('正在加载…')}</p>{/if}
   {#if hasMore}<InfiniteScroll {hasMore} {loading} {error} on:load={() => load(true)} />{/if}
 </section>
