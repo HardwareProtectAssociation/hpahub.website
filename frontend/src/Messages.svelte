@@ -1,8 +1,10 @@
 <script>
   import { onMount } from 'svelte';
+  import { get } from 'svelte/store';
   import { t } from './i18n.js';
-  import Select from './Select.svelte';
+  import MemberPicker from './MemberPicker.svelte';
   import InfiniteScroll from './InfiniteScroll.svelte';
+  import TabList from './TabList.svelte';
 
   export let token;
 
@@ -13,9 +15,10 @@
   let notice = '';
   let sending = false;
   let recipientId = '';
+  let recipientName = '';
   let subject = '';
   let content = '';
-  let members = [];
+  let ownId = '';
   let activeTab = 'inbox';
   let hasMore = false;
   let offset = 0;
@@ -30,7 +33,7 @@
       cache: 'no-store',
     });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.message || `请求失败（${response.status}）`);
+    if (!response.ok) throw new Error(body.message || get(t)('请求失败（{status}）', { status: response.status }));
     return body;
   }
 
@@ -38,9 +41,8 @@
     loading = true;
     error = '';
     try {
-      const [msgData, memberData, center] = await Promise.all([
+      const [msgData, center] = await Promise.all([
         request(`/api/hpahub/me/messages?limit=51&offset=${append ? offset : 0}`),
-        members.length ? Promise.resolve(null) : request('/api/hpahub/members'),
         request('/api/hpahub/me/center'),
       ]);
       const page = msgData.items || [];
@@ -48,7 +50,7 @@
       messages = append ? [...messages, ...page.slice(0, 50)] : page.slice(0, 50);
       offset = messages.length;
       unreadCount = msgData.unreadCount || 0;
-      if (memberData) members = (memberData.items || []).filter((m) => m.id && m.id !== center.profile.id);
+      ownId = center.profile.id;
     } catch (err) {
       error = err.message || String(err);
     } finally {
@@ -58,28 +60,28 @@
 
   async function markRead(msg) {
     if (msg.read) return;
+    error = '';
     try {
       await request(`/api/hpahub/me/messages/${msg.id}/read`, { method: 'POST' });
       msg.read = true;
       unreadCount = Math.max(0, unreadCount - 1);
-    } catch {}
+    } catch (err) { error = err.message || String(err); }
   }
 
   async function markAllRead() {
+    error = '';
     try {
       await request('/api/hpahub/me/messages/read-all', { method: 'POST' });
       messages = messages.map((m) => ({ ...m, read: true }));
       unreadCount = 0;
-    } catch {}
+    } catch (err) { error = err.message || String(err); }
   }
 
   function reply(msg) {
     replyContext = msg;
     activeTab = 'compose';
     recipientId = msg.senderId;
-    if (!members.some((member) => member.id === msg.senderId)) {
-      members = [...members, { id: msg.senderId, name: msg.senderName || msg.senderId }];
-    }
+    recipientName = msg.senderName || msg.senderId;
     subject = msg.subject ? (/^re:\s/i.test(msg.subject) ? msg.subject : `Re: ${msg.subject}`) : '';
     content = '';
     notice = '';
@@ -89,6 +91,7 @@
   function cancelReply() {
     replyContext = null;
     recipientId = '';
+    recipientName = '';
     subject = '';
     content = '';
   }
@@ -106,6 +109,8 @@
       });
       subject = '';
       content = '';
+      recipientId = '';
+      recipientName = '';
       replyContext = null;
       notice = '消息已发送。';
     } catch (err) {
@@ -129,11 +134,9 @@
   {#if error}<p class="message error" role="alert">{$t(error)}</p>{/if}
   {#if notice}<p class="message success" role="status">{$t(notice)}</p>{/if}
 
-  <nav class="message-tabs" aria-label={$t('消息分类')}>
-    <button type="button" class:active={activeTab === 'inbox'} on:click={() => activeTab = 'inbox'}>{$t('收件箱')}{#if unreadCount > 0}<span class="badge">{unreadCount}</span>{/if}</button>
-    <button type="button" class:active={activeTab === 'compose'} on:click={() => activeTab = 'compose'}>{$t('发消息')}</button>
-  </nav>
+  <TabList bind:value={activeTab} idPrefix="messages" label={$t('消息分类')} options={[{ value: 'inbox', label: `${$t('收件箱')}${unreadCount ? ` (${unreadCount})` : ''}` }, { value: 'compose', label: $t('发消息') }]} />
 
+  <div id={`messages-panel-${activeTab}`} role="tabpanel" aria-labelledby={`messages-tab-${activeTab}`} tabindex="0">
   {#if activeTab === 'compose'}
     <form class="compose-form" on:submit|preventDefault={send}>
       <h2>{replyContext ? $t('回复消息') : $t('发送消息')}</h2>
@@ -143,14 +146,16 @@
           <button type="button" class="reply-cancel" on:click={cancelReply}>{$t('取消回复')}</button>
         </div>
       {/if}
-      <div class="select-field"><span>{$t('收件人')}</span><Select bind:value={recipientId} ariaLabel={$t('选择成员')} options={[{ value: '', label: $t('选择成员') }, ...members.map((member) => ({ value: member.id, label: member.name || member.id }))]} /></div>
+      <MemberPicker {token} bind:value={recipientId} bind:selectedName={recipientName} excludeId={ownId} />
       <label>{$t('主题')}<input bind:value={subject} maxlength="200" /></label>
       <label>{$t('内容')}<textarea bind:value={content} maxlength="5000" rows="5" required></textarea></label>
       <button type="submit" class="primary" disabled={sending}>{sending ? $t('正在发送…') : $t('发送')}</button>
     </form>
   {:else}
-    {#if loading}
+    {#if loading && !messages.length}
       <p role="status">{$t('正在加载…')}</p>
+    {:else if error && !messages.length}
+      <button type="button" class="secondary" on:click={() => load()}>{$t('重试')}</button>
     {:else if !messages.length}
       <p class="empty">{$t('暂无消息。')}</p>
     {:else}
@@ -160,13 +165,13 @@
             <div class="message-head">
               <div>
                 <span class="category-tag">{msg.category === 'user' ? $t('用户消息') : msg.category === 'system' ? $t('系统通知') : $t('项目审核')}</span>
-                <strong>{msg.subject || (msg.senderName || '—')}</strong>
+                <strong>{msg.restricted ? $t('私有项目消息') : msg.subject || (msg.senderName || '—')}</strong>
               </div>
               <div class="message-head-actions">{#if !msg.read}<button type="button" class="read-button" on:click={() => markRead(msg)}>{$t('标记为已读')}</button>{/if}<time>{new Date(msg.created).toLocaleString()}</time></div>
             </div>
             {#if msg.subject}<p class="sender">{$t('来自')}：{msg.senderName || '—'}</p>{/if}
             {#if msg.projectTitle}<p class="project-ref">{$t('相关项目')}：{msg.projectTitle}</p>{/if}
-            <p class="message-content">{msg.content}</p>
+            <p class="message-content">{msg.restricted ? $t('你已无法查看此项目的消息。') : msg.content}</p>
             {#if msg.category === 'user' && msg.senderId}
               <div class="message-actions">
                 <button type="button" class="reply-button" on:click|stopPropagation={() => reply(msg)} on:keydown|stopPropagation>{$t('回复')}</button>
@@ -179,16 +184,12 @@
       {#if hasMore}<InfiniteScroll hasMore={hasMore} loading={loading} error={error} on:load={() => load(true)} />{/if}
     {/if}
   {/if}
+  </div>
 </main>
 
 <style>
   .messages-page { width: min(900px, 88%); }
   .messages-page .page-heading { margin-top: 0; }
-  .message-tabs { display: flex; gap: 6px; margin: 10px 0 22px; padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle); }
-  .message-tabs button { border: 1px solid transparent; border-radius: var(--radius-sm); background: none; padding: 8px 14px; color: var(--ink-secondary); font-size: 13px; font-weight: 500; cursor: pointer; transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
-  .message-tabs button:hover { background: var(--surface-tint); color: var(--accent-deep); }
-  .message-tabs button.active { background: linear-gradient(135deg, var(--accent), var(--accent-deep)); color: #fff; box-shadow: var(--shadow-glow); }
-  .badge { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--badge-rose); color: #fff; font-family: var(--font-mono); font-size: 11px; }
   .compose-form { display: grid; gap: 12px; padding: 22px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-sm); }
   .compose-form h2 { margin: 0; font-size: 18px; }
   .compose-form label { display: grid; gap: 5px; color: var(--ink-secondary); font-size: 13px; font-weight: 500; }

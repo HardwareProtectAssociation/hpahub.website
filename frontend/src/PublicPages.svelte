@@ -1,17 +1,20 @@
 <script>
-  import { onMount } from 'svelte';
+  export let role = 'guest';
+  import { onDestroy, onMount } from 'svelte';
   import { get } from 'svelte/store';
   import { locale, t } from './i18n.js';
   import { difficultyRank, levelRank } from './tiers.js';
   import RedactedText from './RedactedText.svelte';
   import Select from './Select.svelte';
+  import TabList from './TabList.svelte';
   import MarkdownContent from './MarkdownContent.svelte';
   import CardCanvas from './CardCanvas.svelte';
   import InfiniteScroll from './InfiniteScroll.svelte';
-  import timelineTestProjectData from './project-timeline-test-data.json';
+  import ProjectDetailWorkspace from './ProjectDetailWorkspace.svelte';
   export let pathname;
   export let token = '';
   let data = null;
+  let privateCover = '';
   let projectVersions = [];
   let latestProjectVersion = 1;
   let selectedProjectVersion = '';
@@ -50,121 +53,6 @@
   let relationBusy = '';
   let relationError = '';
   let projectContentTab = 'content';
-  const timelineTestProjectId = 'nb6bjx38dfykgu8';
-  const timelineTestProjectEnabled = import.meta.env.DEV && pathname.split('/').filter(Boolean)[1] === timelineTestProjectId;
-  function timelineLocalDate(timestamp) {
-    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(timestamp)).map((part) => [part.type, part.value]));
-    return `${parts.year}-${parts.month}-${parts.day}`;
-  }
-  const timelineDayMs = 24 * 60 * 60 * 1000;
-  const timelineTodayDate = timelineLocalDate(Date.now());
-  const timelineTodayStart = Date.parse(`${timelineTodayDate}T00:00:00+08:00`);
-  const timelineTodayAt = `${timelineTodayDate}T00:00:00+08:00`;
-  const timelineStart = timelineTestProjectEnabled ? Date.parse(`${timelineTestProjectData.start}T00:00:00+08:00`) : timelineTodayStart - 10 * timelineDayMs;
-  const timelineEnd = timelineTestProjectEnabled ? Date.parse(`${timelineTestProjectData.end}T00:00:00+08:00`) : timelineTodayStart + 10 * timelineDayMs;
-  const timelineTicks = [timelineStart, timelineStart + (timelineEnd - timelineStart) / 3, timelineStart + (timelineEnd - timelineStart) * 2 / 3, timelineEnd].map((time) => new Date(time).toISOString());
-  const timelineDayTicks = Array.from({ length: Math.round((timelineEnd - timelineStart) / timelineDayMs) + 1 }, (_, day) => new Date(timelineStart + day * timelineDayMs).toISOString());
-  const timelineBranchColors = ['#6D28D9', '#7C3AED', '#8B5CF6', '#A78BFA', '#4338CA', '#4F46E5', '#6366F1', '#1E40AF', '#1D4ED8', '#2563EB', '#3B82F6', '#60A5FA', '#075985', '#0284C7', '#0EA5E9', '#06B6D4', '#D97706', '#F59E0B', '#EAB308', '#FBBF24'];
-  const timelineLaneStep = 88;
-  const timelineLegacyColors = { mint: '#57a77a', peach: '#d47e51', lilac: '#9271bd', blue: '#5485c0' };
-  let timelineCycleMode = 'fixed';
-  let timelineSequence = 5;
-  let timelineEventFormOpen = false;
-  let timelineManagerOpen = false;
-  let timelineEventKind = 'independent';
-  let timelineEventParentId = timelineTestProjectEnabled ? 'T08' : '3';
-  let timelineEventColor = timelineBranchColors[0];
-  let timelineEventTitle = '';
-  let timelineEventStartedAt = timelineInputValue(0, 9);
-  let timelineEventExpectedEndAt = timelineInputValue(4, 17);
-  let timelineEventFormError = '';
-  let timelineManageBranchId = timelineTestProjectEnabled ? 'T08' : '3';
-  let timelineManageAction = 'progress';
-  let timelineManageEventAt = '';
-  let timelineManageStatus = 'smooth';
-  let timelineProgressTitle = '';
-  let timelineProgressAt = timelineInputValue(0, 10);
-  let timelineProgressComment = '';
-  let timelineProgressCompletes = false;
-  let timelineManageError = '';
-  const timelineTestAssignees = {
-    planning: { name: '林岚', initials: '岚' }, hardware: { name: '林岚', initials: '岚' }, procurement: { name: '林岚', initials: '岚' }, logistics: { name: '林岚', initials: '岚' },
-    manufacturing: { name: '周禾', initials: '禾' }, mechanical: { name: '周禾', initials: '禾' }, assembly: { name: '周禾', initials: '禾' },
-    firmware: { name: '陈屿', initials: '屿' }, software: { name: '陈屿', initials: '屿' },
-  };
-  const timelineTestCategoryNames = { planning: '计划', hardware: '硬件', procurement: '采购', logistics: '物流', manufacturing: '制造', firmware: '固件', software: '软件', mechanical: '结构', assembly: '装配' };
-  const timelineTestMemberColors = { 林岚: timelineBranchColors[17], 周禾: timelineBranchColors[2], 陈屿: timelineBranchColors[15] };
-  const timelineTechnicalCategories = new Set(['planning', 'hardware', 'manufacturing', 'firmware', 'software', 'mechanical', 'assembly']);
-  function timelineCategoryZone(category) { return timelineTechnicalCategories.has(category) ? 'technical' : 'auxiliary'; }
-  function timelineTaskTimestamp(date, hour) {
-    return new Date(`${date}T${String(hour).padStart(2, '0')}:00:00+08:00`).toISOString();
-  }
-  function timelineImportedBranches() {
-    const tasksById = new Map(timelineTestProjectData.tasks.map((task) => [task.id, task]));
-    const memberColors = new Map(timelineTestProjectData.tasks.map((task) => [task.id, timelineTestMemberColors[timelineTestAssignees[task.category]?.name] || timelineBranchColors[0]]));
-    const laneEnds = { technical: [], auxiliary: [] };
-    const lanes = new Map();
-    [...timelineTestProjectData.tasks].sort((left, right) => left.start.localeCompare(right.start) || left.end.localeCompare(right.end)).forEach((task) => {
-      const zone = timelineCategoryZone(task.category);
-      let laneIndex = laneEnds[zone].findIndex((laneEnd) => laneEnd < task.start);
-      if (laneIndex < 0) laneIndex = laneEnds[zone].length;
-      laneEnds[zone][laneIndex] = task.end;
-      lanes.set(task.id, { zone, laneIndex });
-    });
-    return timelineTestProjectData.tasks.map((task) => {
-      const progress = Number(task.progress) || 0;
-      const dependencies = task.dependencies || [];
-      const finishToStartDependencies = dependencies.filter((dependency) => dependency.type === 'FS');
-      const unresolvedDependencies = finishToStartDependencies.filter((dependency) => Number(tasksById.get(dependency.id)?.progress) < 100);
-      const status = progress >= 100 ? 'completed' : progress > 0 ? 'active' : unresolvedDependencies.length ? 'waiting' : 'planned';
-      const assignee = timelineTestAssignees[task.category] || { name: '项目成员', initials: '员' };
-      const startAt = timelineTaskTimestamp(task.start, 9);
-      const endAt = timelineTaskTimestamp(task.end, 17);
-      const dependencyText = dependencies.map((dependency) => {
-        const predecessor = tasksById.get(dependency.id);
-        return `${predecessor?.name || dependency.id} (${dependency.type}${dependency.lag ? ` +${dependency.lag}d` : ''})`;
-      }).join('、');
-      const comment = `${timelineTestCategoryNames[task.category] || task.category} · 进度 ${progress}%${dependencyText ? ` · 前置：${dependencyText}` : ''}`;
-      const events = status === 'waiting' ? [] : [{ at: startAt, title: progress > 0 ? '开始任务' : '预计开始', comment, custom: true, titleKey: progress === 0, planned: progress === 0, status: progress > 0 ? 'completed' : 'smooth', startMarker: true }];
-      if (status === 'completed') events.push({ at: endAt, title: '任务完成', comment, custom: true, status: 'completed', completion: true, endMarker: true });
-      else events.push({ at: endAt, title: '预计完成', comment, custom: true, planned: true, completion: true, status: 'smooth' });
-      const unresolvedDependency = unresolvedDependencies[0] || finishToStartDependencies[0];
-      return {
-        id: task.id, sourceId: task.id, side: 'right', zone: lanes.get(task.id).zone, lane: lanes.get(task.id).laneIndex, name: assignee.name, initials: assignee.initials,
-        color: 'custom', colorHex: memberColors.get(task.id), title: task.name, customTitle: true,
-        category: task.category, progress, dependencies, kind: finishToStartDependencies.length ? 'continuous' : 'independent', status,
-        startedAt: status === 'waiting' ? '' : startAt, endedAt: status === 'completed' ? endAt : '',
-        plannedStartAt: status === 'waiting' ? startAt : '', expectedEndAt: status === 'completed' ? '' : endAt,
-        dependsOn: status === 'waiting' ? unresolvedDependency?.id : undefined, collapsed: false, events,
-      };
-    });
-  }
-  let demoTimelineBranches = timelineTestProjectEnabled ? timelineImportedBranches() : [
-    { id: 1, side: 'right', lane: 20, name: '林岚', initials: '岚', color: 'mint', title: '设计主控板', kind: 'independent', status: 'completed', startedAt: timelineSampleTime(-9, 9, 15), endedAt: timelineSampleTime(-6, 18), events: [
-      { at: timelineSampleTime(-9, 9, 15), title: '拆分电路设计任务', comment: '先完成供电与接口方案。', status: 'completed' },
-      { at: timelineSampleTime(-7, 16, 40), title: '提交原理图初稿', comment: '接口定义已同步给固件组。', status: 'completed' },
-      { at: timelineSampleTime(-7, 19, 20), title: '确认接口封装清单', comment: '和结构组核对了连接器规格。', status: 'completed' },
-      { at: timelineSampleTime(-6, 11, 30), title: '完成设计评审', comment: '评审通过，进入打样。', status: 'completed' },
-    ] },
-    { id: 2, side: 'right', lane: 41, name: '周禾', initials: '禾', color: 'peach', title: '机身结构打样', kind: 'independent', status: 'completed', startedAt: timelineSampleTime(-7, 14, 20), endedAt: timelineSampleTime(-1, 17, 45), events: [
-      { at: timelineSampleTime(-7, 14, 20), title: '建立三维结构模型', comment: '预留主板安装和走线空间。', status: 'completed' },
-      { at: timelineSampleTime(-4, 10, 30), title: '打印第一版外壳', comment: '准备检查卡扣和装配间隙。', status: 'completed' },
-      { at: timelineSampleTime(-1, 16, 10), title: '完成装配测试', comment: '调整卡扣后，结构方案定稿。', status: 'completed' },
-    ] },
-    { id: 3, side: 'right', lane: 62, name: '陈屿', initials: '屿', color: 'lilac', title: '固件基础功能', kind: 'independent', status: 'active', startedAt: timelineSampleTime(-3, 8, 50), endedAt: '', collapsed: false, events: [
-      { at: timelineSampleTime(-3, 8, 50), title: '搭建固件工程框架', comment: '基础构建流程已跑通。', status: 'completed' },
-      { at: timelineSampleTime(-1, 20, 15), title: '调通传感器驱动', comment: '传感器采样偶发丢包，正在定位。', status: 'blocked' },
-      { at: timelineSampleTime(0, 11, 30), title: '完成传感器采样稳定性测试', comment: '连续运行测试通过，进入软硬件联调。', status: 'smooth' },
-      { at: timelineSampleTime(2, 9, 40), title: '开始软硬件联调', comment: '需要结构组协助确认主板样件到位时间。', planned: true, status: 'smooth' },
-      { at: timelineSampleTime(4, 14), title: '完成固件联调', comment: '预计与主板完成接口联调。', planned: true, completion: true, status: 'smooth' },
-    ] },
-    { id: 5, side: 'right', lane: 83, name: '林岚', initials: '岚', color: 'lilac', title: '后续整机联调', kind: 'continuous', status: 'waiting', dependsOn: 3, plannedStartAt: timelineSampleTime(5, 12), expectedEndAt: timelineSampleTime(10, 17), startedAt: '', endedAt: '', events: [] },
-  ];
-  let timelineLayout = { positions: new Map(), height: 1760 };
-  let timelineZoneLanes = { technical: new Set(), auxiliary: new Set() };
-  $: timelineZoneLanes = timelineVisibleZoneLanes(demoTimelineBranches);
-  $: timelineLayout = timelineDayLayout(demoTimelineBranches, 32);
-  $: timelineParticipantItems = [...new Map(demoTimelineBranches.map((branch) => [branch.name, { name: branch.name, initials: branch.initials, color: timelineBranchColor(branch) }])).values()];
   let activeTab = 'completed';
   let loading = true;
   let errorParams = {};
@@ -175,441 +63,17 @@
   let memberOffset = 0;
   let memberHasMore = false;
   let memberLoading = false;
+  let memberPageError = '';
+  let projectParticipants = [];
+  let participantOffset = 0;
+  let participantHasMore = false;
+  let participantLoading = false;
+  let participantError = '';
   const parts = pathname.split('/').filter(Boolean);
   const section = parts[0];
   const id = parts[1];
   const pageAction = parts[2];
   const translate = (key, params = {}) => get(t)(key, params);
-  function timelineBranchColor(branch) { return branch.colorHex || timelineLegacyColors[branch.color] || timelineLegacyColors.blue; }
-  function timelineEventParentColor() {
-    const parent = demoTimelineBranches.find((branch) => String(branch.id) === timelineEventParentId);
-    return parent ? timelineBranchColor(parent) : timelineEventColor;
-  }
-  function timelineSampleTime(dayOffset, hour = 0, minute = 0) {
-    return new Date(timelineTodayStart + dayOffset * timelineDayMs + hour * 60 * 60 * 1000 + minute * 60 * 1000).toISOString();
-  }
-  function timelineInputValue(dayOffset, hour = 0) {
-    return `${timelineDayKey(timelineSampleTime(dayOffset, hour))}T${String(hour).padStart(2, '0')}:00`;
-  }
-  function timelineBranchFutureStart(branch) {
-    const startAt = timelineBranchStart(branch);
-    return Date.parse(startAt) > timelineTodayStart ? startAt : timelineTodayAt;
-  }
-  function timelineBranchSolidEnd(branch) {
-    return branch.endedAt || (branch.status === 'active' ? timelineBranchFutureStart(branch) : branch.startedAt);
-  }
-  function timelineBranchDisplayEnd(branch) {
-    if (branch.endedAt) return branch.endedAt;
-    return timelineForecastCompletion(branch)?.at || branch.expectedEndAt || timelineTodayAt;
-  }
-  function timelinePosition(timestamp) {
-    const time = timestamp ? Date.parse(`${timelineDayKey(timestamp)}T00:00:00+08:00`) : timelineStart;
-    const index = Number.isFinite(time) ? Math.max(0, Math.min(timelineDayTicks.length - 1, Math.round((time - timelineStart) / timelineDayMs))) : 0;
-    return `${timelineLayout.positions.get(timelineDayKey(timelineDayTicks[index])) || 0}px`;
-  }
-  function timelineDayLayout(branches, daySpacing) {
-    const positions = new Map();
-    let height = 100;
-    timelineDayTicks.forEach((tick) => {
-      const day = timelineDayKey(tick);
-      const concurrentEvents = branches.filter((branch) => {
-        const start = timelineDayKey(branch.startedAt || branch.plannedStartAt || timelineTicks[0]);
-        const end = timelineDayKey(branch.endedAt || branch.expectedEndAt || timelineTicks[3]);
-        return start <= day && end >= day;
-      }).length;
-      positions.set(day, height);
-      height += daySpacing + Math.min(24, Math.max(0, concurrentEvents - 2) * 6);
-    });
-    return { positions, height };
-  }
-  function timelineDayKey(timestamp) {
-    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(timestamp)).map((part) => [part.type, part.value]));
-    return `${parts.year}-${parts.month}-${parts.day}`;
-  }
-  function timelineEventGroups(branch) {
-    const groups = new Map();
-    branch.events.filter((event) => !event.startMarker && !event.endMarker).forEach((event) => {
-      const day = timelineDayKey(event.at);
-      if (!groups.has(day)) groups.set(day, { day, at: event.at, events: [] });
-      groups.get(day).events.push(event);
-    });
-    return [...groups.values()]
-      .map((group) => ({ ...group, events: group.events.sort((left, right) => Date.parse(left.at) - Date.parse(right.at)) }))
-      .sort((left, right) => left.day.localeCompare(right.day));
-  }
-  function timelineEventGroupStatus(group) {
-    return ['help', 'blocked', 'smooth', 'completed'].find((status) => group.events.some((event) => event.status === status)) || 'smooth';
-  }
-  function timelineEventGroupPlanned(group) { return group.events.every((event) => event.planned); }
-  function timelineEventGroupPlannedCompletion(group) { return group.events.some((event) => event.planned && event.completion); }
-  function timelineMainAxisSegments(branches) {
-    const rows = new Map();
-    const addEndpoint = (branch, at) => {
-      if (!at) return;
-      const day = timelineDayKey(at);
-      if (day === timelineTodayDate) return;
-      if (!rows.has(day)) rows.set(day, new Map());
-      rows.get(day).set(String(branch.id), { id: branch.id, lane: timelineDisplayLane(branch), color: timelineBranchColor(branch) });
-    };
-    branches.filter((branch) => branch.status !== 'waiting').forEach((branch) => {
-      const eventGroups = timelineEventGroups(branch);
-      const plannedCompletionDays = new Set(eventGroups.filter(timelineEventGroupPlannedCompletion).map((group) => group.day));
-      const addBranchEndpoint = (at) => {
-        if (at && !plannedCompletionDays.has(timelineDayKey(at))) addEndpoint(branch, at);
-      };
-      addBranchEndpoint(branch.startedAt);
-      addBranchEndpoint(branch.endedAt);
-      if (!branch.collapsed) eventGroups.filter((group) => !timelineEventGroupPlannedCompletion(group)).forEach((group) => addBranchEndpoint(group.at));
-    });
-    return [...rows].flatMap(([day, endpoints]) => {
-      let previousLane = null;
-      return [...endpoints.values()].sort((left, right) => left.lane - right.lane).map((endpoint) => {
-        const segment = {
-          key: `${day}:${endpoint.id}`,
-          day,
-          color: endpoint.color,
-          left: previousLane === null ? 'var(--axis-x)' : `max(var(--axis-x), ${previousLane}px)`,
-          width: previousLane === null
-            ? `max(0px, calc(${endpoint.lane}px - var(--axis-x)))`
-            : `max(0px, calc(${endpoint.lane}px - max(var(--axis-x), ${previousLane}px)))`,
-        };
-        previousLane = endpoint.lane;
-        return segment;
-      });
-    });
-  }
-  function timelineTime(timestamp) {
-    return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(timestamp));
-  }
-  function timelineDate(timestamp) {
-    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(timestamp)).map((part) => [part.type, part.value]));
-    return `${parts.month}/${parts.day} ${parts.hour}:${parts.minute}`;
-  }
-  function timelineDay(timestamp) { return timelineDate(timestamp).slice(0, 5); }
-  function timelineWaitingParentPoint(branch, waitingBranch) {
-    const dependency = waitingBranch.dependencies?.find((item) => String(item.id) === String(branch.id));
-    if (dependency?.type === 'SS') return new Date(Date.parse(branch.startedAt) + Number(dependency.lag || 0) * timelineDayMs).toISOString();
-    return branch.endedAt || timelineForecastCompletion(branch)?.at || branch.events.filter((event) => !event.planned).at(-1)?.at || branch.startedAt || branch.expectedEndAt;
-  }
-  function timelineWaitingPoint(branch, waitingBranch) {
-    const parentPointAt = timelineWaitingParentPoint(branch, waitingBranch) || waitingBranch.plannedStartAt || timelineTodayAt;
-    const parentPoint = Date.parse(parentPointAt);
-    return Date.parse(waitingBranch.plannedStartAt || parentPointAt) > parentPoint ? waitingBranch.plannedStartAt : parentPointAt;
-  }
-  function timelineForecastCompletion(branch) {
-    return branch.events.find((event) => event.planned && event.completion);
-  }
-  function timelineForecastEnd(branch) {
-    return timelineForecastCompletion(branch)?.at || branch.expectedEndAt || timelineTodayAt;
-  }
-  function timelineForecastLabel(branch, completionLabel, expectedEndLabel, deadlineLabel, longTermLabel, unspecifiedLabel) {
-    if (timelineForecastCompletion(branch)) return `${completionLabel} ${timelineDate(timelineForecastEnd(branch))}`;
-    if (branch.expectedEndAt) return `${expectedEndLabel} ${timelineDate(timelineForecastEnd(branch))}`;
-    return timelineCycleMode === 'fixed'
-      ? `${deadlineLabel} ${timelineDate(timelineTicks[3])}`
-      : timelineCycleMode === 'long-term' ? longTermLabel : unspecifiedLabel;
-  }
-  function timelineInputTimestamp(value) {
-    return value ? new Date(`${value}:00+08:00`).toISOString() : '';
-  }
-  function timelineLane(zone) {
-    const used = new Set(demoTimelineBranches.filter((branch) => timelineBranchZone(branch) === zone).map((branch) => branch.lane));
-    let lane = 0;
-    while (used.has(lane)) lane += 1;
-    return lane;
-  }
-  function timelineDisplayLane(branch) {
-    const zone = timelineBranchZone(branch);
-    const zoneStart = zone === 'technical' ? 184 : timelineZoneStart('auxiliary');
-    if (branch.collapsed) {
-      const collapsedBefore = demoTimelineBranches
-        .filter((item) => timelineBranchZone(item) === zone && item.collapsed)
-        .sort(timelineBranchStartOrder)
-        .findIndex((item) => item.id === branch.id);
-      return (zone === 'technical' ? 184 : zoneStart) + collapsedBefore * 36;
-    }
-    if (branch.status === 'waiting') {
-      const dependencyId = branch.dependsOn || branch.dependencies?.find((dependency) => dependency.type === 'FS')?.id;
-      const parent = demoTimelineBranches.find((item) => String(item.id) === String(dependencyId));
-      if (parent && timelineBranchZone(parent) === zone && timelineCanContinueInLane(parent, branch)) return timelineDisplayLane(parent);
-    }
-    const expandedBefore = timelineExpandedZoneBranches(zone).findIndex((item) => item.id === branch.id);
-    return zoneStart + expandedBefore * timelineLaneStep;
-  }
-  function timelineCanContinueInLane(parent, waitingBranch) {
-    const intervalOverlaps = (left, right) => {
-      const leftStart = timelineDayKey(timelineBranchStart(left));
-      const leftEnd = timelineDayKey(timelineBranchDisplayEnd(left));
-      const rightStart = timelineDayKey(timelineBranchStart(right));
-      const rightEnd = timelineDayKey(timelineBranchDisplayEnd(right));
-      return leftStart <= rightEnd && rightStart <= leftEnd;
-    };
-    if (intervalOverlaps(parent, waitingBranch)) return false;
-    return !demoTimelineBranches.some((item) => {
-      if (item.id === waitingBranch.id || item.status !== 'waiting' || timelineBranchZone(item) !== timelineBranchZone(parent)) return false;
-      const dependencyId = item.dependsOn || item.dependencies?.find((dependency) => dependency.type === 'FS')?.id;
-      return String(dependencyId) === String(parent.id) && intervalOverlaps(item, waitingBranch);
-    });
-  }
-  function timelineExpandedZoneBranches(zone) {
-    const branches = demoTimelineBranches.filter((item) => timelineBranchZone(item) === zone && (item.status !== 'waiting' || timelineTestProjectEnabled) && !item.collapsed);
-    const waiting = branches.filter((item) => item.status === 'waiting').sort(timelineBranchStartOrder);
-    const children = new Map();
-    for (const branch of waiting) {
-      const dependencyId = branch.dependsOn || branch.dependencies?.find((dependency) => dependency.type === 'FS')?.id;
-      const parent = branches.find((item) => String(item.id) === String(dependencyId));
-      if (!parent) continue;
-      const key = String(parent.id);
-      children.set(key, [...(children.get(key) || []), branch]);
-    }
-    for (const siblings of children.values()) siblings.sort(timelineBranchStartOrder);
-
-    const ordered = [];
-    const visited = new Set();
-    const appendWithWaitingChildren = (branch) => {
-      const key = String(branch.id);
-      if (visited.has(key)) return;
-      visited.add(key);
-      ordered.push(branch);
-      (children.get(key) || []).forEach(appendWithWaitingChildren);
-    };
-    branches.filter((item) => item.status !== 'waiting').sort(timelineBranchStartOrder).forEach(appendWithWaitingChildren);
-    waiting.forEach(appendWithWaitingChildren);
-    return ordered;
-  }
-  function timelineDisplayLaneCount() {
-    return Math.max(1, timelineZoneLanes.technical.size) + Math.max(1, timelineZoneLanes.auxiliary.size) + 1;
-  }
-  function timelineBranchZone(branch) {
-    return branch.zone || (branch.category ? timelineCategoryZone(branch.category) : 'technical');
-  }
-  function timelineVisibleZoneLanes(branches) {
-    const visible = branches.filter((branch) => (branch.status !== 'waiting' || timelineTestProjectEnabled) && !branch.collapsed);
-    return {
-      technical: new Set(visible.filter((branch) => timelineBranchZone(branch) === 'technical').map((branch) => branch.id)),
-      auxiliary: new Set(visible.filter((branch) => timelineBranchZone(branch) === 'auxiliary').map((branch) => branch.id)),
-    };
-  }
-  function timelineBranchStart(branch) {
-    return branch.startedAt || branch.plannedStartAt || branch.events?.[0]?.at || '';
-  }
-  function timelineBranchStartOrder(left, right) {
-    return timelineBranchStart(left).localeCompare(timelineBranchStart(right)) || left.lane - right.lane || String(left.id).localeCompare(String(right.id));
-  }
-  function timelineZoneStart(zone) {
-    return zone === 'technical' ? 184 : 400 + Math.max(1, timelineZoneLanes.technical.size) * timelineLaneStep;
-  }
-  function timelineZoneWidth(zone) {
-    return Math.max(timelineLaneStep, timelineZoneLanes[zone].size * timelineLaneStep);
-  }
-  function timelineHorizontalScroll(node) {
-    const topScroll = node.querySelector('.timeline-scroll-top');
-    const chartScroll = node.querySelector('.timeline-scroll');
-    const chart = chartScroll.querySelector('.timeline-chart');
-    const spacer = topScroll.firstElementChild;
-    let pendingSyncTarget = null;
-    let pendingSyncLeft = 0;
-    let axisFrame = 0;
-    const syncScroll = (source, target) => {
-      if (pendingSyncTarget === source) {
-        const isEcho = Math.abs(source.scrollLeft - pendingSyncLeft) < 0.5;
-        pendingSyncTarget = null;
-        if (isEcho) return;
-      }
-      if (Math.abs(target.scrollLeft - source.scrollLeft) < 0.5) return;
-      pendingSyncTarget = target;
-      pendingSyncLeft = source.scrollLeft;
-      target.scrollLeft = pendingSyncLeft;
-    };
-    const syncFromTop = () => syncScroll(topScroll, chartScroll);
-    const syncFromChart = () => syncScroll(chartScroll, topScroll);
-    const keepAxisVisible = () => {
-      if (axisFrame) return;
-      axisFrame = requestAnimationFrame(() => {
-        axisFrame = 0;
-        chart.style.setProperty('--scroll-left', `${chartScroll.scrollLeft}px`);
-      });
-    };
-    const updateWidth = () => {
-      spacer.style.width = `${chart.scrollWidth}px`;
-      keepAxisVisible();
-    };
-    const resizeObserver = new ResizeObserver(updateWidth);
-    resizeObserver.observe(chart);
-    resizeObserver.observe(chartScroll);
-    topScroll.addEventListener('scroll', syncFromTop, { passive: true });
-    chartScroll.addEventListener('scroll', syncFromChart, { passive: true });
-    chartScroll.addEventListener('scroll', keepAxisVisible, { passive: true });
-    keepAxisVisible();
-    updateWidth();
-    return {
-      destroy() {
-        resizeObserver.disconnect();
-        cancelAnimationFrame(axisFrame);
-        topScroll.removeEventListener('scroll', syncFromTop);
-        chartScroll.removeEventListener('scroll', syncFromChart);
-        chartScroll.removeEventListener('scroll', keepAxisVisible);
-      },
-    };
-  }
-  function portalToBody(node) {
-    if (typeof document !== 'undefined') document.body.appendChild(node);
-    return { destroy: () => node.remove() };
-  }
-  function openTimelineEventForm() {
-    timelineEventFormError = '';
-    timelineEventFormOpen = true;
-  }
-  function setDemoTimelineEventStatus(branchId, eventAt, status) {
-    demoTimelineBranches = demoTimelineBranches.map((branch) => branch.id !== branchId ? branch : {
-      ...branch,
-      events: branch.events.map((event) => event.at === eventAt ? { ...event, status } : event),
-    });
-  }
-  function endDemoBranch(branchId) {
-    const branch = demoTimelineBranches.find((item) => item.id === branchId);
-    if (!branch || branch.status !== 'active') return;
-    const lastEventAt = Date.parse(branch.events.filter((event) => !event.planned).at(-1)?.at || branch.startedAt);
-    const periodCap = timelineCycleMode === 'fixed' ? timelineEnd - 60 * 1000 : Number.POSITIVE_INFINITY;
-    const endedAt = new Date(Math.min(lastEventAt + 30 * 60 * 1000, periodCap)).toISOString();
-    const completedBranches = demoTimelineBranches.map((item) => {
-      if (item.id === branchId) return { ...item, events: item.events.filter((event) => !event.planned), endedAt, status: 'completed' };
-      return item;
-    });
-    demoTimelineBranches = completedBranches.map((item) => {
-      if (item.status === 'waiting' && (item.dependsOn === branchId || item.dependencies?.some((dependency) => String(dependency.id) === String(branchId)))) {
-        const unresolvedDependencies = item.dependencies?.filter((dependency) => dependency.type === 'FS' && completedBranches.find((candidate) => String(candidate.id) === String(dependency.id))?.status !== 'completed') || [];
-        if (unresolvedDependencies.length) return { ...item, dependsOn: unresolvedDependencies[0].id };
-        const nextStartedAt = new Date(Math.max(Date.parse(endedAt), Date.parse(item.plannedStartAt || endedAt))).toISOString();
-        return {
-          ...item,
-          dependsOn: undefined,
-          status: 'active',
-          startedAt: nextStartedAt,
-          events: [
-            { at: nextStartedAt, title: translate('开始记录'), comment: translate('前置事件完成，连续任务已启动。'), status: 'smooth', startMarker: true },
-          ],
-        };
-      }
-      return item;
-    });
-  }
-  function createDemoTimelineEvent() {
-    const startedAt = timelineInputTimestamp(timelineEventStartedAt);
-    const expectedEndAt = timelineInputTimestamp(timelineEventExpectedEndAt);
-    if (!timelineEventTitle.trim() || !startedAt || !expectedEndAt || Date.parse(expectedEndAt) <= Date.parse(startedAt)) {
-      timelineEventFormError = translate('预计结束时间需晚于开始时间。');
-      return;
-    }
-    timelineSequence += 1;
-    const id = timelineSequence;
-    const title = timelineEventTitle.trim();
-    let branch;
-    if (timelineEventKind === 'continuous') {
-      const parent = demoTimelineBranches.find((item) => String(item.id) === timelineEventParentId);
-      if (!parent || parent.status === 'waiting') {
-        timelineEventFormError = translate('请选择前置事件。');
-        timelineSequence -= 1;
-        return;
-      }
-      const plannedStartAt = startedAt;
-      const activeStartAt = parent.status === 'completed'
-        ? new Date(Math.max(Date.parse(parent.endedAt || plannedStartAt), Date.parse(plannedStartAt))).toISOString()
-        : '';
-      const side = 'right';
-      const zone = timelineBranchZone(parent);
-      branch = {
-        id, side, zone, lane: timelineLane(zone), name: '你', initials: '你', color: 'custom', colorHex: timelineBranchColor(parent), title, customTitle: true, kind: 'continuous',
-        status: activeStartAt ? 'active' : 'waiting', dependsOn: parent.id, plannedStartAt, startedAt: activeStartAt, expectedEndAt, endedAt: '', collapsed: false,
-        events: activeStartAt ? [{ at: activeStartAt, title: translate('开始记录'), comment: translate('从这里记录这项工作的进展。'), status: 'smooth', startMarker: true }] : [],
-      };
-    } else {
-      const side = 'right';
-      const zone = 'technical';
-      branch = {
-        id, side, zone, lane: timelineLane(zone), name: '你', initials: '你', color: 'custom', colorHex: timelineEventColor, title, customTitle: true, kind: 'independent', status: 'active',
-        startedAt, expectedEndAt, endedAt: '', collapsed: false,
-        events: [{ at: startedAt, title: translate('开始记录'), comment: translate('从这里记录这项工作的进展。'), status: 'smooth', startMarker: true }],
-      };
-    }
-    demoTimelineBranches = [...demoTimelineBranches, branch];
-    timelineEventTitle = '';
-    timelineEventFormOpen = false;
-    timelineEventFormError = '';
-  }
-  function openTimelineManager() {
-    selectTimelineManagedBranch(demoTimelineBranches.find((branch) => branch.status === 'active')?.id || '');
-    timelineManageError = '';
-    timelineManagerOpen = true;
-  }
-  function selectTimelineManagedBranch(branchId) {
-    timelineManageBranchId = String(branchId);
-    const firstEvent = demoTimelineBranches.find((branch) => String(branch.id) === timelineManageBranchId)?.events[0];
-    timelineManageEventAt = firstEvent?.at || '';
-    timelineManageStatus = firstEvent?.status || 'smooth';
-  }
-  function selectTimelineManagedStatusEvent(eventAt) {
-    timelineManageEventAt = eventAt;
-    const branch = demoTimelineBranches.find((item) => String(item.id) === timelineManageBranchId);
-    timelineManageStatus = branch?.events.find((event) => event.at === eventAt)?.status || 'smooth';
-  }
-  function updateManagedEventStatus() {
-    const branch = demoTimelineBranches.find((item) => String(item.id) === timelineManageBranchId);
-    if (!branch || !timelineManageEventAt) {
-      timelineManageError = translate('请选择要更新状态的事件卡片。');
-      return;
-    }
-    setDemoTimelineEventStatus(branch.id, timelineManageEventAt, timelineManageStatus);
-    timelineManagerOpen = false;
-    timelineManageError = '';
-  }
-  function addManagedProgress() {
-    const branch = demoTimelineBranches.find((item) => String(item.id) === timelineManageBranchId);
-    const at = timelineInputTimestamp(timelineProgressAt);
-    if (!branch || branch.status !== 'active' || !timelineProgressTitle.trim() || !at) {
-      timelineManageError = translate('请选择进行中的事件并填写进展名称。');
-      return;
-    }
-    demoTimelineBranches = demoTimelineBranches.map((item) => item.id !== branch.id ? item : {
-      ...item,
-      events: [...item.events, { at, title: timelineProgressTitle.trim(), comment: timelineProgressComment.trim(), custom: true, status: 'smooth' }].sort((left, right) => Date.parse(left.at) - Date.parse(right.at)),
-    });
-    timelineProgressTitle = '';
-    timelineProgressComment = '';
-    timelineManagerOpen = false;
-    timelineManageError = '';
-  }
-  function addManagedForecast() {
-    const branch = demoTimelineBranches.find((item) => String(item.id) === timelineManageBranchId);
-    const at = timelineInputTimestamp(timelineProgressAt);
-    if (!branch || branch.status !== 'active' || !timelineProgressTitle.trim() || !at) {
-      timelineManageError = translate('请选择进行中的事件并填写进展名称。');
-      return;
-    }
-    demoTimelineBranches = demoTimelineBranches.map((item) => item.id !== branch.id ? item : {
-      ...item,
-      expectedEndAt: timelineProgressCompletes ? at : item.expectedEndAt,
-      events: [
-        ...item.events.map((entry) => timelineProgressCompletes && entry.planned ? { ...entry, completion: false } : entry),
-        { at, title: timelineProgressTitle.trim(), comment: timelineProgressComment.trim(), custom: true, planned: true, status: 'smooth', completion: timelineProgressCompletes },
-      ].sort((left, right) => Date.parse(left.at) - Date.parse(right.at)),
-    });
-    timelineProgressTitle = '';
-    timelineProgressComment = '';
-    timelineProgressCompletes = false;
-    timelineManagerOpen = false;
-    timelineManageError = '';
-  }
-  function completeManagedEvent() {
-    const branch = demoTimelineBranches.find((item) => String(item.id) === timelineManageBranchId);
-    if (!branch || branch.status !== 'active') {
-      timelineManageError = translate('请选择进行中的事件。');
-      return;
-    }
-    endDemoBranch(branch.id);
-    timelineManagerOpen = false;
-    timelineManageError = '';
-  }
   $: projectInfo = projectVersionSnapshot || data || {};
   $: relationshipMembers = (data?.members || []).filter((member) => !data?.ownerId || member.id !== data.ownerId);
   $: projectVersionOptions = projectVersions.map((version) => ({
@@ -637,25 +101,30 @@
       return;
     }
     try {
-      const endpoint = section === 'community' ? 'members' : 'projects';
-      const response = await fetch(`/api/hpahub/${endpoint}${id ? '/' + encodeURIComponent(id) : ''}`, {
+      const endpoint = section === 'community' ? `members${id ? '/' + encodeURIComponent(id) : ''}` : id && pageAction !== 'content' ? `projects/${encodeURIComponent(id)}/home` : `projects${id ? '/' + encodeURIComponent(id) : ''}`;
+      const response = await fetch(`/api/hpahub/${endpoint}`, {
         cache: 'no-store',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!response.ok) { error = response.status === 404 ? '内容不存在或未公开。' : '加载失败（{status}）'; errorParams = { status: response.status }; return; }
       data = await response.json();
       if (section === 'showcase' && id) {
-        await loadPublicProjectVersions();
-        if (token) {
-          await loadManagement();
+        if (data.private && data.coverUrl && token) {
+          const cover = await fetch(data.coverUrl, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+          if (cover.ok) privateCover = URL.createObjectURL(await cover.blob());
         }
-        if (data.canApply && token) {
+        if (pageAction === 'content') {
+          await loadPublicProjectVersions();
+          if (token) await loadManagement();
+        }
+        if (pageAction === 'apply' && data.canApply && token) {
           try {
             const response = await fetch('/api/hpahub/me/center', { cache: 'no-store', headers: { Authorization: `Bearer ${token}` } });
             if (!response.ok) throw new Error();
             identityOptions = (await response.json()).identityOptions || [];
           } catch { applyError = '身份列表加载失败，请刷新页面重试。'; }
         }
+        if (!pageAction) await loadProjectParticipants();
       }
       if (section === 'community' && id) {
         const candidates = [
@@ -668,6 +137,24 @@
       }
     } catch (e) { error = e.message; } finally { loading = false; }
   });
+  onDestroy(() => { if (privateCover) URL.revokeObjectURL(privateCover); });
+  async function loadProjectParticipants() {
+    if (participantLoading || (participantOffset > 0 && !participantHasMore)) return;
+    participantLoading = true;
+    participantError = '';
+    try {
+      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(id)}/public-participants?offset=${participantOffset}`, {
+        cache: 'no-store',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!response.ok) throw new Error(translate('成员加载失败。'));
+      const page = await response.json();
+      projectParticipants = [...projectParticipants, ...(page.items || [])];
+      participantOffset = page.nextOffset ?? participantOffset + (page.items || []).length;
+      participantHasMore = !!page.hasMore;
+    } catch (e) { participantError = e.message; }
+    finally { participantLoading = false; }
+  }
   async function loadMoreProjects() {
     if (projectPageLoading || (projectOffset > 0 && !projectHasMore)) return;
     projectPageLoading = true;
@@ -693,6 +180,7 @@
   async function loadMoreMembers() {
     if (memberLoading || (memberOffset > 0 && !memberHasMore)) return;
     memberLoading = true;
+    memberPageError = '';
     try {
       const response = await fetch(`/api/hpahub/members?offset=${memberOffset}`, { cache: 'no-store', headers: token ? { Authorization: `Bearer ${token}` } : {} });
       if (!response.ok) throw new Error(translate('加载失败（{status}）', { status: response.status }));
@@ -700,7 +188,7 @@
       data = { ...data, items: [...(data?.items || []), ...page.items] };
       memberOffset = page.nextOffset;
       memberHasMore = page.hasMore;
-    } catch (e) { error = e.message; } finally { memberLoading = false; loading = false; }
+    } catch (e) { memberPageError = e.message; } finally { memberLoading = false; loading = false; }
   }
 
   async function loadPublicProjectVersions() {
@@ -940,8 +428,8 @@
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.message || '申请失败，请重试。');
-      data = { ...data, canApply: false, applicationPending: !result.autoAccepted, alreadyMember: result.autoAccepted };
-      applyNotice = result.autoAccepted ? '已自动加入项目！' : '申请已提交，等待管理员审批。';
+      data = { ...data, canApply: false, applicationPending: true, alreadyMember: false };
+      applyNotice = '申请已提交，等待项目参与者审批。';
     } catch (err) {
       applyError = err.message || '申请失败，请重试。';
     } finally {
@@ -1012,7 +500,7 @@
   }
 </script>
 
-<main class="dashboard public-page">
+<main class="dashboard public-page" class:project-flow={section === 'showcase' || pathname === '/'}>
   {#if pathname === '/'}
     <section class="public-hero">
       <div class="hero-orb" aria-hidden="true"><span></span><span></span></div>
@@ -1102,12 +590,13 @@
         </div>
       {/if}
       {#if data.cards?.length}<div class="public-grid">{#each data.cards as card}<article class="public-card"><h2><RedactedText text={card.title} hidden={!!card.redacted} /></h2>{#if card.redacted}<p><RedactedText text={card.text} hidden={true} /></p>{:else if card.layout?.version === 1}<CardCanvas layout={card.layout} images={card.imageUrls || []} />{:else}<MarkdownContent text={card.text} />{/if}{#if card.redacted || card.layout?.version !== 1}<div class="image-grid">{#if card.redacted}{#each Array(card.imageCount || 0) as _}<span class="redacted-image" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{/each}{/if}{#each card.imageUrls || [] as url}<a href={url} target="_blank" rel="noreferrer"><img src={url} alt={card.title} loading="lazy" /></a>{/each}</div>{/if}</article>{/each}</div>{:else}<p>{$t('暂无公开卡片。')}</p>{/if}
-      <nav class="profile-tabs" aria-label={$t('公开资料')}>
-        <button type="button" class:active={activeTab === 'completed'} on:click={() => activeTab = 'completed'}>{$t('完成项目')}<span>{data.projectsCompleted?.length || 0}</span></button>
-        <button type="button" class:active={activeTab === 'ongoing'} on:click={() => activeTab = 'ongoing'}>{$t('进行中项目')}<span>{data.projectsOngoing?.length || 0}</span></button>
-        <button type="button" class:active={activeTab === 'career'} on:click={() => activeTab = 'career'}>{$t('职业等级')}<span>{data.career?.length || 0}</span></button>
-        <button type="button" class:active={activeTab === 'skills'} on:click={() => activeTab = 'skills'}>{$t('技能展示')}<span>{shownSkills.length}</span></button>
-      </nav>
+      <TabList bind:value={activeTab} idPrefix="public-profile" label={$t('公开资料')} options={[
+        { value: 'completed', label: `${$t('完成项目')} (${data.projectsCompleted?.length || 0})` },
+        { value: 'ongoing', label: `${$t('进行中项目')} (${data.projectsOngoing?.length || 0})` },
+        { value: 'career', label: `${$t('职业等级')} (${data.career?.length || 0})` },
+        { value: 'skills', label: `${$t('技能展示')} (${shownSkills.length})` }
+      ]} />
+      <div id={`public-profile-panel-${activeTab}`} role="tabpanel" aria-labelledby={`public-profile-tab-${activeTab}`} tabindex="0">
       {#if activeTab === 'completed'}
         {#if data.projectsCompleted?.length}
           <div class="public-grid">
@@ -1209,59 +698,51 @@
           <p class="tab-empty">{$t('暂无技能展示。')}</p>
         {/if}
       {/if}
+      </div>
     {:else}
       <h1>{$t('成员')}</h1><p>{$t('认识 HPA 的成员。')}</p>
       {#if items.length}
         <div class="public-grid">
           {#each items as member}
-            <a class="public-card member-card member-card-link" href={member.id ? '/community/' + encodeURIComponent(member.id) : undefined}>
+            <svelte:element this={member.id ? 'a' : 'div'} class="public-card member-card" class:member-card-link={!!member.id} href={member.id ? '/community/' + encodeURIComponent(member.id) : undefined}>
               <div class="member-card-head">
                 {#if member.avatarUrl}<img class="avatar" src={member.avatarUrl} alt="" />{:else}<span class="avatar avatar-default" aria-hidden="true"></span>{/if}
-                <h2>{member.name}</h2>
+                <h2>{member.id ? member.name : $t('匿名成员')}</h2>
               </div>
               <div class="member-card-details">
-                <span class="member-card-item">{$t('职业')} · {member.smallCard?.profession || $t('未填写')}</span>
-                {#if member.smallCard?.title}<span class="member-card-item">{$t('头衔')} · {member.smallCard.title}{#if member.smallCard.titleIssuer} · {$t('授予者')}：{member.smallCard.titleIssuer}{/if}</span>{/if}
-                <span class="member-card-item">{$t('技能')} · {member.smallCard?.skill || $t('未填写')}</span>
-                <div class="member-card-ratings">
-                  <span class="member-card-label">{$t('获得评分')}</span>
-                  <div class="member-card-rating-list" aria-label={$t('获得评分')}>
-                    {#if member.smallCard?.ratings?.length}
-                      {#each member.smallCard.ratings as rating}<span class="project-grade-tag"><span class={`rank rank-text project-grade rank-${difficultyRank(rating.grade)}`}>{rating.grade}</span>{rating.count}</span>{/each}
-                    {:else}
-                      <span class="member-card-item member-card-empty">{$t('暂未获得')}</span>
-                    {/if}
-                  </div>
-                </div>
+                {#if member.gender}<span class="member-card-item">{$t('性别')} · {$t(genderLabels[member.gender])}</span>{/if}
+                {#if member.role}<span class="member-card-item">{$t('权限等级')} · {$t(({ octopus: '章鱼', admin: '管理', elite: '精英干员', member: '干员', visitor: '访客', user: '访客' })[member.role])}</span>{/if}
+                {#if member.smallCard?.titles?.length}<div class="member-card-rating-list" aria-label={$t('头衔')}>{#each member.smallCard.titles as title}<span class="member-card-item">{title}</span>{/each}</div>{/if}
               </div>
-            </a>
+            </svelte:element>
           {/each}
         </div>
-      {:else}<p>{$t('暂无成员。')}</p>{/if}
-      {#if memberHasMore}<InfiniteScroll hasMore={memberHasMore} loading={memberLoading} error={error} on:load={loadMoreMembers} />{/if}
+      {:else if memberLoading}<p role="status">{$t('正在加载…')}</p>{:else if !memberPageError}<p>{$t('暂无成员。')}</p>{/if}
+      {#if memberPageError}<p class="message error" role="alert">{memberPageError}</p>{#if !memberHasMore}<button type="button" class="secondary" on:click={loadMoreMembers}>{$t('重试')}</button>{/if}{/if}
+      {#if memberHasMore}<InfiniteScroll hasMore={memberHasMore} loading={memberLoading} error={memberPageError} on:load={loadMoreMembers} />{/if}
     {/if}
   {:else if section === 'showcase'}
     {#if id && pageAction === 'apply'}
       {#if data}
         <main class="dashboard project-apply-page">
           <a href={'/showcase/' + encodeURIComponent(data.id)}>{$t('返回项目详情')}</a>
-          <header class="page-heading"><div><h1>{$t(data.joinMode === 'open' ? '加入项目' : '申请加入')}</h1><p>{data.title}</p></div></header>
+          <header class="page-heading"><div><h1>{$t('申请加入')}</h1><p>{data.title}</p></div></header>
           {#if !token}
             <section class="project-apply"><p>{$t('登录后可加入或申请加入此项目。')}</p><a class="primary" href="/sign-in">{$t('登录')}</a></section>
           {:else if data.canApply}
             <section class="project-apply" aria-labelledby="project-apply-title">
-              <h2 id="project-apply-title">{$t(data.joinMode === 'open' ? '加入项目' : '申请加入')}</h2>
-              <p>{data.joinMode === 'open' ? $t('此项目允许自由加入，填写身份和帮助后即可成为成员。') : $t('此项目需要申请，填写身份和帮助后等待审批。')}</p>
-              <label>{$t('参与身份')}<select bind:value={applyProfession}><option value="">{$t('请选择身份')}</option>{#each identityOptions as identity}<option value={identity.name}>{identity.name}</option>{/each}</select></label>
+              <h2 id="project-apply-title">{$t('申请加入')}</h2>
+              <p>{$t('填写参与身份和帮助内容后，等待项目参与者审批。')}</p>
+              <div class="select-field"><span>{$t('参与身份')}</span><Select bind:value={applyProfession} ariaLabel={$t('参与身份')} options={[{ value: '', label: $t('请选择身份') }, ...identityOptions.map(identity => ({ value: identity.name, label: identity.name }))]} /></div>
               <label>{$t('可提供的帮助')}<textarea bind:value={applyAbility} maxlength="200" rows="2" placeholder={$t('例如：负责结构设计与打样')}></textarea></label>
               <label>{$t('可投入时间')}<input bind:value={applyTime} maxlength="100" placeholder={$t('例如：每周 10 小时、周末')} /></label>
               <label>{$t('补充说明')}<textarea bind:value={applyMessage} maxlength="500" rows="3" placeholder={$t('例如：我可以负责结构设计与打样。')}></textarea></label>
               {#if data.confidentialityRequested}<label class="agreement-check"><input type="checkbox" bind:checked={acceptTerms} />{$t('我同意保密协议')}</label>{/if}
               {#if applyError}<p class="message error" role="alert">{$t(applyError)}</p>{/if}
-              <button type="button" class="primary" on:click={applyToProject} disabled={applying || !applyProfession || !applyAbility.trim() || (data.confidentialityRequested && !acceptTerms)}>{applying ? $t('正在提交…') : $t(data.joinMode === 'open' ? '直接加入' : '提交申请')}</button>
+              <button type="button" class="primary" on:click={applyToProject} disabled={applying || !applyProfession || !applyAbility.trim() || (data.confidentialityRequested && !acceptTerms)}>{applying ? $t('正在提交…') : $t('提交申请')}</button>
             </section>
           {:else if data.applicationPending}
-            <p class="message success" role="status">{$t('申请已提交，等待管理员审批。')}</p>
+            <p class="message success" role="status">{$t('申请已提交，等待项目参与者审批。')}</p>
           {:else if data.alreadyMember}
             <p class="message success" role="status">{$t('你已加入此项目。')}</p>
           {:else}
@@ -1281,70 +762,37 @@
               </button>
               {#if followError}<span class="follow-error">{$t(followError)}</span>{/if}
             </div>{/if}
-            {#if data.canApply}<a class="primary" href={'/showcase/' + encodeURIComponent(data.id) + '/apply'}>{$t(data.joinMode === 'open' ? '加入项目' : '申请加入')}</a>{/if}
+            {#if data.canApply}<a class="primary" href={'/showcase/' + encodeURIComponent(data.id) + '/apply'}>{$t('申请加入')}</a>{/if}
           </div>{/if}
         </header>
-        <nav class="project-content-tabs" role="tablist" aria-label={$t('项目页面分类')}>
-          <button id="project-tab-content" type="button" role="tab" aria-selected={projectContentTab === 'content'} aria-controls="project-panel-content" class:active={projectContentTab === 'content'} on:click={() => projectContentTab = 'content'}>{$t('项目内容')}</button>
-          <button id="project-tab-people" type="button" role="tab" aria-selected={projectContentTab === 'people'} aria-controls="project-panel-people" class:active={projectContentTab === 'people'} on:click={() => projectContentTab = 'people'}>{$t('人员安排')}</button>
-          <button id="project-tab-planning" type="button" role="tab" aria-selected={projectContentTab === 'planning'} aria-controls="project-panel-planning" class:active={projectContentTab === 'planning'} on:click={() => projectContentTab = 'planning'}>{$t('项目规划')}</button>
-          <button id="project-tab-progress" type="button" role="tab" aria-selected={projectContentTab === 'progress'} aria-controls="project-panel-progress" class:active={projectContentTab === 'progress'} on:click={() => projectContentTab = 'progress'}>{$t('项目进度')}</button>
-        </nav>
+        <TabList bind:value={projectContentTab} idPrefix="project" label={$t('项目页面分类')} options={[{ value: 'content', label: $t('项目内容') }, { value: 'people', label: $t('人员安排') }, { value: 'planning', label: $t('项目规划') }, { value: 'progress', label: $t('项目进度') }]} />
+      {:else if pageAction === 'workspace'}
+        <a class="project-back-link" href={'/showcase/' + encodeURIComponent(data.id)}>{$t('返回项目信息')}</a>
+        <header class="project-workspace-heading"><h1>{data.title}</h1></header>
+        <ProjectDetailWorkspace projectId={data.id} {token} isOwner={data.isOwner} canManage={data.canManage} canWrite={data.canWrite} canViewApplications={data.alreadyMember || data.isOwner} />
       {:else}
       <a class="project-back-link" href="/showcase">{$t('返回项目列表')}</a>
       <header class="project-detail-head">
-        <div class="project-meta">{#if data.projectNumber}<span class="project-number">{data.projectNumber}</span>{/if}{#if data.difficulty}<span class="project-grade-tag">{$t('级别')}<span class={`rank rank-text project-grade rank-${difficultyRank(data.difficulty)}`}>{data.difficulty}</span></span>{:else}<span class="rank-pending">{$t('级别')} {$t('待定')}</span>{/if}<span class:done={data.status === 'completed'} class="project-status">{statusLabel(data.status)}</span>{#if data.currentStage}<span class="project-stage">{$t('当前阶段')}：{data.currentStage}</span>{/if}</div>
-        <div class="project-title-row">
-          <h1>{projectInfo.title || data.title}</h1>
-          <div class="project-detail-actions">
-            {#if data.canFollow}<div class="follow-row">
-              <button type="button" class:following={data.following} class="follow-button" on:click={toggleFollow} disabled={followBusy}>
-                <span aria-hidden="true">{data.following ? '♥' : '♡'}</span>
-                {data.following ? $t('已关注') : $t('关注项目')}
-              </button>
-              {#if followError}<span class="follow-error">{$t(followError)}</span>{/if}
-            </div>{/if}
-            <a class="primary" href={'/showcase/' + encodeURIComponent(data.id) + '/content'} target="_blank" rel="noopener">{$t('进入项目内容')}</a>
-          </div>
-        </div>
-        <p class="project-title-meta"><span>{$t('发起人')}：<RedactedText text={data.creatorName || $t('未填写')} hidden={!!data.creatorRedacted} /></span><span>{$t('发布时间：{date} · {time}更新', { date: data.publishedAt ? formatDate(data.publishedAt) : $t('未填写'), time: relativeUpdateTime(data.updated || data.publishedAt) })}</span></p>
-        {#if data.coverUrl}<img class="project-detail-cover" src={data.coverUrl} alt={data.title} />{:else}<div class="project-cover-placeholder project-detail-cover" aria-hidden="true"><span>HPA HUB</span></div>{/if}
-        <section class="project-section project-introduction" aria-labelledby="project-introduction-title">
-          <h2 id="project-introduction-title">{$t('项目简介')}</h2>
-          <p class="project-description">{projectInfo.summary || $t('未填写')}</p>
-        </section>
-        <section class="project-information" aria-label={$t('项目信息')}>
-          <div class="project-information-heading">
-            <h2>{$t('项目信息')}</h2>
-            {#if projectVersions.length > 1}<div class="project-version-picker"><span>{$t('版本')}</span><Select bind:value={selectedProjectVersion} ariaLabel={$t('版本')} options={projectVersionOptions} disabled={projectVersionLoading} on:value={selectPublicProjectVersion} /></div>{/if}
-          </div>
-          {#if projectVersions.length}<p class="project-version-message project-version-editor">{$t('当前版本修改者')}：{selectedProjectVersionEditor || $t('未填写')}</p>{/if}
-          {#if projectVersionLoading}<p class="project-version-message">{$t('加载版本中…')}</p>{/if}
-          {#if projectVersionError}<p class="project-version-message" role="alert">{$t(projectVersionError)}</p>{/if}
-          <div class="project-info-table-wrap"><table class="project-info-table"><tbody>
-            <tr><th scope="row">{$t('负责人')}</th><td><RedactedText text={data.ownerName || $t('未填写')} hidden={!!data.ownerRedacted} />{#if data.updated}<span class="info-secondary"> · {$t('更新于')} {formatDate(data.updated)}</span>{/if}</td></tr>
-            <tr><th scope="row">{$t('管理员')}</th><td>{#if data.managers?.length}{#each data.managers as manager, index}{#if index}、{/if}<RedactedText text={manager.name || $t('未填写')} hidden={!!manager.redacted} />{/each}{:else}{$t('未填写')}{/if}</td></tr>
-            <tr><th scope="row">{$t('赞助者')}</th><td>{projectInfo.sponsor || $t('未填写')}</td></tr>
-            <tr><th scope="row">{$t('危险性')}</th><td>{projectInfo.dangerLevel ? $t(({ low: '低', medium: '中', high: '高', extreme: '极高' })[projectInfo.dangerLevel] || projectInfo.dangerLevel) : $t('未填写')}</td></tr>
-            <tr><th scope="row">{$t('难度')}</th><td>{projectInfo.taskDifficulty ? $t(({ easy: '简单', normal: '一般', hard: '困难', extreme: '极难' })[projectInfo.taskDifficulty] || projectInfo.taskDifficulty) : $t('未填写')}</td></tr>
-            <tr><th scope="row">{$t('项目设置')}</th><td class="info-tags"><span>{$t('是否接受赞助')}：{$t(projectInfo.acceptsSponsorship ? '是' : '否')}</span><span>{$t('允许他人管理')}：{$t(projectInfo.allowOthersManagement ? '是' : '否')}</span><span>{$t('是否需要保密')}：{$t(projectInfo.confidentialityRequested ? '是' : '否')}</span></td></tr>
-            <tr><th scope="row">{$t('项目需要')}</th><td>{#if projectInfo.projectNeeds?.length}{projectInfo.projectNeeds.map((need) => $t(({ funding: '资金支持', technical: '技术支持', equipment: '设备支持', venue: '场地支持', manpower: '人手支持', promotion: '宣传支持', emotional: '自定义需求' })[need] || need) + (projectInfo.projectNeedDetails?.[need] ? '：' + projectInfo.projectNeedDetails[need] : '') + (data.satisfiedProjectNeeds?.includes(need) ? ' · ' + $t('已满足') : '')).join(' · ')}{:else}{$t('未填写')}{/if}</td></tr>
-            <tr><th scope="row">{$t('发起人可提供')}</th><td>{#if projectInfo.providerOffers?.length}{projectInfo.providerOffers.map((offer) => $t(({ technical: '技术', funding: '资金', equipment: '设备', venue: '场地', manpower: '人手', promotion: '宣传', title: '头衔认证', custom: '自定义需求' })[offer] || offer) + (projectInfo.providerOfferDetails?.[offer] ? '：' + projectInfo.providerOfferDetails[offer] : '')).join(' · ')}{:else}{$t('未填写')}{/if}</td></tr>
-            <tr><th scope="row">{$t('协作方式')}</th><td>{projectInfo.collaborationMode ? $t(projectInfo.collaborationMode === 'independent' ? '独立项目' : '协作项目') : $t('未填写')}</td></tr>
-            {#if projectInfo.collaborationMode === 'collaborative'}<tr><th scope="row">{$t('加入方式')}</th><td>{$t(projectInfo.joinMode === 'open' ? '自由加入' : '申请加入')}</td></tr>{/if}
-            <tr><th scope="row">{$t('计划开始日期')}</th><td>{projectInfo.plannedStartDate ? formatDate(projectInfo.plannedStartDate) : $t('未填写')}</td></tr>
-            <tr><th scope="row">{$t('时间安排')}</th><td>{projectInfo.scheduleNote || $t('未填写')}</td></tr>
-            <tr><th scope="row">{$t('状态原因')}</th><td>{projectInfo.statusReason || $t('未填写')}</td></tr>
-            <tr><th scope="row">{$t('项目性质')}</th><td>{projectInfo.projectNature ? $t(({ commercial: '商业盈利', learning: '学习交流', showcase: '技术展示', research: '科学研究' })[projectInfo.projectNature]) : $t('未填写')}</td></tr>
-            <tr><th scope="row">{$t('重复项目')}</th><td>{#if projectInfo.repeatable}{$t('是')} · {$t('每位参与者最多完成次数')}：{projectInfo.repeatLimit}{:else}{$t('否')}{/if}</td></tr>
-            <tr><th scope="row">{$t('预计周期')}</th><td>{#if projectInfo.longTerm}{$t('长期项目')}{:else if projectInfo.estimatedDurationDays}{projectInfo.estimatedDurationDays} {$t('天')}{:else}{$t('未填写')}{/if}</td></tr>
-          </tbody></table></div>
-        </section>
+        <h1>{data.title}</h1>
+        {#if data.summary}<p class="project-description">{data.summary}</p>{/if}
+        {#if data.private ? privateCover : data.coverUrl}<img class="project-detail-cover" src={data.private ? privateCover : data.coverUrl} alt={data.title} />{/if}
       </header>
+      <section class="project-home-participants" aria-label={$t('项目参与者')}>
+        {#each projectParticipants as member (member.id)}
+          {#if member.avatarUrl}<img src={member.avatarUrl} alt={member.name} title={member.name} loading="lazy" />{:else}<span class="relationship-avatar" title={member.name} aria-label={member.name}></span>{/if}
+        {/each}
+      </section>
+      {#if participantError}<p class="message error" role="alert">{$t(participantError)}</p>{/if}
+      {#if !projectParticipants.length && participantLoading}<p role="status">{$t('正在加载…')}</p>{:else if !projectParticipants.length && !participantError}<p class="relationship-empty">{$t('暂无协作成员。')}</p>{/if}
+      {#if participantHasMore}<InfiniteScroll hasMore={participantHasMore} loading={participantLoading} error={participantError} on:load={loadProjectParticipants} />{/if}
+      <nav class="project-home-actions" aria-label={$t('项目工作区')}>
+        <a class="primary" href={'/showcase/' + encodeURIComponent(data.id) + '/workspace'}>{$t('项目工作区')}</a>
+        {#if data.canApply}<a class="secondary" href={'/showcase/' + encodeURIComponent(data.id) + '/apply'}>{$t('申请加入')}</a>{/if}
+      </nav>
       {/if}
       {#if pageAction === 'content'}
       {#if projectContentTab === 'content'}
-        <div id="project-panel-content" role="tabpanel" aria-labelledby="project-tab-content">
+        <div id="project-panel-content" role="tabpanel" aria-labelledby="project-tab-content" tabindex="0">
           <section class="project-section">{#if data.description}<MarkdownContent text={data.description} />{:else}<p>{$t('未填写')}</p>{/if}</section>
           {#if data.confidentialityRequested && data.confidentialityTerms}<section class="project-section"><h2>{$t('保密协议')}</h2><p class="project-description">{data.confidentialityTerms}</p></section>{/if}
         </div>
@@ -1364,7 +812,7 @@
       {:else if data.improvementPending}
         <p class="message success" role="status">{$t(improvementNotice || '改进申请已提交，等待管理员审批。')}</p>
       {:else if data.applicationPending}
-        <p class="message success" role="status">{$t(applyNotice || '申请已提交，等待管理员审批。')}</p>
+        <p class="message success" role="status">{$t(applyNotice || '申请已提交，等待项目参与者审批。')}</p>
       {:else if data.alreadyMember}
         <p class="message success" role="status">{$t('你已加入此项目。')}</p>
         {#if data.repeatable}
@@ -1411,138 +859,15 @@
       {/if}
       {/if}
       {#if projectContentTab === 'planning'}
-        <section id="project-panel-planning" class="project-section" role="tabpanel" aria-labelledby="project-tab-planning">
+        <div id="project-panel-planning" class="project-section" role="tabpanel" aria-labelledby="project-tab-planning" tabindex="0">
           <h2>{$t('项目规划')}</h2>
           <dl class="project-plan-list">
             <div><dt>{$t('计划开始日期')}</dt><dd>{data.plannedStartDate ? formatDate(data.plannedStartDate) : $t('未填写')}</dd></div>
             <div><dt>{$t('预计周期')}</dt><dd>{#if data.longTerm}{$t('长期项目')}{:else if data.estimatedDurationDays}{data.estimatedDurationDays} {$t('天')}{:else}{$t('未填写')}{/if}</dd></div>
             <div><dt>{$t('时间安排')}</dt><dd>{data.scheduleNote || $t('未填写')}</dd></div>
           </dl>
-          <section class="timeline-preview" aria-labelledby="timeline-preview-title">
-            <div class="timeline-heading">
-              <div><p class="timeline-eyebrow">{$t(timelineTestProjectEnabled ? 'JSON 导入 · 本地测试数据' : '交互原型 · 示例数据')}</p><h3 id="timeline-preview-title">{timelineTestProjectEnabled ? timelineTestProjectData.name : $t('项目时间轴')}</h3><p>{$t(timelineTestProjectEnabled ? '17个任务 · 计划 {date} 完成' : '三位成员 · 预计 {date} 完成 · 每个事件可串联进展', { date: timelineDay(timelineTicks[3]) })}</p></div>
-              <div class="timeline-toolbar"><button type="button" class="timeline-start-button" on:click={openTimelineEventForm}><span aria-hidden="true">＋</span>{$t('添加事件')}</button><button type="button" class="timeline-manage-button" on:click={openTimelineManager}>{$t('管理事件')}</button></div>
-            </div>
-            {#if timelineEventFormOpen}
-              <div class="timeline-dialog-backdrop" use:portalToBody><section class="timeline-dialog" role="dialog" aria-modal="true" aria-labelledby="timeline-add-dialog-title">
-                <div class="timeline-dialog-heading"><h3 id="timeline-add-dialog-title">{$t('添加事件')}</h3><button type="button" aria-label={$t('关闭')} on:click={() => timelineEventFormOpen = false}>×</button></div>
-                <form class="timeline-dialog-form" on:submit|preventDefault={createDemoTimelineEvent}>
-                  <label><span>{$t('事件类型')}</span><Select value={timelineEventKind} ariaLabel={$t('事件类型')} options={[{ value: 'independent', label: $t('独立事件') }, { value: 'continuous', label: $t('连续事件') }]} on:value={(change) => timelineEventKind = change.detail} /></label>
-                  {#if timelineEventKind === 'continuous'}<label><span>{$t('前置事件')}</span><Select value={timelineEventParentId} ariaLabel={$t('前置事件')} options={demoTimelineBranches.filter((branch) => branch.status !== 'waiting').map((branch) => ({ value: String(branch.id), label: branch.customTitle ? branch.title : $t(branch.title) }))} on:value={(change) => timelineEventParentId = change.detail} /></label>{/if}
-                  <label><span>{$t('事件名称')}</span><input bind:value={timelineEventTitle} maxlength="160" required /></label>
-                  <div class="timeline-color-field"><span>{$t('分支颜色')}</span>{#if timelineEventKind === 'continuous'}<span class="timeline-inherited-color"><i style={`--swatch-color:${timelineEventParentColor()}`}></i>{$t('与前置事件一致')}</span>{:else}<div class="timeline-color-options" role="group" aria-label={$t('分支颜色')}>{#each timelineBranchColors as color, colorIndex (color)}<button type="button" class="timeline-color-option" class:active={timelineEventColor === color} aria-label={$t('选择第 {number} 个分支颜色', { number: colorIndex + 1 })} aria-pressed={timelineEventColor === color} title={color} style={`--swatch-color:${color}`} on:click={() => timelineEventColor = color}></button>{/each}</div>{/if}</div>
-                  <label><span>{$t('开始时间')}</span><input type="datetime-local" bind:value={timelineEventStartedAt} required /></label>
-                  <label><span>{$t('预计结束时间')}</span><input type="datetime-local" bind:value={timelineEventExpectedEndAt} required /></label>
-                  {#if timelineEventFormError}<p class="timeline-dialog-error" role="alert">{timelineEventFormError}</p>{/if}
-                  <div class="timeline-dialog-actions"><button type="button" class="timeline-manage-button" on:click={() => timelineEventFormOpen = false}>{$t('取消')}</button><button type="submit" class="timeline-start-button">{$t('添加事件')}</button></div>
-                </form>
-              </section></div>
-            {/if}
-            {#if timelineManagerOpen}
-              <div class="timeline-dialog-backdrop" use:portalToBody><section class="timeline-dialog" role="dialog" aria-modal="true" aria-labelledby="timeline-manage-dialog-title">
-                <div class="timeline-dialog-heading"><h3 id="timeline-manage-dialog-title">{$t('管理事件')}</h3><button type="button" aria-label={$t('关闭')} on:click={() => timelineManagerOpen = false}>×</button></div>
-                <div class="timeline-dialog-form">
-                  <label><span>{$t('选择事件')}</span><Select value={timelineManageBranchId} ariaLabel={$t('选择事件')} options={demoTimelineBranches.filter((branch) => branch.status === 'active').map((branch) => ({ value: String(branch.id), label: branch.customTitle ? branch.title : $t(branch.title) }))} on:value={(change) => { selectTimelineManagedBranch(change.detail); timelineManageError = ''; }} /></label>
-                  <label><span>{$t('管理操作')}</span><Select value={timelineManageAction} ariaLabel={$t('管理操作')} options={[{ value: 'progress', label: $t('更新进度') }, { value: 'forecast', label: $t('添加预计事件') }, { value: 'status', label: $t('更新状态') }, { value: 'complete', label: $t('完成事件') }]} on:value={(change) => { timelineManageAction = change.detail; timelineManageError = ''; }} /></label>
-                  {#if timelineManageAction === 'progress' || timelineManageAction === 'forecast'}
-                    <form class="timeline-dialog-form nested" on:submit|preventDefault={timelineManageAction === 'progress' ? addManagedProgress : addManagedForecast}>
-                      <label><span>{$t('事件名称')}</span><input bind:value={timelineProgressTitle} maxlength="160" required /></label>
-                      <label><span>{timelineManageAction === 'forecast' ? $t('预计事件时间') : $t('进度时间')}</span><input type="datetime-local" bind:value={timelineProgressAt} required /></label>
-                      <label><span>{$t('事件卡片内容')}</span><textarea bind:value={timelineProgressComment} maxlength="500" rows="3"></textarea></label>
-                      {#if timelineManageAction === 'forecast'}<label class="timeline-dialog-checkbox"><input type="checkbox" bind:checked={timelineProgressCompletes} /><span>{$t('设为预计完成')}</span></label>{/if}
-                      {#if timelineManageError}<p class="timeline-dialog-error" role="alert">{timelineManageError}</p>{/if}
-                      <div class="timeline-dialog-actions"><button type="button" class="timeline-manage-button" on:click={() => timelineManagerOpen = false}>{$t('取消')}</button><button type="submit" class="timeline-start-button">{$t(timelineManageAction === 'progress' ? '添加进展卡片' : '添加预计事件')}</button></div>
-                    </form>
-                  {:else if timelineManageAction === 'status'}
-                    <div class="timeline-dialog-form nested">
-                      <label><span>{$t('选择事件卡片')}</span><Select value={timelineManageEventAt} ariaLabel={$t('选择事件卡片')} options={demoTimelineBranches.find((branch) => String(branch.id) === timelineManageBranchId)?.events.map((event) => ({ value: event.at, label: `${event.custom ? event.title : $t(event.title)} · ${timelineDate(event.at)}` })) || []} on:value={(change) => selectTimelineManagedStatusEvent(change.detail)} /></label>
-                      <label><span>{$t('事件状态')}</span><Select value={timelineManageStatus} ariaLabel={$t('事件状态')} options={[{ value: 'completed', label: $t('完成') }, { value: 'smooth', label: $t('顺利') }, { value: 'blocked', label: $t('遇阻') }, { value: 'help', label: $t('求助') }]} on:value={(change) => timelineManageStatus = change.detail} /></label>
-                      {#if timelineManageError}<p class="timeline-dialog-error" role="alert">{timelineManageError}</p>{/if}
-                      <div class="timeline-dialog-actions"><button type="button" class="timeline-manage-button" on:click={() => timelineManagerOpen = false}>{$t('取消')}</button><button type="button" class="timeline-start-button" on:click={updateManagedEventStatus}>{$t('更新状态')}</button></div>
-                    </div>
-                  {:else}
-                    <p class="timeline-dialog-hint">{$t('完成后会标记事件终点，并自动开始等待中的连续事件。')}</p>
-                    {#if timelineManageError}<p class="timeline-dialog-error" role="alert">{timelineManageError}</p>{/if}
-                    <div class="timeline-dialog-actions"><button type="button" class="timeline-manage-button" on:click={() => timelineManagerOpen = false}>{$t('取消')}</button><button type="button" class="timeline-start-button" on:click={completeManagedEvent}>{$t('完成事件')}</button></div>
-                  {/if}
-                </div>
-              </section></div>
-            {/if}
-            <div class="timeline-cycle-mode" role="group" aria-label={$t('项目周期类型')}>
-              <span>{$t('项目周期类型')}</span>
-              <button type="button" class:active={timelineCycleMode === 'fixed'} aria-pressed={timelineCycleMode === 'fixed'} on:click={() => timelineCycleMode = 'fixed'}>{$t('固定周期')}</button>
-              <button type="button" class:active={timelineCycleMode === 'unspecified'} aria-pressed={timelineCycleMode === 'unspecified'} on:click={() => timelineCycleMode = 'unspecified'}>{$t('周期未定')}</button>
-              <button type="button" class:active={timelineCycleMode === 'long-term'} aria-pressed={timelineCycleMode === 'long-term'} on:click={() => timelineCycleMode = 'long-term'}>{$t('长期项目')}</button>
-            </div>
-            <div class="timeline-month"><span>{$t('项目开始')}</span><strong title={timelineDate(timelineTicks[0])}>{timelineDay(timelineTicks[0])}</strong><span class="timeline-month-rule"></span><strong title={timelineDate(timelineTicks[3])}>{timelineDay(timelineTicks[3])}</strong><span>{#if timelineCycleMode === 'fixed'}{$t('项目周期结束')} · {timelineDay(timelineTicks[3])}{:else}{$t('当前显示范围末端')} · {$t(timelineCycleMode === 'long-term' ? '长期项目' : '周期未定')}{/if}</span></div>
-            <div class="timeline-with-participants">
-              <div class="timeline-participant-rail">
-                <div class="timeline-participant-list" role="group" aria-label={$t('项目参与者')}>
-                  {#each timelineParticipantItems as participant (participant.name)}
-                    <span class="timeline-participant-marker" style={`--participant-color:${participant.color}`}><span class="timeline-avatar" aria-hidden="true">{participant.initials}</span><span class="timeline-participant-name">{participant.name}</span></span>
-                  {/each}
-                </div>
-              </div>
-              <div class="timeline-scroll-group" use:timelineHorizontalScroll>
-              <div class="timeline-scroll-top" role="region" aria-label={$t('时间轴横向滚动')} tabindex="0">
-                <div class="timeline-zone-scroll-content">
-                  <div class="timeline-zone-heading technical" style={`left:184px;width:${timelineZoneWidth('technical')}px`}>{$t('技术区')}</div>
-                  <div class="timeline-zone-heading auxiliary" style={`left:${timelineZoneStart('auxiliary')}px;width:${timelineZoneWidth('auxiliary')}px`}>{$t('辅助区')}</div>
-                </div>
-              </div>
-              <div class="timeline-scroll">
-              <div class="timeline-chart" style={`height:${timelineLayout.height}px;--axis-top:100px;--scroll-left:0px;--today-y:${timelinePosition(timelineTodayAt)};--lane-count:${timelineDisplayLaneCount()};--lane-step:${timelineLaneStep}px`}>
-                <div class="timeline-zone-divider" style={`left:${timelineZoneStart('auxiliary') - 40}px`}></div>
-                <div class="timeline-main-axis"></div>
-                <div class="timeline-main-axis-future"></div>
-                {#each timelineDayTicks as tick (tick)}
-                  <div class={`timeline-major-point ${timelineDayKey(tick) === timelineTodayDate ? 'today' : ''} ${Date.parse(tick) > timelineTodayStart ? 'future' : ''} ${tick === timelineTicks[3] ? (timelineCycleMode === 'fixed' ? 'deadline' : 'range-end') : ''}`} style={`--point-y:${timelinePosition(tick)}`} title={timelineDate(tick)}><i></i><span>{timelineDay(tick)}{#if timelineDayKey(tick) === timelineTodayDate}<em>{$t('今天')}</em>{/if}</span></div>
-                {/each}
-                {#each timelineMainAxisSegments(demoTimelineBranches) as segment (segment.key)}
-                  <div class="timeline-axis-connector" style={`--point-y:${timelinePosition(`${segment.day}T00:00:00+08:00`)};--segment-color:${segment.color};--segment-left:${segment.left};--segment-width:${segment.width}`}></div>
-                {/each}
-                {#if timelineCycleMode !== 'fixed'}<div class="timeline-project-open-end" style={`--point-y:${timelinePosition(timelineTicks[3])}`} role="img" aria-label={$t(timelineCycleMode === 'long-term' ? '长期项目没有固定终点' : '项目周期终点未定')}>{timelineCycleMode === 'long-term' ? '∞' : '?'}</div>{/if}
-                {#each demoTimelineBranches.filter((item) => timelineTestProjectEnabled || item.status !== 'waiting') as branch (branch.id)}
-                  <div class={`timeline-branch ${branch.side} ${branch.color} ${branch.status === 'waiting' ? 'waiting' : ''} ${branch.collapsed ? 'collapsed' : ''}`} style={`--branch-color:${timelineBranchColor(branch)};--start-y:${timelinePosition(timelineBranchStart(branch))};--end-y:${timelinePosition(branch.endedAt || timelineBranchSolidEnd(branch))};--forecast-y:${timelinePosition(branch.endedAt ? branch.endedAt : timelineBranchFutureStart(branch))};--branch-end-y:${timelinePosition(timelineBranchDisplayEnd(branch))};--forecast-end-y:${timelinePosition(timelineForecastEnd(branch))};--lane:${timelineDisplayLane(branch)}px`}>
-                    {#if branch.status !== 'waiting'}<div class="timeline-branch-path"></div>{/if}
-                    {#if branch.status !== 'completed'}<div class="timeline-branch-forecast"></div>{/if}
-                    {#if branch.status !== 'waiting'}<div class="timeline-branch-connector start" role="img" aria-label={`${$t('事件开始')} ${timelineDate(branch.startedAt)}`} title={`${$t('事件开始')} ${timelineDate(branch.startedAt)}`}><i class="axis-node"></i><i class="lane-node"></i></div>{/if}
-                    {#if branch.endedAt}<div class="timeline-branch-connector end" role="img" aria-label={`${$t('事件结束')} ${timelineDate(branch.endedAt)}`} title={`${$t('事件结束')} ${timelineDate(branch.endedAt)}`}><i class="axis-node"></i><i class="lane-node"></i></div>{/if}
-                    {#if branch.status !== 'completed'}
-                      <div class="timeline-branch-connector forecast-end" role="img" aria-label={timelineForecastLabel(branch, $t('预计完成'), $t('预计结束时间'), $t('项目周期结束'), $t('长期项目没有固定终点'), $t('项目周期终点未定'))} title={timelineForecastLabel(branch, $t('预计完成'), $t('预计结束时间'), $t('项目周期结束'), $t('长期项目没有固定终点'), $t('项目周期终点未定'))}><i class="lane-node"></i></div>
-                    {/if}
-                    <div class="timeline-end-label head"><strong>{branch.customTitle ? branch.title : $t(branch.title)}</strong></div>
-                    {#each timelineEventGroups(branch) as eventGroup (eventGroup.day)}
-                      <div class={`timeline-event-node state-${timelineEventGroupStatus(eventGroup)} ${timelineEventGroupPlanned(eventGroup) ? 'planned' : ''} ${eventGroup.events.some((event) => event.completion) ? 'completion' : ''}`} style={`--point-y:${timelinePosition(eventGroup.at)}`}>
-                        {#if branch.status !== 'waiting' && !timelineEventGroupPlannedCompletion(eventGroup)}<i class="axis-node" title={eventGroup.events.map((event) => timelineDate(event.at)).join('\n')}></i>{/if}<i class="lane-node"></i>
-                        <article class={`timeline-event-card state-${timelineEventGroupStatus(eventGroup)} ${timelineEventGroupPlanned(eventGroup) ? 'planned' : ''} ${eventGroup.events.some((event) => event.completion) ? 'completion' : ''}`}>
-                          <div class="timeline-event-list">
-                            {#each eventGroup.events as event (event.at)}
-                              <div class={`timeline-event-entry state-${event.status || 'smooth'} ${event.planned ? 'planned' : ''} ${event.at === branch.startedAt || event.completion ? 'no-time' : ''}`}>
-                                {#if event.at !== branch.startedAt && !event.completion}<time datetime={event.at} title={timelineDate(event.at)}>{timelineTime(event.at)}</time>{/if}
-                                <div title={event.custom ? event.comment : $t(event.comment)}><strong>{event.titleKey ? $t(event.title) : event.custom ? event.title : $t(event.title)}</strong></div>
-                              </div>
-                            {/each}
-                          </div>
-                        </article>
-                      </div>
-                    {/each}
-                    {#each demoTimelineBranches.filter((child) => child.dependsOn === branch.id && child.status === 'waiting') as waitingBranch (waitingBranch.id)}
-                      <div class={`timeline-waiting-node ${waitingBranch.color}`} style={`--branch-color:${timelineBranchColor(waitingBranch)};--waiting-color:${timelineBranchColor(waitingBranch)};--point-y:${timelinePosition(timelineWaitingParentPoint(branch, waitingBranch))};--waiting-offset:calc(${timelinePosition(timelineWaitingPoint(branch, waitingBranch))} - ${timelinePosition(timelineWaitingParentPoint(branch, waitingBranch))});--parent-lane:${timelineDisplayLane(branch)}px;--lane:${timelineDisplayLane(waitingBranch)}px`}>
-                        <div class="timeline-waiting-connector"></div><i class="timeline-waiting-child" title={timelineDate(timelineWaitingPoint(branch, waitingBranch))}></i>
-                        <div class="timeline-waiting-label"><small>{$t('等待前置事件完成')}</small></div>
-                      </div>
-                    {/each}
-                  </div>
-                {/each}
-              </div>
-              </div>
-              </div>
-            </div>
-            <p class="timeline-mobile-hint">{$t('横向滚动查看时间轴')}</p>
-            <p class="timeline-demo-note">{$t('时间轴按天排列，具体时间显示在事件卡片中。')} {#if timelineTestProjectEnabled}{$t('JSON只提供日期和进度；日内时间按09:00和17:00演示，成员按任务类别映射。')}{/if} {$t('这是可操作的界面预览，操作仅保存在当前页面。')}</p>
-          </section>
-        </section>
+
+        </div>
       {/if}
       {#if projectContentTab === 'people' && management}
         <section class="project-section">
@@ -1552,11 +877,6 @@
             <p class="muted">{$t('可同时选择多个身份。')}</p>
             {#each management.members as member}
               <div class="management-row member-role-row"><span>{member.name}</span><label><input type="checkbox" checked={member.coreMember} disabled={managementBusy} on:change={(event) => updateManagement('members/' + encodeURIComponent(member.id) + '/roles', { coreMember: event.currentTarget.checked, sponsorMember: member.sponsorMember })} />{$t('核心成员')}</label><label><input type="checkbox" checked={member.sponsorMember} disabled={managementBusy} on:change={(event) => updateManagement('members/' + encodeURIComponent(member.id) + '/roles', { coreMember: member.coreMember, sponsorMember: event.currentTarget.checked })} />{$t('赞助商')}</label></div>
-            {/each}
-          {/if}
-          {#if management.requests.length}<h3>{$t('加入申请')}</h3>
-            {#each management.requests as request}
-              <div class="management-row"><span>{request.name} · {$t(request.source === 'improvement' ? '申请改进' : '申请加入')} {request.profession} {request.ability} {request.time} {request.message}</span><button type="button" disabled={managementBusy} on:click={() => updateManagement('applications/' + encodeURIComponent(request.id), { status: 'accepted' })}>{$t('通过')}</button><button type="button" disabled={managementBusy} on:click={() => updateManagement('applications/' + encodeURIComponent(request.id), { status: 'rejected' })}>{$t('拒绝')}</button></div>
             {/each}
           {/if}
           {#if management.completionRequests?.length}<h3>{$t('任务完成申请')}</h3>
@@ -1570,7 +890,7 @@
               <div class="management-row"><span>{request.memberName}：{request.reason} · {$t('截止')} {new Date(request.expiresAt).toLocaleString()}</span><button type="button" class="primary" disabled={managementBusy} on:click={() => updateManagement('departure-requests/' + encodeURIComponent(request.id) + '/owner-response', { decision: 'approve' })}>{$t('同意退出')}</button><button type="button" class="secondary" disabled={managementBusy} on:click={() => updateManagement('departure-requests/' + encodeURIComponent(request.id) + '/owner-response', { decision: 'reject' })}>{$t('拒绝并交管理员审核')}</button></div>
             {/each}
           {/if}
-          {#if management.isOwner && management.titleAwardAvailable}
+          {#if management.isOwner && management.titleAwardAvailable && ['admin', 'octopus'].includes(role)}
             <h3>{$t('项目头衔授予')} · {management.titleAwardName}</h3>
             <p>{$t('项目完成后，可向已加入的参与者授予此头衔。')}</p>
             {#each management.members as member}
@@ -1593,14 +913,14 @@
         </section>
       {/if}
       {#if projectContentTab === 'progress'}
-        <section id="project-panel-progress" role="tabpanel" aria-labelledby="project-tab-progress">
+        <div id="project-panel-progress" role="tabpanel" aria-labelledby="project-tab-progress" tabindex="0">
           <div class="project-meta"><span class:done={data.status === 'completed'} class="project-status">{statusLabel(data.status)}</span>{#if data.currentStage}<span class="project-stage">{$t('当前阶段')}：{data.currentStage}</span>{/if}</div>
           {#if data.stages?.length}
             <section class="project-section">
               <h2>{$t('项目阶段')}</h2>
               <ol class="project-stages">
                 {#each data.stages as stage}
-                  <li class:current={stage.current}>
+                  <li class:current={stage.current} class:completed={!!stage.completedAt}>
                     <strong>{stage.name}</strong>
                     {#if stage.description}<p>{stage.description}</p>{/if}
                     <span class="project-stage-state">{stage.completedAt ? $t('已完成') : stage.current ? $t('当前阶段') : $t('未开始')}</span>
@@ -1611,10 +931,10 @@
           {:else}
             <p class="project-section">{$t('未填写')}</p>
           {/if}
-        </section>
+        </div>
       {/if}
       {#if projectContentTab === 'people'}
-      <section id="project-panel-people" class="project-section" role="tabpanel" aria-labelledby="project-tab-people">
+      <div id="project-panel-people" class="project-section" role="tabpanel" aria-labelledby="project-tab-people" tabindex="0">
         <h2>{$t('人物关系图')}</h2>
         <div class="relationship-map">
           <article class="relationship-node relationship-root" class:connected={relationshipMembers.length > 0}>
@@ -1632,7 +952,7 @@
             </ul>
           {:else}<p class="relationship-empty">{$t('暂无协作成员。')}</p>{/if}
         </div>
-      </section>
+      </div>
       {/if}
       {/if}
     {:else}
@@ -1668,8 +988,8 @@
             </a>
           {/each}
         </div>
-      {:else}<p>{$t(items.length ? '没有符合筛选条件的项目。' : '暂无公开项目。')}</p>{/if}
-      {#if projectPageError}<p role="alert">{projectPageError}</p>{/if}
+      {:else if projectPageLoading && !items.length}<p role="status">{$t('正在加载…')}</p>{:else if !projectPageError}<p>{$t(items.length ? '没有符合筛选条件的项目。' : '暂无公开项目。')}</p>{/if}
+      {#if projectPageError}<p role="alert">{projectPageError}</p>{#if !projectHasMore}<button type="button" class="secondary" on:click={loadMoreProjects}>{$t('重试')}</button>{/if}{/if}
       {#if projectHasMore}<InfiniteScroll hasMore={projectHasMore} loading={projectPageLoading} error={projectPageError} on:load={loadMoreProjects} />{/if}
     {/if}
   {:else}<h1>{$t('页面不存在')}</h1><a href="/">{$t('返回首页')}</a>{/if}
@@ -1848,7 +1168,7 @@
   .project-meta .project-number { margin: 0; }
   .project-status { display: inline-block; padding: 3px 10px; border: 1px solid var(--border-default); border-radius: 999px; background: var(--surface-soft); color: var(--ink-secondary); font-size: 12px; font-weight: 500; }
   .project-status.done { background: var(--surface-tint); border-color: var(--border-strong); color: var(--accent-deep); }
-  .project-apply { max-width: 640px; margin: 18px 0; padding: 20px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-sm); }
+  .project-apply { max-width: 640px; margin: 18px 0; }
   .project-apply h2 { margin: 0 0 6px; font-size: 16px; }
   .project-apply p { margin: 0 0 10px; color: var(--ink-muted); font-size: 13px; }
   .project-apply textarea { width: 100%; padding: 10px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--ink-primary); font: inherit; resize: vertical; }
@@ -1868,166 +1188,10 @@
   .project-title-meta { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: -2px 0 12px; color: var(--ink-muted); font-size: 13px; }
   .project-content-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 24px 0 32px; padding-bottom: 18px; border-bottom: 1px solid var(--border-subtle); }
   .project-content-heading h1 { margin: 8px 0 0; }
-  .project-content-tabs { display: flex; gap: 4px; margin: -12px 0 24px; overflow-x: auto; border-bottom: 1px solid var(--border-subtle); }
-  .project-content-tabs button { position: relative; flex: 0 0 auto; padding: 10px 12px 11px; border: 0; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: transparent; color: var(--ink-secondary); font-size: 13px; cursor: pointer; }
-  .project-content-tabs button:hover { background: var(--surface-tint); color: var(--ink-primary); }
-  .project-content-tabs button.active { color: var(--ink-primary); font-weight: 600; }
-  .project-content-tabs button.active::after { position: absolute; right: 8px; bottom: 0; left: 8px; height: 2px; border-radius: 2px 2px 0 0; background: var(--accent); content: ''; }
-  .project-content-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .project-plan-list { display: grid; gap: 10px; margin: 0; }
   .project-plan-list div { display: grid; grid-template-columns: minmax(130px, 200px) 1fr; gap: 12px; padding: 12px 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--surface); }
   .project-plan-list dt { color: var(--ink-muted); }
   .project-plan-list dd { margin: 0; color: var(--ink-primary); white-space: pre-wrap; }
-  .timeline-preview { margin-top: 28px; padding: 24px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: linear-gradient(145deg, var(--surface-elevated), var(--surface-soft)); box-shadow: var(--shadow-xs); }
-  .timeline-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-  .timeline-heading h3 { margin: 3px 0 4px; font-size: 20px; }
-  .timeline-heading p { margin: 0; color: var(--ink-muted); font-size: 13px; }
-  .timeline-heading .timeline-eyebrow { color: var(--accent-deep); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-  .timeline-toolbar { display: flex; flex: none; flex-wrap: wrap; gap: 8px; }
-  .timeline-start-button { display: inline-flex; min-height: 40px; align-items: center; gap: 7px; padding: 8px 13px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent); color: #fff; font-weight: 650; cursor: pointer; }
-  .timeline-start-button:hover { background: var(--accent-deep); }
-  .timeline-manage-button { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; padding: 8px 13px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--ink-primary); font-weight: 600; cursor: pointer; }
-  .timeline-manage-button:hover { background: var(--surface-tint); }
-  .timeline-dialog-backdrop { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: 18px; background: rgb(4 12 8 / 64%); }
-  .timeline-dialog { width: min(480px, 100%); max-height: min(88vh, 760px); overflow-y: auto; padding: 20px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--surface-elevated); color: var(--ink-primary); box-shadow: var(--shadow-lg); }
-  .timeline-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-  .timeline-dialog-heading h3 { margin: 0; font-size: 18px; }
-  .timeline-dialog-heading > button { width: 34px; height: 34px; border: 1px solid var(--border-default); border-radius: 8px; background: var(--surface-soft); color: var(--ink-primary); font-size: 20px; cursor: pointer; }
-  .timeline-dialog-form { display: grid; gap: 12px; }
-  .timeline-dialog-form.nested { margin-top: 2px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
-  .timeline-dialog-form label { display: grid; gap: 6px; color: var(--ink-secondary); font-size: 12px; }
-  .timeline-color-field { display: grid; gap: 8px; color: var(--ink-secondary); font-size: 12px; }
-  .timeline-color-options { display: grid; grid-template-columns: repeat(5, 32px); gap: 8px; width: max-content; padding: 2px; }
-  .timeline-inherited-color { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-muted); }
-  .timeline-inherited-color i { width: 18px; height: 18px; border: 2px solid var(--surface-elevated); border-radius: 50%; background: var(--swatch-color); box-shadow: 0 0 0 1px var(--border-subtle); }
-  .timeline-color-option { width: 30px; height: 30px; padding: 0; border: 2px solid var(--surface-elevated); border-radius: 50%; background: var(--swatch-color); box-shadow: 0 0 0 1px var(--border-subtle); cursor: pointer; }
-  .timeline-color-option.active { outline: 2px solid var(--ink-primary); outline-offset: 2px; }
-  .timeline-color-option:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 3px; }
-  .timeline-dialog-form input, .timeline-dialog-form textarea { width: 100%; min-height: 42px; padding: 9px 10px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--ink-primary); font: inherit; }
-  .timeline-dialog-form label.timeline-dialog-checkbox { display: flex; align-items: center; gap: 8px; }
-  .timeline-dialog-form label.timeline-dialog-checkbox input { width: 16px; min-height: 16px; margin: 0; }
-  .timeline-dialog-form textarea { min-height: 76px; resize: vertical; }
-  .timeline-dialog-form input:focus-visible, .timeline-dialog-form textarea:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 1px; }
-  .timeline-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-  .timeline-dialog-error { margin: 0; color: var(--danger, #c53f4b); font-size: 12px; }
-  .timeline-dialog-hint { margin: 2px 0; color: var(--ink-muted); font-size: 12px; line-height: 1.5; }
-  .timeline-cycle-mode { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 16px; color: var(--ink-muted); font-size: 10px; }
-  .timeline-cycle-mode > span { margin-right: 3px; }
-  .timeline-cycle-mode button { padding: 5px 8px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--surface-elevated); color: var(--ink-muted); font-size: 10px; cursor: pointer; }
-  .timeline-cycle-mode button.active { border-color: var(--accent); background: var(--surface-tint); color: var(--accent-deep); font-weight: 650; }
-  .timeline-month { display: flex; align-items: center; gap: 10px; margin: 27px 0 12px; color: var(--ink-muted); font-size: 11px; }
-  .timeline-month strong { color: var(--ink-primary); font-variant-numeric: tabular-nums; }
-  .timeline-month-rule { height: 1px; flex: 1; background: linear-gradient(90deg, var(--accent), var(--border-subtle)); }
-  .timeline-with-participants { display: flex; min-width: 0; align-items: stretch; gap: 8px; }
-  .timeline-participant-rail { position: sticky; top: 72px; z-index: 6; display: flex; width: 126px; min-height: 170px; box-sizing: border-box; flex: none; align-items: flex-start; align-self: flex-start; margin-top: 76px; padding: 10px 8px; border: 1px solid var(--border-subtle); border-radius: 8px; background: color-mix(in srgb, var(--surface-elevated) 92%, var(--accent)); }
-  .timeline-scroll-group { min-width: 0; }
-  .timeline-scroll-top { position: sticky; top: 72px; z-index: 8; box-sizing: border-box; height: 44px; margin-bottom: 4px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; border: 1px solid var(--border-subtle); border-radius: 7px; background: var(--surface-elevated); scrollbar-color: var(--border-strong) var(--surface-elevated); scrollbar-width: thin; }
-  .timeline-zone-scroll-content { position: relative; height: 31px; }
-  .timeline-scroll-top::-webkit-scrollbar { height: 10px; }
-  .timeline-scroll-top::-webkit-scrollbar-track { border-radius: 6px; background: var(--surface-elevated); }
-  .timeline-scroll-top::-webkit-scrollbar-thumb { border: 2px solid var(--surface-elevated); border-radius: 6px; background: var(--border-strong); }
-  .timeline-scroll-top:focus-visible { outline: 1px solid var(--accent-bright); outline-offset: 1px; }
-  .timeline-scroll { overflow-x: auto; overflow-y: clip; overscroll-behavior-x: contain; scrollbar-width: none; }
-  .timeline-scroll::-webkit-scrollbar { display: none; }
-  .timeline-chart { --axis-x: calc(112px + var(--scroll-left, 0px)); position: relative; width: max(100%, calc(320px + var(--lane-count) * var(--lane-step))); min-width: 1500px; margin: 14px 0 8px; }
-  .timeline-zone-heading { position: absolute; top: 0; z-index: 5; display: flex; height: 30px; box-sizing: border-box; align-items: center; justify-content: flex-start; padding: 0 10px; border: 1px solid var(--border-subtle); border-radius: 6px; background: color-mix(in srgb, var(--surface-elevated) 86%, var(--accent)); color: var(--ink-primary); font-size: 11px; font-weight: 700; letter-spacing: .08em; pointer-events: none; }
-  .timeline-zone-heading.auxiliary { border-color: color-mix(in srgb, var(--accent-deep) 52%, var(--border-subtle)); background: color-mix(in srgb, var(--surface-elevated) 88%, var(--accent-deep)); }
-  .timeline-zone-divider { position: absolute; top: 42px; bottom: 0; z-index: 1; border-left: 1px dashed var(--border-strong); opacity: .7; pointer-events: none; }
-  .timeline-main-axis { position: absolute; top: var(--axis-top); bottom: calc(100% - var(--today-y)); left: var(--axis-x); width: 2px; background: linear-gradient(var(--accent-bright), var(--accent-deep)); transform: translateX(-1px); }
-  .timeline-main-axis-future { position: absolute; top: var(--today-y); bottom: 0; left: var(--axis-x); width: 2px; background: repeating-linear-gradient(to bottom, var(--accent-bright) 0 4px, transparent 4px 8px); transform: translateX(-1px); }
-  .timeline-major-point { position: absolute; top: var(--point-y); right: 0; left: 0; z-index: 1; height: 0; }
-  .timeline-major-point::before { position: absolute; top: 0; right: 0; left: var(--axis-x); border-top: 1px solid var(--border-subtle); content: ''; }
-  .timeline-major-point i { position: absolute; top: -4px; left: var(--axis-x); width: 8px; height: 8px; border: 1px solid var(--surface-elevated); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px var(--accent); transform: translateX(-50%); }
-  .timeline-major-point.deadline i { width: 12px; height: 12px; background: var(--accent-deep); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-deep) 18%, transparent); }
-  .timeline-major-point.range-end i { background: var(--surface-elevated); box-shadow: 0 0 0 1px var(--border-strong); }
-  .timeline-major-point.today i { top: -5px; width: 11px; height: 11px; background: var(--accent-bright); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-bright) 20%, transparent); }
-  .timeline-major-point.today { z-index: 3; }
-  .timeline-major-point.today::before { left: 0; border-top: 2px solid var(--accent-bright); }
-  .timeline-major-point span { position: absolute; top: 0; right: calc(100% - var(--axis-x) + 10px); color: var(--ink-muted); font-size: 10px; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; transform: translateY(-50%); }
-  .timeline-major-point.today span { color: var(--accent-bright); font-weight: 700; }
-  .timeline-major-point.today em { margin-left: 5px; font-size: 9px; font-style: normal; }
-  .timeline-axis-connector { position: absolute; top: var(--point-y); z-index: 2; left: var(--segment-left); width: var(--segment-width); border-top: 1px dashed var(--segment-color); pointer-events: none; }
-  .timeline-branch { --branch-color: var(--accent); position: absolute; inset: 0; }
-  .timeline-branch.mint { --branch-color: #57a77a; }
-  .timeline-branch.peach { --branch-color: #d47e51; }
-  .timeline-branch.lilac { --branch-color: #9271bd; }
-  .timeline-branch.blue { --branch-color: #5485c0; }
-  .timeline-branch-path { position: absolute; top: var(--start-y); bottom: calc(100% - var(--end-y)); left: var(--lane); width: 3px; border-radius: 4px; background: var(--branch-color); }
-  .timeline-branch-forecast { position: absolute; top: var(--forecast-y); bottom: calc(100% - var(--branch-end-y)); left: var(--lane); width: 3px; border-radius: 4px; background: repeating-linear-gradient(to bottom, var(--branch-color) 0 4px, transparent 4px 8px); }
-  .timeline-branch-connector { position: absolute; right: 0; left: 0; height: 1px; background: none; }
-  .timeline-branch-connector.start { top: var(--start-y); }
-  .timeline-branch-connector.end { top: var(--end-y); }
-  .timeline-branch-connector.forecast-end { top: var(--forecast-end-y); height: 0; border: 0; background: none; }
-  .timeline-project-open-end { position: absolute; bottom: 0; left: var(--axis-x); z-index: 3; display: flex; width: 22px; height: 22px; align-items: center; justify-content: center; border: 1px dashed var(--accent-deep); border-radius: 50%; background: var(--surface-elevated); color: var(--accent-deep); font-size: 15px; font-weight: 700; line-height: 1; transform: translateX(-50%); }
-  .timeline-branch-connector i, .timeline-event-node > i { position: absolute; top: 0; width: 9px; height: 9px; border: 2px solid var(--surface-elevated); border-radius: 50%; background: var(--branch-color); box-shadow: 0 0 0 1px var(--branch-color); transform: translate(-50%, -50%); }
-  .timeline-branch-connector .axis-node, .timeline-event-node .axis-node { left: var(--axis-x); }
-  .timeline-branch-connector .lane-node, .timeline-event-node .lane-node { left: var(--lane); }
-  .timeline-end-label { position: absolute; z-index: 2; display: grid; gap: 3px; color: var(--ink-primary); font-size: 10px; line-height: 1.3; }
-  .timeline-end-label.head { top: var(--start-y); left: var(--lane); width: calc(var(--lane-step) - 16px); justify-items: center; text-align: center; transform: translate(-50%, -100%); padding-bottom: 4px; }
-  .timeline-end-label.tail { top: var(--end-y); padding-top: 6px; }
-  .timeline-end-label.forecast-tail { top: var(--forecast-end-y); }
-  .timeline-end-label { left: calc(var(--lane) + 12px); width: 240px; }
-  .timeline-end-label strong { font-size: 11px; overflow-wrap: anywhere; }
-  .timeline-end-label small { color: var(--ink-muted); font-size: 9px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .timeline-event-node { position: absolute; top: var(--point-y); right: 0; left: 0; height: 0; }
-  .timeline-event-card { position: absolute; top: 0; width: max-content; max-width: calc(var(--lane-step) - 22px); min-width: 0; min-height: 0; padding: 4px 6px; border: 1px solid color-mix(in srgb, var(--branch-color) 40%, transparent); border-radius: 8px; background: var(--surface-elevated); box-shadow: var(--shadow-xs); }
-  .timeline-event-list { display: grid; width: max-content; max-width: 100%; gap: 2px; }
-  .timeline-event-entry { display: grid; grid-template-columns: 34px max-content; gap: 5px; align-items: center; min-height: 16px; }
-  .timeline-event-entry.no-time { grid-template-columns: max-content; gap: 0; }
-  .timeline-event-entry + .timeline-event-entry { padding-top: 2px; border-top: 1px solid var(--border-subtle); }
-  .timeline-event-entry time { color: var(--branch-color); font-size: 9px; font-variant-numeric: tabular-nums; }
-  .timeline-event-entry strong { display: block; max-width: 5em; overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-  .timeline-event-node.planned > i { border-style: dashed; background: var(--surface-elevated); }
-  .timeline-event-card.planned { border-style: dashed; background: color-mix(in srgb, var(--surface-elevated) 88%, var(--branch-color)); }
-  .timeline-event-card.planned.completion { border-color: var(--branch-color); background: color-mix(in srgb, var(--surface-elevated) 78%, var(--branch-color)); }
-  .timeline-event-node.completion > i { width: 12px; height: 12px; border-width: 3px; }
-  .timeline-event-node.state-completed, .timeline-event-card.state-completed { --event-state-color: #788698; }
-  .timeline-event-node.state-smooth, .timeline-event-card.state-smooth { --event-state-color: #438d72; }
-  .timeline-event-node.state-blocked, .timeline-event-card.state-blocked,
-  .timeline-event-node.state-help, .timeline-event-card.state-help { --event-state-color: #c53f4b; }
-  .timeline-event-node > i { background: var(--event-state-color, var(--branch-color)); box-shadow: 0 0 0 1px var(--event-state-color, var(--branch-color)); }
-  .timeline-event-card.state-completed, .timeline-event-card.state-smooth,
-  .timeline-event-card.state-blocked, .timeline-event-card.state-help { border-color: color-mix(in srgb, var(--event-state-color) 56%, transparent); }
-  .timeline-event-node.state-smooth > i, .timeline-event-card.state-smooth:not(.planned) { animation: timeline-soft-breathe 4s ease-in-out infinite; }
-  .timeline-event-node.state-help > i, .timeline-event-card.state-help:not(.planned) { animation: timeline-help-flash 1.15s ease-in-out infinite; }
-  @keyframes timeline-soft-breathe { 0%, 100% { opacity: .72; box-shadow: 0 0 0 1px var(--event-state-color), 0 0 0 0 color-mix(in srgb, var(--event-state-color) 0%, transparent); } 50% { opacity: 1; box-shadow: 0 0 0 1px var(--event-state-color), 0 0 0 4px color-mix(in srgb, var(--event-state-color) 17%, transparent); } }
-  @keyframes timeline-help-flash { 0%, 100% { border-color: color-mix(in srgb, var(--event-state-color) 48%, transparent); opacity: .68; } 50% { border-color: var(--event-state-color); opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, var(--event-state-color) 20%, transparent); } }
-  .timeline-event-node.state-help > i { animation-name: timeline-help-dot; }
-  @keyframes timeline-help-dot { 0%, 100% { opacity: .55; box-shadow: 0 0 0 1px var(--event-state-color); } 50% { opacity: 1; box-shadow: 0 0 0 1px var(--event-state-color), 0 0 0 5px color-mix(in srgb, var(--event-state-color) 24%, transparent); } }
-  @media (prefers-reduced-motion: reduce) { .timeline-event-node.state-smooth > i, .timeline-event-card.state-smooth, .timeline-event-node.state-help > i, .timeline-event-card.state-help { animation: none; } }
-  .timeline-event-card { left: calc(var(--lane) + 12px); }
-  .timeline-event-card strong { display: block; font-size: 10px; }
-  .timeline-event-card p { margin: 2px 0 0; color: var(--ink-muted); font-size: 9px; line-height: 1.35; }
-  .timeline-avatar { display: inline-flex; width: 34px; height: 34px; flex: none; align-items: center; justify-content: center; border: 1px solid var(--border-subtle); border-radius: 50%; color: #20352a; font-size: 13px; font-weight: 700; }
-  .timeline-avatar.mint { background: #d9f1e2; }
-  .timeline-avatar.peach { background: #f8e1d3; }
-  .timeline-avatar.lilac { background: #e8e0f5; }
-  .timeline-avatar.blue { background: #dceafa; }
-  .timeline-avatar.custom { background: color-mix(in srgb, var(--branch-color) 22%, white); }
-  .timeline-participant-list { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; }
-  .timeline-participant-marker { display: flex; align-items: center; gap: 9px; min-width: 0; }
-  .timeline-participant-marker .timeline-avatar { width: 28px; height: 28px; border: 2px solid var(--participant-color); background: color-mix(in srgb, var(--participant-color) 22%, white); box-shadow: 0 0 0 2px color-mix(in srgb, var(--participant-color) 28%, transparent); font-size: 10px; }
-  .timeline-participant-name { min-width: 0; overflow: hidden; color: var(--ink-primary); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-  .timeline-waiting-node { position: absolute; top: var(--point-y); right: 0; left: 0; z-index: 2; height: 0; }
-  .timeline-waiting-node.mint { --waiting-color: #57a77a; }
-  .timeline-waiting-node.peach { --waiting-color: #d47e51; }
-  .timeline-waiting-node.lilac { --waiting-color: #9271bd; }
-  .timeline-waiting-node.blue { --waiting-color: #5485c0; }
-  .timeline-waiting-connector { position: absolute; top: 0; left: var(--lane); height: var(--waiting-offset); border-left: 1px dashed var(--waiting-color); }
-  .timeline-waiting-child { position: absolute; top: var(--waiting-offset); width: 8px; height: 8px; border: 2px solid var(--surface-elevated); border-radius: 50%; background: var(--waiting-color); box-shadow: 0 0 0 1px var(--waiting-color); transform: translate(-50%, -50%); }
-  .timeline-waiting-connector::after { position: absolute; top: 0; left: calc(min(var(--parent-lane), var(--lane)) - var(--lane)); width: max(calc(var(--lane) - var(--parent-lane)), calc(var(--parent-lane) - var(--lane))); border-top: 1px dashed var(--waiting-color); content: ''; }
-  .timeline-waiting-child { left: var(--lane); }
-  .timeline-waiting-label { position: absolute; top: var(--waiting-offset); left: calc(var(--lane) + 12px); width: max-content; max-width: 180px; padding: 5px; border: 1px dashed var(--waiting-color); border-radius: 7px; background: var(--surface-elevated); transform: translateY(-50%); }
-  .timeline-waiting-label small { color: var(--ink-muted); font-size: 8px; }
-  .timeline-branch.collapsed .timeline-end-label.tail { opacity: 0; pointer-events: none; }
-  .timeline-branch.collapsed .timeline-event-node, .timeline-branch.collapsed .timeline-waiting-node { display: none; }
-  .timeline-branch.collapsed .timeline-end-label.head { top: var(--start-y); left: calc(var(--lane) + 8px); width: calc(var(--lane-step) - 16px); padding: 0; transform: translateY(-50%); }
-  .timeline-branch.collapsed .timeline-end-label.head small { display: none; }
-  .timeline-branch.collapsed .timeline-end-label.head strong { font-size: 10px; }
-  .timeline-branch.collapsed .timeline-end-label.head small { font-size: 8px; }
-  .timeline-branch.collapsed .timeline-event-card { width: 112px; min-height: 0; padding: 4px 25px 4px 4px; border-color: transparent; background: transparent; box-shadow: none; }
-  .timeline-branch.collapsed .timeline-event-card strong, .timeline-branch.collapsed .timeline-event-card p { display: none; }
-  .timeline-demo-note { margin: 15px 0 0; color: var(--ink-muted); font-size: 10px; text-align: right; }
   .project-detail-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
   .project-detail-actions .follow-row { margin: 0; }
   .project-detail-actions button { white-space: nowrap; }
@@ -2054,14 +1218,13 @@
   .core-member-more { margin-left: 5px; color: var(--ink-muted); font-size: 17px; line-height: 1; }
   .people-avatar-slot { display: inline-flex; }
   .owner-avatar { width: 22px; height: 22px; margin-right: 6px; border-radius: 50%; object-fit: cover; vertical-align: middle; background: var(--surface-tint); border: 1px solid var(--border-subtle); }
-  .project-card-link { display: block; padding-top: 8px; border-top-left-radius: 0; color: inherit; text-decoration: none; }
+  .project-card-link { display: flex; flex-direction: column; padding: 18px; color: inherit; text-decoration: none; }
   .project-card-link::before { display: none; }
-  .project-card-link h2 { margin: 0 0 10px; padding-right: 0; overflow: hidden; font-size: 14px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
-  .project-card-tabs { position: absolute; top: -24px; left: 0; z-index: 2; display: flex; align-items: flex-end; gap: 0; }
-  .project-card-tabs::after { position: absolute; right: 0; bottom: 0; left: 0; height: 1px; background: var(--border-default); content: ''; pointer-events: none; }
-  .project-card-tab { display: inline-flex; align-items: center; justify-content: center; min-height: 24px; height: 24px; padding: 0 10px; border: 1px solid var(--border-default); border-bottom: 0; border-radius: var(--radius-sm) var(--radius-sm) 0 0; font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; }
-  .project-card-tab:first-child { border-top-left-radius: 0; }
-  .project-card-tab + .project-card-tab { margin-left: -1px; }
+  .project-card-link h2 { margin: 0 0 12px; padding: 0; overflow-wrap: anywhere; font-size: 19px; line-height: 1.4; }
+  .project-card-tabs { position: static; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px; }
+  .project-card-tabs::after { content: none; }
+  .project-card-tab { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; padding: 3px 10px; border: 1px solid var(--border-default); border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+  .project-card-tab + .project-card-tab { margin-left: 0; }
   .project-card-tab.project-id-tab, .project-card-tab.project-level-tab, .project-card-tab.project-status { background: var(--surface); color: var(--ink-secondary); }
   .project-card-tab.project-id-tab { font-family: var(--font-mono); font-size: 11px; }
   .project-card-tab.project-level-tab .rank { margin-left: 6px; font-size: 14px; }
@@ -2074,7 +1237,7 @@
   .filter-row button:hover { background: var(--surface-tint); }
   .filter-row button.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-deep); }
   .hall-count { color: var(--ink-subtle); font-size: 12px; margin: 0 0 16px; }
-  .project-card-cover { display: block; width: 100%; height: 150px; object-fit: cover; border-radius: var(--radius-sm); margin-bottom: 12px; background: var(--surface-tint); }
+  .project-card-cover { display: block; width: 100%; height: 170px; object-fit: cover; border-radius: var(--radius-sm); margin-bottom: 14px; background: var(--surface-tint); }
   .project-detail-cover { display: block; width: 100%; max-height: 420px; object-fit: cover; border-radius: var(--radius-md); border: 1px solid var(--border-subtle); margin: 16px 0 8px; }
   .project-cover-placeholder {
     position: relative;
@@ -2100,7 +1263,7 @@
   }
   .project-cover-placeholder::after { width: 28%; border-color: rgba(190, 235, 211, 0.16); }
   .project-cover-placeholder span { z-index: 1; font-size: 12px; font-weight: 700; letter-spacing: 0.26em; }
-  .project-card-cover.project-cover-placeholder { height: 150px; }
+  .project-card-cover.project-cover-placeholder { height: 170px; }
   .project-detail-cover.project-cover-placeholder { height: auto; max-height: none; }
   .project-card-link:hover h2 { color: var(--accent-deep); }
   .project-card h2 a { text-decoration: none; color: var(--ink-primary); transition: color var(--t-fast) var(--ease-out); }
@@ -2108,7 +1271,13 @@
   .project-card p { margin: 0 0 10px; color: var(--ink-muted); }
   .project-card p.project-owner { margin-bottom: 0; }
   .project-description { margin-top: 16px; max-width: 70ch; white-space: pre-wrap; color: var(--ink-secondary); }
-  .project-detail-head { margin: 24px 0 32px; }
+  .project-detail-head { margin: 24px 0 26px; padding-bottom: 24px; border-bottom: 1px solid var(--border-subtle); }
+  .project-workspace-heading { margin: 20px 0; }
+  .project-workspace-heading h1 { margin: 0; }
+  .project-home-participants { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0; }
+  .project-home-participants img, .project-home-participants .relationship-avatar { width: 40px; height: 40px; flex: 0 0 40px; border: 1px solid var(--border-subtle); border-radius: 50%; object-fit: cover; }
+  .project-home-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 24px 0; }
+  .project-home-actions .secondary { width: auto; justify-content: center; }
   .project-detail-head a { text-decoration: none; }
   .project-information { margin: 20px 0; }
   .project-information-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 10px; }
@@ -2125,12 +1294,15 @@
   .project-info-table .info-secondary { color: var(--ink-subtle); }
   .project-info-table .info-tags { display: flex; flex-wrap: wrap; gap: 6px 16px; }
   .project-info-table .info-tags span { white-space: nowrap; }
-  .project-detail-head h1 { margin: 8px 0 12px; letter-spacing: -0.025em; }
-  .project-section { margin: 32px 0; }
+  .project-detail-head h1 { margin: 8px 0 12px; font-size: clamp(28px,4vw,40px); letter-spacing: -0.025em; }
+  .project-section { margin: 20px 0; padding: 22px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-xs); }
   .project-section h2 { margin-bottom: 12px; }
-  .project-stages { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-  .project-stages li { padding: 8px 0 8px 16px; border-left: 2px solid var(--border-default); }
-  .project-stages li.current { border-color: var(--accent-bright); }
+  .project-stages { position: relative; display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .project-stages::before { position: absolute; top: 17px; bottom: 17px; left: 6px; width: 1px; background: var(--border-default); content: ''; }
+  .project-stages li { position: relative; padding: 8px 0 8px 22px; }
+  .project-stages li::before { position: absolute; top: 12px; left: 1px; width: 11px; height: 11px; border: 1px solid var(--border-default); border-radius: 50%; background: var(--surface); content: ''; }
+  .project-stages li.current::before { border-color: var(--accent-bright); background: var(--accent-bright); }
+  .project-stages li.completed::before { border-color: var(--accent); background: var(--accent); }
   .project-stages p { margin: 4px 0; color: var(--ink-muted); font-size: 13px; }
   .project-stage-state { color: var(--ink-subtle); font-size: 12px; }
   .management-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; }
@@ -2186,11 +1358,6 @@
   .relation-actions button.active { border-color: var(--accent); background: var(--surface-tint); color: var(--accent-deep); font-weight: 600; }
   .relation-current, .relation-hint, .relation-error { flex-basis: 100%; margin: 0; color: var(--ink-muted); font-size: 12px; }
   .relation-error { color: var(--danger); }
-  .profile-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 22px; padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle); }
-  .profile-tabs button { border: 1px solid transparent; border-radius: var(--radius-sm); background: none; padding: 8px 14px; color: var(--ink-secondary); font-size: 13px; font-weight: 500; transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
-  .profile-tabs button:hover { background: var(--surface-tint); color: var(--accent-deep); }
-  .profile-tabs button.active { background: linear-gradient(135deg, var(--accent), var(--accent-deep)); color: #fff; box-shadow: var(--shadow-glow); }
-  .profile-tabs button span { margin-left: 6px; opacity: 0.78; font-family: var(--font-mono); font-size: 11.5px; }
   .career-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
   .career-card { padding: 16px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-xs); }
   .career-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
@@ -2231,28 +1398,16 @@
     aspect-ratio: 16 / 9;
     border-radius: var(--radius-sm);
     border: 1px solid rgba(15, 138, 95, 0.14);
-    background:
-      linear-gradient(to right, rgba(15, 138, 95, 0.08) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(15, 138, 95, 0.08) 1px, transparent 1px),
-      linear-gradient(135deg, #dff3e8 0%, #b5e1c9 100%);
-    background-size: 18px 18px, 18px 18px, auto;
+    background: linear-gradient(135deg, #dff3e8 0%, #b5e1c9 100%);
     overflow: hidden;
   }
   .yt-thumb.yt-dungeon {
     border-color: rgba(45, 118, 152, 0.16);
-    background:
-      linear-gradient(to right, rgba(45, 118, 152, 0.08) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(45, 118, 152, 0.08) 1px, transparent 1px),
-      linear-gradient(135deg, #ddf0f4 0%, #add7e3 100%);
-    background-size: 18px 18px, 18px 18px, auto;
+    background: linear-gradient(135deg, #ddf0f4 0%, #add7e3 100%);
   }
   .yt-thumb.yt-boss {
     border-color: rgba(176, 82, 82, 0.16);
-    background:
-      linear-gradient(to right, rgba(176, 82, 82, 0.07) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(176, 82, 82, 0.07) 1px, transparent 1px),
-      linear-gradient(135deg, #f5e2e4 0%, #e5b7bd 100%);
-    background-size: 18px 18px, 18px 18px, auto;
+    background: linear-gradient(135deg, #f5e2e4 0%, #e5b7bd 100%);
   }
   .yt-badge { position: absolute; top: 8px; right: 8px; }
   .yt-body { display: flex; gap: 10px; margin-top: 12px; }
@@ -2303,15 +1458,6 @@
     .project-info-table .info-tags { display: grid; gap: 5px; }
     .public-hero { padding: 30px 22px; margin-bottom: 28px; }
     .hero-orb { width: 180px; height: 180px; right: -40px; top: -40px; }
-    .timeline-preview { padding: 16px 12px; }
-    .timeline-heading { align-items: flex-start; flex-direction: column; }
-    .timeline-toolbar { align-self: flex-end; }
-    .timeline-heading h3 { font-size: 18px; }
-    .timeline-cycle-mode { gap: 4px; }
-    .timeline-cycle-mode button { padding: 5px 6px; }
-    .timeline-chart { min-width: 1500px; }
-    .timeline-mobile-hint { display: block; }
-    .timeline-demo-note { text-align: left; }
   }
   @media (prefers-reduced-motion: reduce) {
     .hero-orb, .hero-badge i { animation: none !important; }
@@ -2341,10 +1487,7 @@
   .home-shelf { border-top: 1px solid var(--border-subtle); padding-top: 26px; }
   .yt-thumb, .yt-thumb.yt-dungeon, .yt-thumb.yt-boss {
     border-color: var(--border-default);
-    background: linear-gradient(to right, #62ff9b10 1px, transparent 1px),
-      linear-gradient(to bottom, #62ff9b10 1px, transparent 1px),
-      #0b2013;
-    background-size: 20px 20px, 20px 20px, auto;
+    background: linear-gradient(135deg, #102c1a, #0b2013 72%);
   }
   .engineer-avatar { background: linear-gradient(135deg, #143c24, #07150d); }
   @media (max-width: 600px) {

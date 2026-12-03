@@ -1,6 +1,8 @@
 package migrations
 
 import (
+	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -8,6 +10,8 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
 )
+
+var migrationTestIdentitySequence atomic.Uint32
 
 // coCollections lists the business tables from 项目共创平台_AI开发说明.md §8
 // that this schema migration creates.
@@ -371,6 +375,9 @@ func coTestRecord(t *testing.T, app core.App, collection string) *core.Record {
 
 func coTestSave(t *testing.T, app core.App, record *core.Record) {
 	t.Helper()
+	if record.GetString("identity_code") == "" && record.Collection().Fields.GetByName("identity_code") != nil {
+		record.Set("identity_code", fmt.Sprintf("HAM-TEST-%06d", migrationTestIdentitySequence.Add(1)))
+	}
 	if err := app.Save(record); err != nil {
 		t.Fatalf("save %s: %v", record.Collection().Name, err)
 	}

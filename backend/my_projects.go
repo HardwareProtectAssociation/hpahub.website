@@ -868,7 +868,7 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		}
 		for _, follow := range follows {
 			project, err := e.App.FindRecordById("projects", follow.GetString("project_id"))
-			if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
+			if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" || !projectCanView(e.App, project, e.Auth) {
 				continue
 			}
 			if seen[project.Id] {
@@ -897,7 +897,7 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 			return e.ForbiddenError("No member profile is linked to this account.", nil)
 		}
 		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
-		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
+		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" || !projectCanView(e.App, project, e.Auth) {
 			return e.NotFoundError("Not found.", nil)
 		}
 		if project.GetString("owner_user_id") == viewer.Id {

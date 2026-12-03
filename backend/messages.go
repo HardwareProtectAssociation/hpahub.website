@@ -11,6 +11,7 @@ import (
 )
 
 type messageItem struct {
+	Restricted   bool   `json:"restricted,omitempty"`
 	ID           string `json:"id"`
 	SenderID     string `json:"senderId"`
 	SenderName   string `json:"senderName"`
@@ -232,6 +233,12 @@ func messageToItem(app core.App, msg *core.Record) messageItem {
 	}
 	if item.ProjectID != "" {
 		if project, err := app.FindRecordById("projects", item.ProjectID); err == nil {
+			viewer, viewerErr := app.FindRecordById("users", item.RecipientID)
+			if viewerErr != nil || !projectCanView(app, project, viewer) {
+				item.Restricted = true
+				item.ProjectID, item.Subject, item.Content = "", "", ""
+				return item
+			}
 			item.ProjectTitle = project.GetString("title")
 		}
 	}

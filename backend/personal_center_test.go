@@ -293,6 +293,14 @@ func TestPersonalCenterProfileUpdate(t *testing.T) {
 	if saved.GetString("name") != "新昵称" || saved.GetString("display_name") != "新昵称" {
 		t.Fatalf("name fields not updated: %q / %q", saved.GetString("name"), saved.GetString("display_name"))
 	}
+	response = request(memberToken, `{"name":"再次修改","profilePublic":true}`)
+	if response.Code != http.StatusOK {
+		t.Fatalf("immediate second update status = %d: %s", response.Code, response.Body.String())
+	}
+	saved, err = app.FindRecordById("users", member.Id)
+	if err != nil || saved.GetString("name") != "再次修改" {
+		t.Fatalf("immediate second update was not saved: %v", err)
+	}
 	if invalid := request(memberToken, `{"unknown":"x"}`); invalid.Code != http.StatusBadRequest {
 		t.Fatalf("unknown field status = %d, want 400", invalid.Code)
 	}
@@ -317,6 +325,52 @@ func TestPersonalCenterProfileUpdate(t *testing.T) {
 	}
 	if savedLinked.GetString("display_name") != "管理员昵称" {
 		t.Fatalf("linked member not updated: %q", savedLinked.GetString("display_name"))
+	}
+}
+
+func TestConsecutiveProfileChanges(t *testing.T) {
+	app, err := tests.NewTestApp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Cleanup()
+	collection, err := app.FindCollectionByNameOrId("users")
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := core.NewRecord(collection)
+	member.SetEmail("profile-repeat@example.com")
+	member.SetRandomPassword()
+	member.Set("role", "member")
+	if err := saveNewIdentifiedRecord(app, member); err != nil {
+		t.Fatal(err)
+	}
+	token, err := member.NewAuthToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	router, err := apis.NewRouter(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bindPersonalCenterRoutes(&core.ServeEvent{App: app, Router: router})
+	mux, err := router.BuildMux()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"First change", "Second change"} {
+		req := httptest.NewRequest("PATCH", "/api/hpahub/me/center/profile", strings.NewReader(`{"name":"`+name+`"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		res := httptest.NewRecorder()
+		mux.ServeHTTP(res, req)
+		if res.Code != http.StatusOK {
+			t.Fatalf("profile update %q: %d %s", name, res.Code, res.Body.String())
+		}
+	}
+	member, err = app.FindRecordById("users", member.Id)
+	if err != nil || member.GetString("name") != "Second change" {
+		t.Fatalf("second update was not saved: %v", err)
 	}
 }
 
@@ -734,6 +788,19 @@ func centerTestRecord(t *testing.T, app core.App, collection string) *core.Recor
 
 func centerTestSave(t *testing.T, app core.App, record *core.Record) {
 	t.Helper()
+	if record.GetString("identity_code") == "" && record.Collection().Fields.GetByName("identity_code") != nil {
+		displayName := record.GetString("display_name")
+		if err := saveNewIdentifiedRecord(app, record); err != nil {
+			t.Fatalf("save %s: %v", record.Collection().Name, err)
+		}
+		if record.Collection().Name == "users" && displayName != "" {
+			record.Set("display_name", displayName)
+			if err := app.Save(record); err != nil {
+				t.Fatalf("save %s: %v", record.Collection().Name, err)
+			}
+		}
+		return
+	}
 	if err := app.Save(record); err != nil {
 		t.Fatalf("save %s: %v", record.Collection().Name, err)
 	}

@@ -73,16 +73,18 @@ func main() {
 			return err
 		}
 		bindIdentityCodeImmutability(app)
-		if err := ensureLocalTestAccount(app); err != nil {
-			return fmt.Errorf("prepare local test account: %w", err)
-		}
-		if err := ensureLocalTestHardware(app); err != nil {
-			return fmt.Errorf("prepare local test hardware: %w", err)
+		if err := ensureLocalTestSeed(app); err != nil {
+			return fmt.Errorf("prepare local test data: %w", err)
 		}
 		bindInvitationRoutes(e)
 		bindMembershipApplicationRoutes(e)
 		bindPublicRoutes(e)
 		bindPublicProjectRoutes(e)
+		bindProjectWorkspaceRoutes(e)
+		bindProjectInvitationRoutes(e)
+		bindTaskChecklistRoutes(e)
+		bindTaskCommentRoutes(e)
+		bindProjectCollaborationRoutes(e)
 		bindHomeRoutes(e)
 		bindAdminConsoleRoutes(e)
 		bindMemberTitleRoutes(e)
@@ -147,8 +149,21 @@ func main() {
 		go func() {
 			ticker := time.NewTicker(time.Minute)
 			defer ticker.Stop()
+			lastScheduleDay := ""
 			for {
 				runScheduled(app, &policyMu)
+				location, err := time.LoadLocation("Asia/Shanghai")
+				if err != nil {
+					app.Logger().Error("load project schedule timezone", "error", err)
+				} else if day := time.Now().In(location).Format("2006-01-02"); day != lastScheduleDay {
+					if err := rollOverdueProjectSchedules(app, day); err != nil {
+						app.Logger().Error("roll overdue project schedules", "error", err)
+					} else if err := purgeExpiredTasks(app, time.Now()); err != nil {
+						app.Logger().Error("purge expired tasks", "error", err)
+					} else {
+						lastScheduleDay = day
+					}
+				}
 				select {
 				case <-stop:
 					return

@@ -25,15 +25,11 @@ func TestRemoveLegacyAccounts(t *testing.T) {
 	}
 	old := core.NewRecord(users)
 	old.SetRandomPassword()
-	if err := app.Save(old); err != nil {
-		t.Fatal(err)
-	}
+	coTestSave(t, app, old)
 	keep := core.NewRecord(users)
 	keep.SetEmail("keep@example.com")
 	keep.SetRandomPassword()
-	if err := app.Save(keep); err != nil {
-		t.Fatal(err)
-	}
+	coTestSave(t, app, keep)
 	if _, err := app.DB().NewQuery("CREATE TABLE hpahub_legacy_accounts (user_id TEXT NOT NULL)").Execute(); err != nil {
 		t.Fatal(err)
 	}

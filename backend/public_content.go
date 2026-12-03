@@ -184,7 +184,7 @@ func profileSectionHiddenForViewer(app core.App, r *core.Record, section string,
 		}
 	}
 	for _, allowedRole := range rule.Roles {
-		if allowedRole == "admin" && (role == "admin" || role == "octopus") || allowedRole == "member" && role == "member" {
+		if allowedRole == "admin" && (role == "admin" || role == "octopus") || allowedRole == "member" && (role == "member" || role == "elite") {
 			return false
 		}
 	}
@@ -257,7 +257,7 @@ func records(e *core.RequestEvent, collection, filter string, params dbx.Params)
 }
 func visibleMember(e *core.RequestEvent, id string) (*core.Record, error) {
 	r, err := findRecordByIdentityCode(e.App, "users", id)
-	if err != nil || !r.GetBool("profilePublic") || (siteRole(r) != "member" && siteRole(r) != "admin") {
+	if err != nil || !r.GetBool("profilePublic") || !internalRole(r) {
 		return nil, e.NotFoundError("Not found.", nil)
 	}
 	return r, nil
@@ -316,6 +316,9 @@ func publicMemberProjects(e *core.RequestEvent, member *core.Record) ([]publicPr
 	ongoing := []publicProject{}
 	owners := map[string]*core.Record{}
 	for _, project := range projects {
+		if !projectCanView(e.App, project, e.Auth) {
+			continue
+		}
 		switch project.GetString("execution_status") {
 		case "completed":
 			completed = append(completed, projectSummary(e, project, owners))
@@ -329,7 +332,7 @@ func publicMemberProjects(e *core.RequestEvent, member *core.Record) ([]publicPr
 	}
 	for _, completion := range completionRows {
 		project, err := e.App.FindRecordById("projects", completion.GetString("project_id"))
-		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
+		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" || !projectCanView(e.App, project, e.Auth) {
 			continue
 		}
 		item := projectSummary(e, project, owners)
@@ -379,6 +382,7 @@ type memberCardRating struct {
 }
 
 type publicMemberCardDetails struct {
+	Titles      []string           `json:"titles"`
 	Profession  string             `json:"profession,omitempty"`
 	Title       string             `json:"title,omitempty"`
 	TitleIssuer string             `json:"titleIssuer,omitempty"`
@@ -453,6 +457,9 @@ func publicMemberCards(e *core.RequestEvent, members []*core.Record) (map[string
 		card := result[member.Id]
 		if !profileSectionHidden(member, "career") {
 			for _, title := range titlesByMember[member.Id] {
+				card.Titles = append(card.Titles, title.Name)
+			}
+			for _, title := range titlesByMember[member.Id] {
 				if title.ID == member.GetString("profile_title") {
 					card.Title = title.Name
 					if !title.IsOfficial {
@@ -512,11 +519,11 @@ func publicMemberCards(e *core.RequestEvent, members []*core.Record) (map[string
 	}
 	query := `SELECT user_id, project_id, difficulty FROM (
 		SELECT p.owner_user_id AS user_id, p.id AS project_id, p.difficulty AS difficulty
-		FROM projects p WHERE ` + owners + ` AND p.review_status = 'approved' AND p.deleted_at = '' AND p.execution_status = 'completed'
+		FROM projects p WHERE ` + owners + ` AND p.review_status = 'approved' AND p.deleted_at = '' AND p.is_private = 0 AND p.execution_status = 'completed'
 		UNION
 		SELECT pm.user_id AS user_id, p.id AS project_id, p.difficulty AS difficulty
 		FROM project_members pm JOIN projects p ON p.id = pm.project_id
-		WHERE ` + users + ` AND pm.status = 'active' AND p.review_status = 'approved' AND p.deleted_at = '' AND p.execution_status = 'completed'
+		WHERE ` + users + ` AND pm.status = 'active' AND p.review_status = 'approved' AND p.deleted_at = '' AND p.is_private = 0 AND p.execution_status = 'completed'
 	)`
 	var ratings []struct {
 		UserID     string `db:"user_id"`
@@ -767,19 +774,49 @@ func bindPublicRoutes(s *core.ServeEvent) {
 		if !member {
 			return e.ForbiddenError("No member profile is linked to this account.", nil)
 		}
-		members, err := e.App.FindRecordsByFilter("users", `role = "member" || role = "admin"`, "name,id", 0, 0)
+		projectAccess := map[string]profileProjectAccessRule{}
+		_ = owner.UnmarshalJSONField("profile_project_access", &projectAccess)
+		return e.JSON(200, map[string]any{"profilePublic": owner.GetBool("profilePublic"), "hiddenSections": owner.GetStringSlice("hidden_profile_sections"), "projectAccess": projectAccess})
+	})
+	s.Router.GET("/api/hpahub/me/profile-visibility/members", func(e *core.RequestEvent) error {
+		noCache(e)
+		if err := requireContentRole(e, false, false); err != nil {
+			return err
+		}
+		owner, member, err := personalCenterOwner(e.App, e.Auth)
+		if err != nil || !member {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
+		offset := 0
+		if raw := e.Request.URL.Query().Get("offset"); raw != "" {
+			offset, err = strconv.Atoi(raw)
+			if err != nil || offset < 0 || offset%20 != 0 {
+				return e.BadRequestError("Invalid member offset.", nil)
+			}
+		}
+		query := strings.TrimSpace(e.Request.URL.Query().Get("q"))
+		if utf8.RuneCountInString(query) > 80 {
+			return e.BadRequestError("Invalid member search.", nil)
+		}
+		filter := `(role = "member" || role = "elite" || role = "admin") && id != {:owner}`
+		params := dbx.Params{"owner": owner.Id}
+		if query != "" {
+			filter += ` && (name ~ {:query} || display_name ~ {:query} || identity_code ~ {:query})`
+			params["query"] = query
+		}
+		rows, err := e.App.FindRecordsByFilter("users", filter, "name,id", 21, offset, params)
 		if err != nil {
 			return e.InternalServerError("Unable to load members.", err)
 		}
-		memberOptions := make([]map[string]string, 0, len(members))
-		for _, item := range members {
-			if item.Id != owner.Id {
-				memberOptions = append(memberOptions, map[string]string{"id": item.Id, "name": publicPersonName(item), "role": siteRole(item)})
-			}
+		more := len(rows) > 20
+		if more {
+			rows = rows[:20]
 		}
-		projectAccess := map[string]profileProjectAccessRule{}
-		_ = owner.UnmarshalJSONField("profile_project_access", &projectAccess)
-		return e.JSON(200, map[string]any{"profilePublic": owner.GetBool("profilePublic"), "hiddenSections": owner.GetStringSlice("hidden_profile_sections"), "projectAccess": projectAccess, "members": memberOptions})
+		items := make([]map[string]string, 0, len(rows))
+		for _, row := range rows {
+			items = append(items, map[string]string{"id": row.Id, "name": publicPersonName(row), "identityCode": row.GetString("identity_code")})
+		}
+		return e.JSON(200, map[string]any{"items": items, "hasMore": more, "nextOffset": offset + len(rows)})
 	})
 	s.Router.PUT("/api/hpahub/me/profile-visibility", func(e *core.RequestEvent) error {
 		noCache(e)
@@ -848,7 +885,7 @@ func bindPublicRoutes(s *core.ServeEvent) {
 				for _, userID := range rule.Users {
 					selectedCount++
 					user, err := e.App.FindRecordById("users", userID)
-					if err != nil || (siteRole(user) != "member" && siteRole(user) != "admin") || user.Id == owner.Id || userSeen[userID] {
+					if err != nil || !internalRole(user) || user.Id == owner.Id || userSeen[userID] {
 						return e.BadRequestError("Invalid project access.", nil)
 					}
 					userSeen[userID] = true
@@ -938,7 +975,7 @@ func bindPublicRoutes(s *core.ServeEvent) {
 			offset = parsed
 		}
 		const pageSize = 20
-		users, err := e.App.FindRecordsByFilter("users", `role = "member" || role = "admin"`, "-created,-id", pageSize+1, offset)
+		users, err := e.App.FindRecordsByFilter("users", `role = "member" || role = "elite" || role = "admin"`, "-created,-id", pageSize+1, offset)
 		if err != nil {
 			return e.InternalServerError("Unable to load members.", err)
 		}
@@ -962,7 +999,7 @@ func bindPublicRoutes(s *core.ServeEvent) {
 				items = append(items, map[string]any{"name": "匿名成员"})
 			} else {
 				p := profileData(r, true)
-				items = append(items, map[string]any{"id": r.Id, "identityCode": r.GetString("identity_code"), "name": r.GetString("name"), "avatarUrl": p["avatarUrl"], "smallCard": cards[r.Id]})
+				items = append(items, map[string]any{"id": r.Id, "identityCode": r.GetString("identity_code"), "name": r.GetString("name"), "avatarUrl": p["avatarUrl"], "gender": p["gender"], "role": siteRole(r), "smallCard": cards[r.Id]})
 			}
 		}
 		return e.JSON(200, map[string]any{"items": items, "hasMore": hasMore, "nextOffset": offset + pageSize})

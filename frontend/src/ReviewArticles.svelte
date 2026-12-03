@@ -5,6 +5,7 @@
   import InfiniteScroll from './InfiniteScroll.svelte';
   import MarkdownContent from './MarkdownContent.svelte';
   import CreateProject from './CreateProject.svelte';
+  import TabList from './TabList.svelte';
   export let pathname = '/articles';
   export let token = '';
   export let adminPanel = false;
@@ -67,14 +68,11 @@
 <svelte:element this={adminPanel ? 'section' : 'main'} class="dashboard article-page">
   {#if mode === 'publish'}
     <header class="page-heading"><div><h1>{$t('发布信息')}<span class="heading-dot">.</span></h1><p>{$t('选择要发布的信息类型。')}</p></div></header>
-    <div class="publish-tabs" role="tablist" aria-label={$t('发布类型')} tabindex="-1">
-      <button id="publish-tab-review" type="button" role="tab" aria-controls="publish-panel-review" aria-selected={publishType === 'review'} class:active={publishType === 'review'} on:click={() => publishType = 'review'}>{$t('评测')}</button>
-      <button id="publish-tab-project" type="button" role="tab" aria-controls="publish-panel-project" aria-selected={publishType === 'project'} class:active={publishType === 'project'} on:click={() => publishType = 'project'}>{$t('项目')}</button>
-    </div>
-    {#if !token}<p class="message">{$t('请先登录后发布内容。')} <a href="/sign-in">{$t('登录')}</a></p>{:else if publishType === 'project'}
-      <div id="publish-panel-project" role="tabpanel" aria-labelledby="publish-tab-project" tabindex="0"><CreateProject {token} embedded={true} /></div>
+    <TabList bind:value={publishType} idPrefix="publish" label={$t('发布类型')} options={[{ value: 'review', label: $t('评测') }, { value: 'project', label: $t('项目') }]} />
+    {#if !token}<div id={`publish-panel-${publishType}`} role="tabpanel" aria-labelledby={`publish-tab-${publishType}`} tabindex="0"><p class="message">{$t('请先登录后发布内容。')} <a href="/sign-in">{$t('登录')}</a></p></div>
     {:else}
-      <div id="publish-panel-review" role="tabpanel" aria-labelledby="publish-tab-review" tabindex="0"><form class="article-form" on:submit|preventDefault={publish}>
+      <div id="publish-panel-project" role="tabpanel" aria-labelledby="publish-tab-project" tabindex="0" hidden={publishType !== 'project'}><CreateProject {token} embedded={true} /></div>
+      <div id="publish-panel-review" role="tabpanel" aria-labelledby="publish-tab-review" tabindex="0" hidden={publishType !== 'review'}><form class="article-form" on:submit|preventDefault={publish}>
         <label>{$t('文章标题')}<input bind:value={title} maxlength="160" required /></label>
         <label>{$t('正文（支持 Markdown）')}<textarea bind:value={body} maxlength="1000000" rows="16" required></textarea></label>
         <label>{$t('文章图片')}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple on:change={(event) => files = Array.from(event.currentTarget.files || []).slice(0, 20)} /></label>
@@ -82,7 +80,7 @@
           <label class="hardware-search">{$t('搜索硬件')}<input type="search" bind:value={hardwareQuery} on:input={searchHardware} /></label>
           {#if selectedHardware.length}<div class="selected-hardware"><strong>{$t('已选择的硬件')}</strong>{#each selectedHardware as item (item.id)}<label class="hardware-option"><input type="checkbox" checked on:change={() => toggleHardware(item)} /><span>{item.brand} {item.name}</span></label>{/each}</div>{/if}
           <div class="hardware-results">{#each hardware as item (item.id)}<label class="hardware-option"><input type="checkbox" checked={selectedHardware.some((selected) => selected.id === item.id)} on:change={() => toggleHardware(item)} /><span>{item.brand} {item.name}</span></label>{/each}
-            {#if hwError}<p role="alert">{hwError}</p><button type="button" on:click={loadHardware}>{$t('重试')}</button>{:else if !hardware.length && !hwLoading && !hwHasMore}<p>{$t('暂无可关联硬件。')}</p>{/if}
+            {#if hwError}<p role="alert">{hwError}</p>{:else if !hardware.length && !hwLoading && !hwHasMore}<p>{$t('暂无可关联硬件。')}</p>{/if}
             <InfiniteScroll hasMore={hwHasMore} loading={hwLoading} error={hwError} on:load={loadHardware} />
           </div>
         </fieldset>
@@ -98,10 +96,10 @@
   {:else}
     <header class="page-heading"><div><h1>{adminPanel ? $t('评测文章管理') : $t('评测文章')}<span class="heading-dot">.</span></h1><p>{$t('成员发布的硬件评测与体验。')}</p></div></header>
     {#if error}<p class="message error" role="alert">{error}</p>{/if}
-    {#if loading && !items.length}<p role="status">{$t('正在加载…')}</p>{:else if items.length}<div class="article-list">{#each items as item (item.id)}<article><p class="eyebrow">{$t('评测文章')}{#if item.visibility === 'internal'} · {$t('内部')}{/if}</p><a href={`/articles/${encodeURIComponent(item.identityCode || item.id)}`}><h2>{item.title}</h2></a><p>{item.summary}</p>{#if item.hardware?.length}<small>{item.hardware.map((part) => `${part.brand} ${part.name}`).join(' · ')}</small>{/if}</article>{/each}</div>{:else}<p class="empty">{$t('暂无评测文章。')}</p>{/if}
+    {#if (loading || loadingMore) && !items.length}<p role="status">{$t('正在加载…')}</p>{:else if items.length}<div class="article-list">{#each items as item (item.id)}<article><p class="eyebrow">{$t('评测文章')}{#if item.visibility === 'internal'} · {$t('内部')}{/if}</p><a href={`/articles/${encodeURIComponent(item.identityCode || item.id)}`}><h2>{item.title}</h2></a><p>{item.summary}</p>{#if item.hardware?.length}<small>{item.hardware.map((part) => `${part.brand} ${part.name}`).join(' · ')}</small>{/if}</article>{/each}</div>{:else if error}<button type="button" class="secondary" on:click={loadArticles}>{$t('重试')}</button>{:else}<p class="empty">{$t('暂无评测文章。')}</p>{/if}
     {#if hasMore}<InfiniteScroll hasMore={hasMore} loading={loadingMore} error={error} on:load={loadArticles} />{/if}
   {/if}
 </svelte:element>
 <style>
-  .article-page{max-width:900px}.article-list article{padding:22px 0;border-bottom:1px solid var(--border-subtle)}.article-list a{color:var(--ink-primary);text-decoration:none}.article-list h2{margin:8px 0}.article-list p,.review-detail header p{color:var(--ink-secondary)}.eyebrow{font-size:11px;letter-spacing:.12em;color:var(--accent-deep)}.publish-tabs{display:flex;gap:8px;margin:0 0 20px;border-bottom:1px solid var(--border-subtle)}.publish-tabs button{padding:10px 16px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--ink-secondary);font:inherit;cursor:pointer}.publish-tabs button.active{border-color:var(--accent);color:var(--accent-deep);font-weight:600}.article-form{display:grid;gap:16px;padding:22px;border:1px solid var(--border-subtle);border-radius:14px;background:var(--surface)}.article-form>label{display:grid;gap:7px;color:var(--ink-secondary)}.article-form input:not([type=checkbox]),.article-form textarea{width:100%;padding:10px 12px;border:1px solid var(--border-default);border-radius:8px;background:var(--surface-elevated);color:var(--ink-primary);font:inherit}.article-form fieldset{min-width:0;border:1px solid var(--border-default);border-radius:8px;padding:12px}.hardware-search{display:grid;gap:7px}.hardware-results{max-height:240px;overflow:auto}.selected-hardware{padding:10px 0;border-bottom:1px solid var(--border-subtle)}.identity-code{margin-left:8px;color:var(--ink-muted);font-size:11px}.hardware-option{display:flex;align-items:center;gap:8px;padding:7px}.visibility-option{display:flex;gap:8px;align-items:center}.review-detail header{padding:28px 0}.review-detail header h1{font-size:clamp(30px,5vw,48px)}.linked-hardware{display:flex;gap:12px;flex-wrap:wrap;padding:14px;background:var(--surface-tint);border-radius:8px}.article-image{display:block;max-width:100%;max-height:700px;margin:20px auto}.empty{padding:50px;text-align:center;color:var(--ink-muted)}
+  .article-page{max-width:900px}.article-list article{padding:22px 0;border-bottom:1px solid var(--border-subtle)}.article-list a{color:var(--ink-primary);text-decoration:none}.article-list h2{margin:8px 0}.article-list p,.review-detail header p{color:var(--ink-secondary)}.eyebrow{font-size:11px;letter-spacing:.12em;color:var(--accent-deep)}.article-form{display:grid;gap:16px;padding:22px;border:1px solid var(--border-subtle);border-radius:14px;background:var(--surface)}.article-form>label{display:grid;gap:7px;color:var(--ink-secondary)}.article-form input:not([type=checkbox]),.article-form textarea{width:100%;padding:10px 12px;border:1px solid var(--border-default);border-radius:8px;background:var(--surface-elevated);color:var(--ink-primary);font:inherit}.article-form fieldset{min-width:0;border:1px solid var(--border-default);border-radius:8px;padding:12px}.hardware-search{display:grid;gap:7px}.hardware-results{max-height:240px;overflow:auto}.selected-hardware{padding:10px 0;border-bottom:1px solid var(--border-subtle)}.identity-code{margin-left:8px;color:var(--ink-muted);font-size:11px}.hardware-option{display:flex;align-items:center;gap:8px;padding:7px}.visibility-option{display:flex;gap:8px;align-items:center}.review-detail header{padding:28px 0}.review-detail header h1{font-size:clamp(30px,5vw,48px)}.linked-hardware{display:flex;gap:12px;flex-wrap:wrap;padding:14px;background:var(--surface-tint);border-radius:8px}.article-image{display:block;max-width:100%;max-height:700px;margin:20px auto}.empty{padding:50px;text-align:center;color:var(--ink-muted)}
 </style>

@@ -256,6 +256,7 @@
     page = 'home';
     error = '';
     notice = '';
+    if (pathname !== '/') location.assign('/');
   }
 
   function refreshAuthToken(event) {
@@ -414,8 +415,9 @@
             {#if accountOpen}
               <div id="account-menu" class="account-popover">
                 <a href="/me">{$t('个人中心')}</a>
-                {#if ['member', 'admin', 'octopus'].includes(role)}<a href="/my-projects">{$t('我的项目')}</a>{/if}
-                {#if ['member', 'admin', 'octopus'].includes(role)}<a href="/publish">{$t('发布')}</a><a href="/messages">{$t('站内消息')}{#if unreadMessages > 0}<span class="nav-badge">{unreadMessages}</span>{/if}</a>{/if}
+                <a href="/settings">{$t('账户设置')}</a>
+                {#if ['member', 'elite', 'admin', 'octopus'].includes(role)}<a href="/my-projects">{$t('我的项目')}</a>{/if}
+                {#if ['member', 'elite', 'admin', 'octopus'].includes(role)}<a href="/publish">{$t('发布')}</a><a href="/messages">{$t('站内消息')}{#if unreadMessages > 0}<span class="nav-badge">{unreadMessages}</span>{/if}</a>{/if}
                 <button type="button" on:click={logout}>{$t('退出登录')}</button>
               </div>
             {/if}
@@ -461,12 +463,14 @@
     {:else}
       <main class="dashboard"><h1>{$t('个人中心')}</h1><p>{$t('请先登录后查看个人中心。')}</p><a href="/sign-in">{$t('登录')}</a></main>
     {/if}
-  {:else if pathname === '/settings'}
-    {#if token && ['member', 'admin', 'octopus'].includes(role)}
-      <ProfileVisibility {token} /><PasswordSettings {token} on:tokenChanged={refreshAuthToken} />
+  {:else if pathname === '/me/home'}
+    {#if token && ['member', 'elite', 'admin', 'octopus'].includes(role)}
+      <ProfileVisibility {token} /><div class="dashboard"><h2>{$t('编辑主页内容')}</h2><Editors {token} cardsOnly={true} /></div>
     {:else}
       <main class="dashboard"><h1>{$t('无权访问')}</h1><p>{$t('请使用有权限的账户登录。')}</p><a href="/sign-in">{$t('登录')}</a></main>
     {/if}
+  {:else if pathname === '/settings'}
+    {#if token}<PasswordSettings {token} on:tokenChanged={refreshAuthToken} />{:else}<main class="dashboard"><h1>{$t('无权访问')}</h1><a href="/sign-in">{$t('登录')}</a></main>{/if}
   {:else if pathname === '/sign-in' || pathname === '/join'}
     <main class="login-layout">
       <section class="login-intro">
@@ -510,7 +514,7 @@
       </section>
     </main>
   {:else if pathname !== '/' || page === 'home' || !isAdmin}
-    <PublicPages {pathname} {token} />
+    {#key token}<PublicPages {pathname} {token} {role} />{/key}
   {:else}
     <main class="dashboard">
       <div class="breadcrumb">{$t('管理控制台')} <span>/</span> {$t(consoleSection === 'settings' ? '设置' : consoleSection === 'members' ? '成员管理' : consoleSection === 'projects' ? '项目管理' : consoleSection === 'database' ? '数据库管理' : consoleSection === 'reviews' ? '评测文章管理' : consoleSection === 'votes' ? '投票' : '官方发布')}</div>

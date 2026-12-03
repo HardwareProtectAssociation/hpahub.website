@@ -9,7 +9,19 @@
 | 账号与个人资料 | `users` | `user_identities`、`user_skills`、`user_titles`、`user_collaboration_preferences` | 身份、技能和头衔通过关系关联；成员共享全局 HAM 编号，注册时将其用作默认昵称 |
 | 个人卡片 | `member_cards` | `users` | 卡片归属用户；布局 JSON 保存位置、大小、旋转、字体和背景；历史个人简介迁移为个人简介卡片 |
 | 项目信息 | `projects` | `project_versions`、`project_stages` | 当前信息用于查询；版本快照用于追溯修改者和修改内容 |
+| 项目可见性 | `projects.is_private` | `project_members`、`project_permission_grants` | 私有项目仅拥有者及有效协作者可读，封面通过受控接口提供 |
 | 项目参与和权限 | `project_members` | `project_join_requests`、`project_permission_grants`、`project_member_departure_requests` | 成员关系记录核心成员/赞助商展示身份；申请、权限、退出/请离流程分开保存 |
+| 项目邀请 | `project_invitations` | `projects`、`users`、`project_members`、`project_permission_grants` | 待接受邀请单独保存；接受时事务内建立成员和权限，入会申请获批或管理者直接加入时撤销重复邀请 |
+| 账户权限与邀请 | `users.role` | `hpahub_invitations.role` | 邀请码保存注册身份，旧 `user` 身份按只读访客处理 |
+| 项目任务排期 | `project_tasks` | `projects` | 看板与甘特图共用任务状态和起止日期 |
+| 资源请求 | `project_resource_requests` | `projects`、`users` | 项目写入者发布并关闭或重新开启请求，关闭时记录原因、操作人和时间 |
+| 资源请求评论 | `project_request_comments` | `project_resource_requests`、`users` | 按请求与时间分页展示评论 |
+| 任务依赖 | `project_task_dependencies` | `project_tasks` | 前置关系唯一，按前置任务索引以更新后续排期 |
+| 任务回收站 | `project_tasks.deleted_at` | `project_tasks` | 删除时解除依赖，14 天后清理；有历史贡献或投票引用的任务保留记录 |
+| 任务清单 | `project_task_checklist` | `project_tasks` | 按任务分页展示清单项目，任务彻底删除时级联清理 |
+| 任务评论 | `project_task_comments` | `project_tasks`、`users` | 评论按任务和时间分页，图片通过授权接口访问，任务彻底删除时级联清理 |
+| 任务负责人 | `project_task_assignees`、`project_tasks.border_color` | `project_tasks`、`users` | 负责人限于项目有效参与者，按任务唯一；任务删除时级联清理 |
+| 任务排序 | `projects.board_status_order`、`project_tasks.board_position`、`project_tasks.gantt_position` | `projects`、`project_tasks` | 看板列序、看板列内卡片序和甘特行序分别保存；拖动列不改任务状态 |
 | 项目需求状态 | `projects.project_needs`、`projects.satisfied_project_needs` | `project_need_details` | 已满足状态只允许对应当前需求，按需求分别保存；自定义需求使用需求说明填写内容 |
 | 重复项目 | `projects` | `project_completion_requests` | 项目可持续进行；每次通过的完成申请分别保存用户、次数和审核者 |
 | 硬件目录 | `hardware` | `hw_types`、`users` | 只存硬件基本信息；旧 `data` JSON 保留但不再由新录入流程使用 |

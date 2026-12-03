@@ -6,7 +6,6 @@ import (
 	"errors"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -14,6 +13,7 @@ import (
 )
 
 type publicProject struct {
+	Private            bool                  `json:"private"`
 	CompletionNumber   int                   `json:"completionNumber,omitempty"`
 	Redacted           bool                  `json:"redacted,omitempty"`
 	OwnerRedacted      bool                  `json:"ownerRedacted,omitempty"`
@@ -95,6 +95,7 @@ type publicProjectDetail struct {
 	Stages                   []publicProjectStage  `json:"stages"`
 	Members                  []publicProjectMember `json:"members"`
 	CanApply                 bool                  `json:"canApply"`
+	CanWrite                 bool                  `json:"canWrite"`
 	ApplicationPending       bool                  `json:"applicationPending"`
 	AlreadyMember            bool                  `json:"alreadyMember"`
 	CanRequestLeave          bool                  `json:"canRequestLeave"`
@@ -110,6 +111,22 @@ type publicProjectDetail struct {
 	ApproveCount             int                   `json:"approveCount"`
 	OpposeCount              int                   `json:"opposeCount"`
 	IsOwner                  bool                  `json:"isOwner"`
+	CanManage                bool                  `json:"canManage"`
+}
+
+type publicProjectHome struct {
+	ID                       string `json:"id"`
+	Title                    string `json:"title"`
+	Summary                  string `json:"summary"`
+	CoverURL                 string `json:"coverUrl,omitempty"`
+	Private                  bool   `json:"private"`
+	ConfidentialityRequested bool   `json:"confidentialityRequested"`
+	CanApply                 bool   `json:"canApply"`
+	ApplicationPending       bool   `json:"applicationPending"`
+	AlreadyMember            bool   `json:"alreadyMember"`
+	IsOwner                  bool   `json:"isOwner"`
+	CanManage                bool   `json:"canManage"`
+	CanWrite                 bool   `json:"canWrite"`
 }
 
 type managedProject struct {
@@ -148,10 +165,45 @@ func publicProjectInfoSnapshot(project *core.Record) map[string]any {
 // pending and rejected projects stay private.
 func bindPublicProjectRoutes(e *core.ServeEvent) {
 	bindProjectManagementRoutes(e)
+	e.Router.GET("/api/hpahub/projects/{id}/home", func(e *core.RequestEvent) error {
+		noCache(e)
+		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
+		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" || !projectCanView(e.App, project, e.Auth) {
+			return e.NotFoundError("Not found.", nil)
+		}
+		home := publicProjectHome{
+			ID: project.Id, Title: project.GetString("title"), Summary: project.GetString("summary"),
+			CoverURL: projectCoverURL(project), Private: project.GetBool("is_private"),
+			ConfidentialityRequested: project.GetBool("confidentiality_requested"),
+			AlreadyMember:            projectParticipant(e.App, project, e.Auth),
+			CanManage:                projectManager(e.App, project, e.Auth), CanWrite: projectWriter(e.App, project, e.Auth),
+		}
+		if e.Auth != nil {
+			viewer, linked, err := personalCenterOwner(e.App, e.Auth)
+			if err != nil {
+				return e.InternalServerError("Unable to load project access.", err)
+			}
+			if linked && viewer.Id == project.GetString("owner_user_id") {
+				home.IsOwner = true
+			}
+			if linked && !home.IsOwner {
+				hasPending := false
+				pending, err := e.App.FindFirstRecordByFilter("project_join_requests", `project_id = {:project} && user_id = {:user} && status = "pending"`, dbx.Params{"project": project.Id, "user": viewer.Id})
+				if err == nil {
+					hasPending = true
+					home.ApplicationPending = pending.GetString("source") != "improvement"
+				} else if !errors.Is(err, sql.ErrNoRows) {
+					return e.InternalServerError("Unable to load project application.", err)
+				}
+				home.CanApply = !home.AlreadyMember && !hasPending && internalRole(viewer) && project.GetString("execution_status") != "completed" && project.GetString("collaboration_mode") != "independent"
+			}
+		}
+		return e.JSON(200, home)
+	})
 	e.Router.GET("/api/hpahub/projects/{id}/cover", func(e *core.RequestEvent) error {
 		noCache(e)
 		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
-		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
+		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" || !projectCanView(e.App, project, e.Auth) {
 			return e.NotFoundError("Not found.", nil)
 		}
 		return serveContentFile(e, project, "cover", project.GetString("cover"))
@@ -166,7 +218,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 			}
 			offset = parsed
 		}
-		rows, err := e.App.FindRecordsByFilter("projects", `review_status = "approved" && deleted_at = ""`, "-published_at,-updated,-id", 21, offset)
+		rows, err := e.App.FindRecordsByFilter("projects", `review_status = "approved" && deleted_at = "" && is_private = false`, "-published_at,-updated,-id", 21, offset)
 		if err != nil {
 			return e.InternalServerError("Unable to load projects.", err)
 		}
@@ -196,7 +248,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 	e.Router.GET("/api/hpahub/projects/{id}/versions", func(e *core.RequestEvent) error {
 		noCache(e)
 		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
-		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
+		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" || !projectCanView(e.App, project, e.Auth) {
 			return e.NotFoundError("Not found.", nil)
 		}
 		rows, err := e.App.FindRecordsByFilter("project_versions", "project_id = {:project}", "-version", 0, 0, dbx.Params{"project": project.Id})
@@ -229,7 +281,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 	e.Router.GET("/api/hpahub/projects/{id}/versions/{version}", func(e *core.RequestEvent) error {
 		noCache(e)
 		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
-		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
+		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" || !projectCanView(e.App, project, e.Auth) {
 			return e.NotFoundError("Not found.", nil)
 		}
 		version, err := strconv.Atoi(e.Request.PathValue("version"))
@@ -276,7 +328,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 	e.Router.GET("/api/hpahub/projects/{id}", func(e *core.RequestEvent) error {
 		noCache(e)
 		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
-		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
+		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" || !projectCanView(e.App, project, e.Auth) {
 			return e.NotFoundError("Not found.", nil)
 		}
 		owners := map[string]*core.Record{}
@@ -333,6 +385,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 				if project.GetString("owner_user_id") == owner.Id {
 					detail.IsOwner = true
 				}
+				detail.CanManage = canManageProject(e.App, project, owner.Id)
 				if err := promoteExpiredProjectDepartures(e.App, project.Id); err != nil {
 					return e.InternalServerError("Unable to update expired departure requests.", err)
 				}
@@ -385,6 +438,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 			})
 		}
 		if e.Auth != nil {
+			detail.CanWrite = projectWriter(e.App, project, e.Auth)
 			if viewer, member, err := personalCenterOwner(e.App, e.Auth); err == nil && member && viewer.Id != project.GetString("owner_user_id") {
 				detail.CanFollow = true
 				if follow, err := e.App.FindFirstRecordByFilter("project_follows", "project_id = {:project} && user_id = {:user}", dbx.Params{"project": project.Id, "user": viewer.Id}); err == nil {
@@ -426,7 +480,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 						detail.ApplicationPending = true
 					}
 				}
-				if !activeMember && !hasPending {
+				if !activeMember && !hasPending && internalRole(viewer) {
 					if project.GetString("execution_status") == "completed" {
 						detail.CanRequestImprovement = true
 					} else if project.GetString("collaboration_mode") != "independent" {
@@ -449,8 +503,11 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 		if !member {
 			return e.ForbiddenError("No member profile is linked to this account.", nil)
 		}
+		if !internalRole(viewer) {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
 		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
-		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
+		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" || !projectCanView(e.App, project, e.Auth) {
 			return e.NotFoundError("Not found.", nil)
 		}
 		if project.GetString("owner_user_id") == viewer.Id {
@@ -506,42 +563,12 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 			if err := tx.Save(request); err != nil {
 				return e.InternalServerError("Unable to submit application.", err)
 			}
-			// Free join mode: auto-accept
-			if project.GetString("join_mode") == "open" {
-				request.Set("status", "accepted")
-				request.Set("handled_at", time.Now())
-				if err := tx.Save(request); err != nil {
-					return e.InternalServerError("Unable to submit application.", err)
-				}
-				// Add as project member
-				membership, err := tx.FindFirstRecordByFilter("project_members", "project_id = {:project} && user_id = {:user}", dbx.Params{"project": project.Id, "user": viewer.Id})
-				if errors.Is(err, sql.ErrNoRows) {
-					mCollection, err := tx.FindCollectionByNameOrId("project_members")
-					if err != nil {
-						return e.InternalServerError("Unable to add member.", err)
-					}
-					membership = core.NewRecord(mCollection)
-					membership.Set("project_id", project.Id)
-					membership.Set("user_id", viewer.Id)
-				} else if err != nil {
-					return e.InternalServerError("Unable to add member.", err)
-				}
-				if duties := joinRequestDuties(request); duties != "" {
-					membership.Set("duties", duties)
-				}
-				membership.Set("status", "active")
-				membership.Set("joined_at", time.Now())
-				if err := tx.Save(membership); err != nil {
-					return e.InternalServerError("Unable to add member.", err)
-				}
-				return nil
-			}
 			return nil
 		})
 		if err != nil {
 			return err
 		}
-		return e.JSON(200, map[string]any{"ok": true, "autoAccepted": project.GetString("join_mode") == "open"})
+		return e.JSON(200, map[string]any{"ok": true, "autoAccepted": false})
 	})
 	e.Router.POST("/api/hpahub/projects/{id}/improvement", func(e *core.RequestEvent) error {
 		noCache(e)
@@ -556,7 +583,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 			return e.ForbiddenError("No member profile is linked to this account.", nil)
 		}
 		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
-		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" {
+		if err != nil || project.GetString("review_status") != "approved" || project.GetString("deleted_at") != "" || !projectCanView(e.App, project, e.Auth) {
 			return e.NotFoundError("Not found.", nil)
 		}
 		if project.GetString("execution_status") != "completed" {
@@ -611,9 +638,17 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 		if role != "admin" && role != "octopus" {
 			return e.ForbiddenError("Insufficient permissions.", nil)
 		}
-		rows, err := e.App.FindRecordsByFilter("projects", `deleted_at = ""`, "-updated", 500, 0)
+		offset, err := adminOffset(e)
+		if err != nil {
+			return err
+		}
+		rows, err := e.App.FindRecordsByFilter("projects", `deleted_at = "" && is_private = false`, "-updated,-id", 51, offset)
 		if err != nil {
 			return e.InternalServerError("Unable to load projects.", err)
+		}
+		hasMore := len(rows) > 50
+		if hasMore {
+			rows = rows[:50]
 		}
 		owners := map[string]*core.Record{}
 		items := make([]managedProject, 0, len(rows))
@@ -656,7 +691,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 				}
 			}
 		}
-		return e.JSON(200, map[string]any{"items": items})
+		return e.JSON(200, map[string]any{"items": items, "hasMore": hasMore, "nextOffset": offset + len(items)})
 	})
 }
 
@@ -789,6 +824,7 @@ func projectSummary(e *core.RequestEvent, project *core.Record, owners map[strin
 		OwnerAvatarURL: ownerAvatarURL,
 		PublishedAt:    project.GetString("published_at"),
 		CoverURL:       projectCoverURL(project),
+		Private:        project.GetBool("is_private"),
 		Updated:        project.GetString("updated"),
 	}
 }

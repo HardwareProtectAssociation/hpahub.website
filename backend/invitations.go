@@ -20,6 +20,7 @@ import (
 )
 
 type invitation struct {
+	Role      string `json:"role" db:"role"`
 	Code      string `json:"code" db:"code"`
 	Created   int64  `json:"created" db:"created"`
 	Expires   int64  `json:"expires" db:"expires"`
@@ -99,6 +100,10 @@ func newInvitation(app core.App, now time.Time, createdBy string) (invitation, e
 }
 
 func newInvitationWithUses(app core.App, now time.Time, createdBy string, maxUses int, ttl time.Duration) (invitation, error) {
+	return newInvitationWithRole(app, now, createdBy, maxUses, ttl, "member")
+}
+
+func newInvitationWithRole(app core.App, now time.Time, createdBy string, maxUses int, ttl time.Duration, role string) (invitation, error) {
 	// 32 characters allow uniform sampling without modulo bias.
 	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 	expires := int64(0)
@@ -114,8 +119,8 @@ func newInvitationWithUses(app core.App, now time.Time, createdBy string, maxUse
 		for j, b := range random {
 			code[j+4] = alphabet[int(b)&31]
 		}
-		item := invitation{Code: string(code), Created: now.Unix(), Expires: expires, CreatedBy: createdBy, MaxUses: maxUses}
-		result, err := app.DB().NewQuery("INSERT OR IGNORE INTO hpahub_invitations (code, created, expires, created_by, max_uses) VALUES ({:code}, {:created}, {:expires}, {:createdBy}, {:maxUses})").Bind(dbx.Params{"code": item.Code, "created": item.Created, "expires": item.Expires, "createdBy": item.CreatedBy, "maxUses": maxUses}).Execute()
+		item := invitation{Code: string(code), Created: now.Unix(), Expires: expires, CreatedBy: createdBy, MaxUses: maxUses, Role: role}
+		result, err := app.DB().NewQuery("INSERT OR IGNORE INTO hpahub_invitations (code, created, expires, created_by, max_uses, role) VALUES ({:code}, {:created}, {:expires}, {:createdBy}, {:maxUses}, {:role})").Bind(dbx.Params{"code": item.Code, "created": item.Created, "expires": item.Expires, "createdBy": item.CreatedBy, "maxUses": maxUses, "role": role}).Execute()
 		if err != nil {
 			return invitation{}, err
 		}
@@ -150,6 +155,13 @@ func registerInvitation(app core.App, email, password, confirm, code string, now
 		} else if n != 1 {
 			return errInvalidInvitation
 		}
+		var invitationRole string
+		if err := tx.DB().NewQuery("SELECT role FROM hpahub_invitations WHERE code = {:code}").Bind(dbx.Params{"code": code}).Row(&invitationRole); err != nil {
+			return err
+		}
+		if invitationRole != "admin" && invitationRole != "elite" && invitationRole != "member" && invitationRole != "visitor" {
+			return errInvalidInvitation
+		}
 		collection, err := tx.FindCollectionByNameOrId("users")
 		if err != nil {
 			return err
@@ -159,7 +171,7 @@ func registerInvitation(app core.App, email, password, confirm, code string, now
 		}
 		user = core.NewRecord(collection)
 		user.SetEmail(email)
-		user.Set("role", "member")
+		user.Set("role", invitationRole)
 		user.Set("registration_source", "invitation")
 		user.SetPassword(password)
 		if err := saveNewIdentifiedRecord(tx, user); err != nil {
@@ -195,7 +207,7 @@ func siteRole(record *core.Record) string {
 		return "octopus"
 	case "users":
 		switch record.GetString("role") {
-		case "admin", "member":
+		case "admin", "elite", "member", "visitor":
 			return record.GetString("role")
 		}
 	}
@@ -366,12 +378,13 @@ func bindInvitationRoutes(e *core.ServeEvent) {
 			return e.UnauthorizedError("Authentication required.", nil)
 		}
 		role := siteRole(e.Auth)
-		if role != "member" && role != "admin" && role != "octopus" {
+		if !internalRole(e.Auth) {
 			return e.ForbiddenError("Insufficient permissions.", nil)
 		}
 		var input struct {
-			Count   int  `json:"count"`
-			MaxUses *int `json:"maxUses"`
+			Count   int    `json:"count"`
+			MaxUses *int   `json:"maxUses"`
+			Role    string `json:"role"`
 		}
 		if e.Request.ContentLength > 0 {
 			if err := e.BindBody(&input); err != nil {
@@ -380,6 +393,15 @@ func bindInvitationRoutes(e *core.ServeEvent) {
 		}
 		if input.Count == 0 {
 			input.Count = 1
+		}
+		if input.Role == "" {
+			input.Role = "member"
+		}
+		if input.Role != "member" && input.Role != "visitor" && input.Role != "elite" && input.Role != "admin" {
+			return e.BadRequestError("Invalid invitation role.", nil)
+		}
+		if (input.Role == "elite" || input.Role == "admin") && role != "admin" && role != "octopus" {
+			return e.ForbiddenError("Insufficient permissions.", nil)
 		}
 		if input.Count < 1 || input.Count > 5 {
 			return e.BadRequestError("You can generate 1 to 5 invitations at a time.", nil)
@@ -402,7 +424,7 @@ func bindInvitationRoutes(e *core.ServeEvent) {
 				return errInvitationLimit
 			}
 			for range input.Count {
-				item, err := newInvitationWithUses(tx, now, e.Auth.Id, maxUses, 24*time.Hour)
+				item, err := newInvitationWithRole(tx, now, e.Auth.Id, maxUses, 24*time.Hour, input.Role)
 				if err != nil {
 					return err
 				}
@@ -423,7 +445,7 @@ func bindInvitationRoutes(e *core.ServeEvent) {
 			return e.UnauthorizedError("Authentication required.", nil)
 		}
 		role := siteRole(e.Auth)
-		if role != "member" && role != "admin" && role != "octopus" {
+		if !internalRole(e.Auth) {
 			return e.ForbiddenError("Insufficient permissions.", nil)
 		}
 		query := e.Request.URL.Query()
@@ -443,11 +465,11 @@ func bindInvitationRoutes(e *core.ServeEvent) {
 			conditions = append(conditions, "expires > {:now}")
 			params["now"] = time.Now().Unix()
 		}
-		if role == "member" {
+		if role == "member" || role == "elite" {
 			conditions = append(conditions, "created_by = {:user}")
 			params["user"] = e.Auth.Id
 		}
-		sqlText := "SELECT code, created, expires, used, used_by, created_by, max_uses, use_count FROM hpahub_invitations"
+		sqlText := "SELECT code, created, expires, used, used_by, created_by, max_uses, use_count, role FROM hpahub_invitations"
 		if len(conditions) > 0 {
 			sqlText += " WHERE " + strings.Join(conditions, " AND ")
 		}

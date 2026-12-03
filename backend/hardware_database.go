@@ -50,7 +50,7 @@ func hardwareMember(e *core.RequestEvent) (*core.Record, error) {
 	if err != nil {
 		return nil, e.InternalServerError("Unable to load member profile.", err)
 	}
-	if !member || (siteRole(owner) != "member" && siteRole(owner) != "admin") {
+	if !member || !internalRole(owner) {
 		return nil, e.ForbiddenError("A member profile is required.", nil)
 	}
 	return owner, nil

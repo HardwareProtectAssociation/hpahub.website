@@ -1,9 +1,12 @@
 <script>
+  import ProjectCover from './ProjectCover.svelte';
   import RedactedText from './RedactedText.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { t } from './i18n.js';
   import { difficultyRank } from './tiers.js';
   import Select from './Select.svelte';
+  import TabList from './TabList.svelte';
+  import ProjectInvitations from './ProjectInvitations.svelte';
 
   export let token;
   let data = { initiated: [], participated: [], followed: [] };
@@ -18,6 +21,8 @@
   const needOptions = [['funding', '资金支持'], ['technical', '技术支持'], ['equipment', '设备支持'], ['venue', '场地支持'], ['manpower', '人手支持'], ['promotion', '宣传支持'], ['emotional', '自定义需求']];
   const offerOptions = [['technical', '技术'], ['funding', '资金'], ['equipment', '设备'], ['venue', '场地'], ['manpower', '人手'], ['promotion', '宣传'], ['title', '头衔认证'], ['custom', '自定义需求']];
   let manageProject = null;
+  let manageDialog;
+  let manageTrigger;
   let editForm = null;
   let versions = [];
   let manageBusy = false;
@@ -76,6 +81,7 @@
   }
 
   async function openManage(project) {
+    manageTrigger = document.activeElement;
     manageError = '';
     manageNotice = '';
     versions = [];
@@ -116,12 +122,15 @@
       manageProject = project;
       canEditProject = detail.canEdit !== false;
       nextProjectEditAt = detail.nextEditAt || '';
+      await tick();
+      manageDialog?.showModal();
     } catch (err) {
       error = err.message || String(err);
     }
   }
 
   function closeManage() {
+    manageDialog?.close();
     manageProject = null;
     editForm = null;
     versions = [];
@@ -136,6 +145,7 @@
     versionBusy = '';
     canEditProject = true;
     nextProjectEditAt = '';
+    manageTrigger?.focus();
   }
 
   function selectCover(event) {
@@ -274,22 +284,24 @@
   onMount(load);
 </script>
 
-<main class="dashboard my-projects">
+<main class="dashboard my-projects project-flow">
   <div class="page-heading">
     <div><h1>{$t('我的项目')}<span class="heading-dot">.</span></h1><p>{$t('查看我发起、参与和关注的项目。')}</p></div>
     <div class="heading-actions"><a class="secondary" href="/showcase">{$t('项目大厅')}</a></div>
   </div>
+  <ProjectInvitations {token} />
   {#if loading}
     <p role="status">{$t('正在加载…')}</p>
   {:else if error}
     <p class="message error" role="alert">{$t(error)}</p>
     <button class="secondary" type="button" on:click={load}>{$t('重试')}</button>
   {:else}
-    <nav class="project-tabs" aria-label={$t('我的项目分类')}>
-      <button type="button" class:active={activeTab === 'initiated'} on:click={() => activeTab = 'initiated'}>{$t('我发起的项目')}<span>{data.initiated.length}</span></button>
-      <button type="button" class:active={activeTab === 'participated'} on:click={() => activeTab = 'participated'}>{$t('我参与的项目')}<span>{data.participated.length}</span></button>
-      <button type="button" class:active={activeTab === 'followed'} on:click={() => activeTab = 'followed'}>{$t('我关注的项目')}<span>{data.followed.length}</span></button>
-    </nav>
+    <TabList bind:value={activeTab} idPrefix="my-projects" label={$t('我的项目分类')} options={[
+      { value: 'initiated', label: `${$t('我发起的项目')} (${data.initiated.length})` },
+      { value: 'participated', label: `${$t('我参与的项目')} (${data.participated.length})` },
+      { value: 'followed', label: `${$t('我关注的项目')} (${data.followed.length})` }
+    ]} />
+    <div id={`my-projects-panel-${activeTab}`} role="tabpanel" aria-labelledby={`my-projects-tab-${activeTab}`} tabindex="0">
     <div class="status-filters" role="group" aria-label={$t('执行状态')}>
       {#each statusFilters as status}
         <button type="button" class:active={statusFilter === status} aria-pressed={statusFilter === status} on:click={() => statusFilter = statusFilter === status ? '' : status}>{$t(statusLabels[status])}</button>
@@ -299,27 +311,27 @@
       <div class="project-list">
         {#each projectsFor(activeTab) as project}
           <article class="project-card">
-            {#if project.difficulty}<span class={`difficulty-star star-${difficultyRank(project.difficulty)}`} title={`${$t('项目级别')} ${project.difficulty}`} aria-label={`${$t('项目级别')} ${project.difficulty}`}><span class={`rank rank-text project-grade rank-${difficultyRank(project.difficulty)}`}>{project.difficulty}</span></span>{:else}<span class="difficulty-star star-0" title={$t('项目级别')} aria-label={$t('项目级别')}>?</span>{/if}
             <div class="project-meta">
+              <span class="project-level">{$t('项目级别')} {#if project.difficulty}<span class={`rank rank-text project-grade rank-${difficultyRank(project.difficulty)}`}>{project.difficulty}</span>{:else}{$t('待定')}{/if}</span>
               <span class:done={project.status === 'completed'} class="project-status">{$t(statusLabels[project.status] || project.status)}</span>
               {#if activeTab === 'initiated'}<span class="review">{$t(reviewLabels[project.reviewStatus] || project.reviewStatus)}</span><span class="version">{$t('版本')} {project.version || 1}</span>{/if}
             </div>
             <h2><a href={'/showcase/' + encodeURIComponent(project.id)}>{project.title}</a></h2>
             {#if project.projectNumber}<small class="project-number">{project.projectNumber}</small>{/if}
             <p class="project-owner">{#if project.ownerAvatarUrl}<img class="owner-avatar" src={project.ownerAvatarUrl} alt="" loading="lazy" />{:else}<span class="owner-avatar" aria-hidden="true"></span>{/if}{$t('负责人')}：<RedactedText text={project.ownerName || '—'} hidden={!!project.ownerRedacted} />{#if project.updated} · {$t('更新于')} {new Date(project.updated).toLocaleDateString()}{/if}</p>
-            {#if activeTab === 'initiated'}<div class="card-actions"><button type="button" class="manage-button" on:click={() => openManage(project)}>{$t('管理项目')}</button></div>{/if}
+            {#if activeTab === 'initiated'}<div class="card-actions"><button type="button" class="manage-button secondary" on:click={() => openManage(project)}>{$t('管理项目')}</button></div>{/if}
           </article>
         {/each}
       </div>
     {:else}
       <p class="empty">{statusFilter ? $t('该状态下暂无项目。') : activeTab === 'initiated' ? $t('还没有发起项目。') : activeTab === 'participated' ? $t('还没有参与项目。') : $t('还没有关注项目。')}</p>
     {/if}
+    </div>
   {/if}
 </main>
 
 {#if manageProject && editForm}
-  <div class="manage-backdrop" role="presentation" on:click={(event) => { if (event.target === event.currentTarget) closeManage(); }}>
-    <div class="manage-modal" role="dialog" aria-modal="true" aria-label={$t('管理项目')}>
+    <dialog class="manage-modal" bind:this={manageDialog} aria-label={$t('管理项目')} on:cancel|preventDefault={closeManage}>
       <div class="manage-head">
         <h2>{$t('管理项目')} · {manageProject.title}</h2>
         <button type="button" class="manage-close" aria-label={$t('关闭')} on:click={closeManage}>×</button>
@@ -334,7 +346,7 @@
         <div class="manage-cover">
           <div class="cover-preview-wrap">
             {#if coverPreview && !removeCover}<img class="cover-image" src={coverPreview} alt={$t('封面预览')} />
-            {:else if editForm.coverUrl && !removeCover}<img class="cover-image" src={editForm.coverUrl} alt={$t('当前封面')} />
+            {:else if editForm.coverUrl && !removeCover}<ProjectCover url={editForm.coverUrl} {token} alt={$t('当前封面')} />
             {:else}<span class="cover-empty">{$t('暂无封面')}</span>{/if}
           </div>
           <div class="cover-controls">
@@ -351,7 +363,7 @@
         <fieldset class="manage-options"><legend>{$t('重复项目')}</legend><label><input type="checkbox" bind:checked={editForm.repeatable} on:change={() => { if (editForm.repeatable && editForm.executionStatus === 'completed') editForm.executionStatus = 'ongoing'; }} />{$t('允许每位参与者重复完成任务')}</label>{#if editForm.repeatable}<label>{$t('每位参与者最多完成次数')}<input type="number" min="1" max="9999" step="1" bind:value={editForm.repeatLimit} required /></label><p class="muted">{$t('每次完成都需提交申请，经项目管理者通过后计入个人完成项目。项目本身保持进行中。')}</p>{/if}</fieldset>
         {#if ['paused', 'terminated'].includes(editForm.executionStatus)}<label>{$t('暂停或中止原因')}<textarea bind:value={editForm.statusReason} maxlength="2000" rows="3" required></textarea></label>{/if}
         <fieldset class="manage-options"><legend>{$t('项目需要')}</legend>{#each needOptions as [value, label]}<div class="manage-option"><label><input type="checkbox" bind:group={editForm.projectNeeds} value={value} />{$t(label)}</label>{#if editForm.projectNeeds.includes(value)}{#if editForm.savedProjectNeeds.includes(value)}<label class="satisfied-need-option"><input type="checkbox" checked={editForm.satisfiedProjectNeeds.includes(value)} disabled={satisfiedNeedBusy === value} on:change={(event) => toggleSatisfiedNeed(value, event.currentTarget.checked)} />{$t('已满足')}</label>{/if}<label class="detail-input">{$t(label)} · {$t('具体补充（可选）')}<textarea rows="2" maxlength="500" bind:value={editForm.projectNeedDetails[value]}></textarea></label>{/if}</div>{/each}</fieldset>
-        <fieldset class="manage-options"><legend>{$t('发起人可提供')}</legend>{#each offerOptions as [value, label]}<div class="manage-option"><label><input type="checkbox" bind:group={editForm.providerOffers} value={value} />{$t(label)}</label>{#if editForm.providerOffers.includes(value)}<label class="detail-input">{#if value === 'title'}{$t('头衔名称')}<input bind:value={editForm.providerOfferDetails[value]} maxlength="10" required placeholder="最多10个字" />{:else}{$t(label)} · {$t('具体补充（可选）')}<textarea rows="2" maxlength="500" bind:value={editForm.providerOfferDetails[value]}></textarea>{/if}</label>{/if}</div>{/each}</fieldset>
+        <fieldset class="manage-options"><legend>{$t('发起人可提供')}</legend>{#each offerOptions as [value, label]}<div class="manage-option"><label><input type="checkbox" bind:group={editForm.providerOffers} value={value} />{$t(label)}</label>{#if editForm.providerOffers.includes(value)}<label class="detail-input">{#if value === 'title'}{$t('头衔名称')}<input bind:value={editForm.providerOfferDetails[value]} maxlength="10" required placeholder={$t('最多10个字')} />{:else}{$t(label)} · {$t('具体补充（可选）')}<textarea rows="2" maxlength="500" bind:value={editForm.providerOfferDetails[value]}></textarea>{/if}</label>{/if}</div>{/each}</fieldset>
         <div class="manage-actions"><button class="primary" type="submit" disabled={manageBusy || !canEditProject}>{manageBusy ? $t('正在保存…') : $t('保存修改')}</button><button type="button" class="secondary" on:click={closeManage}>{$t('取消')}</button></div>
       </form>
       <section class="version-history">
@@ -377,33 +389,28 @@
           </div>
         {/if}
       </section>
-    </div>
-  </div>
+    </dialog>
 {/if}
 
 <style>
   .my-projects { width: min(1100px, 88%); }
   .my-projects .page-heading { margin-top: 0; align-items: center; gap: 20px; }
   .my-projects .page-heading .secondary { width: auto; min-height: 44px; padding: 0 18px; justify-content: center; gap: 0; white-space: nowrap; }
-  .project-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 24px; padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle); }
-  .project-tabs button { border: 1px solid transparent; border-radius: var(--radius-sm); background: none; padding: 8px 14px; color: var(--ink-secondary); font-size: 13px; font-weight: 500; transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
-  .project-tabs button:hover { background: var(--surface-tint); color: var(--accent-deep); }
-  .project-tabs button.active { background: linear-gradient(135deg, var(--accent), var(--accent-deep)); color: #fff; box-shadow: var(--shadow-glow); }
-  .project-tabs button span { margin-left: 6px; opacity: 0.78; font-family: var(--font-mono); font-size: 11.5px; }
   .status-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: -12px 0 20px; }
-  .status-filters button { padding: 5px 13px; border: 1px solid var(--border-default); border-radius: 999px; background: var(--surface-elevated); color: var(--ink-secondary); font-size: 12px; cursor: pointer; transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out); }
+  .status-filters button { min-height:36px; padding: 5px 13px; border: 1px solid var(--border-default); border-radius: 999px; background: var(--surface-elevated); color: var(--ink-secondary); font-size: 12px; cursor: pointer; transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out); }
   .status-filters button:hover { background: var(--surface-tint); border-color: var(--border-strong); }
   .status-filters button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   .project-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
   .project-card { position: relative; padding: 20px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-xs); transition: transform var(--t-med) var(--ease-out), border-color var(--t-med) var(--ease-out), box-shadow var(--t-med) var(--ease-out); }
   .project-card:hover { transform: translateY(-2px); border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
-  .project-card h2 { margin: 10px 0 8px; font-size: 20px; }
+  .project-card h2 { margin: 10px 0 8px; padding-right:0; font-size: 20px; }
   .project-card h2 a { color: var(--ink-primary); text-decoration: none; transition: color var(--t-fast) var(--ease-out); }
   .project-card h2 a::after { position: absolute; inset: 0; content: ''; }
   .project-card h2 a:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-md); }
   .project-card:hover h2 a { color: var(--accent-deep); }
   .project-card p { margin: 0 0 8px; color: var(--ink-muted); font-size: 13px; }
   .project-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .project-level { display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border:1px solid var(--border-default); border-radius:999px; background:var(--surface-soft); color:var(--ink-secondary); font-size:12px; }
   .project-status { display: inline-block; padding: 3px 10px; border: 1px solid var(--border-default); border-radius: 999px; background: var(--surface-soft); color: var(--ink-secondary); font-size: 12px; }
   .project-status.done { background: var(--surface-tint); border-color: var(--border-strong); color: var(--accent-deep); }
   .review { color: var(--ink-subtle); font-size: 12px; }
@@ -413,10 +420,9 @@
   .heading-actions { display: flex; gap: 10px; align-items: center; }
   .version { color: var(--ink-subtle); font-family: var(--font-mono); font-size: 11.5px; }
   .card-actions { position: relative; z-index: 2; display: flex; gap: 8px; margin-top: 12px; }
-  .manage-button { padding: 5px 12px; border: 1px solid var(--border-default); border-radius: 999px; background: transparent; color: var(--ink-secondary); font-size: 12px; cursor: pointer; transition: border-color var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
-  .manage-button:hover { border-color: var(--accent); color: var(--accent-deep); background: var(--accent-soft); }
-  .manage-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: #1c302266; }
-  .manage-modal { width: min(720px, 100%); max-height: calc(100dvh - 40px); overflow-y: auto; padding: 24px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-md); }
+  .manage-button.secondary { width:auto; min-height:40px; justify-content:center; }
+  .manage-modal { width: min(720px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 24px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); color: var(--ink-primary); box-shadow: var(--shadow-md); }
+  .manage-modal::backdrop { background: #000b; }
   .manage-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
   .manage-head h2 { margin: 0; font-size: 19px; }
   .manage-close { border: 0; background: none; color: var(--ink-secondary); font-size: 26px; line-height: 1; cursor: pointer; }

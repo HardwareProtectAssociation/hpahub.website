@@ -36,6 +36,10 @@ func bindDifficultyVotingRoutes(e *core.ServeEvent) {
 		if e.Auth == nil {
 			return e.UnauthorizedError("Authentication required.", nil)
 		}
+		visibleProject, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
+		if err != nil || !projectCanView(e.App, visibleProject, e.Auth) {
+			return e.NotFoundError("Not found.", nil)
+		}
 		role := siteRole(e.Auth)
 		if role != "admin" && role != "octopus" {
 			// Owner can also view their project's difficulty status.
@@ -65,7 +69,7 @@ func bindDifficultyVotingRoutes(e *core.ServeEvent) {
 			return e.ForbiddenError("Only administrators can vote on difficulty.", nil)
 		}
 		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
-		if err != nil || project.GetString("deleted_at") != "" {
+		if err != nil || project.GetString("deleted_at") != "" || !projectCanView(e.App, project, e.Auth) {
 			return e.NotFoundError("Not found.", nil)
 		}
 		if project.GetString("execution_status") == "completed" {
@@ -124,7 +128,7 @@ func bindDifficultyVotingRoutes(e *core.ServeEvent) {
 			return e.UnauthorizedError("Authentication required.", nil)
 		}
 		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
-		if err != nil || project.GetString("deleted_at") != "" {
+		if err != nil || project.GetString("deleted_at") != "" || !projectCanView(e.App, project, e.Auth) {
 			return e.NotFoundError("Not found.", nil)
 		}
 		if project.GetString("execution_status") == "completed" {
@@ -170,7 +174,7 @@ func bindDifficultyVotingRoutes(e *core.ServeEvent) {
 			return e.UnauthorizedError("Authentication required.", nil)
 		}
 		project, err := findRecordByIdentityCode(e.App, "projects", e.Request.PathValue("id"))
-		if err != nil || project.GetString("deleted_at") != "" {
+		if err != nil || project.GetString("deleted_at") != "" || !projectCanView(e.App, project, e.Auth) {
 			return e.NotFoundError("Not found.", nil)
 		}
 		if project.GetString("execution_status") == "completed" {

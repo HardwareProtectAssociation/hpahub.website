@@ -28,7 +28,7 @@ go run . migrate up --dir <临时数据目录>        # 在空库或已有库上
 | 账号 | `users`（扩展）、`membership_invitation_codes`、`user_titles`、`membership_applications`（无邀请码入会申请） |
 | 个人空间 | `collaboration_identities`、`user_identities`、`skills`、`user_skills`、`user_collaboration_preferences`、`user_showcases`、`user_skill_likes`（技能点赞扩展表） |
 | 项目核心 | `projects`、`project_stages`、`project_review_records` |
-| 成员权限 | `project_members`、`project_join_requests`、`project_permission_grants`、`project_permission_requests`、`project_participant_roles` |
+| 成员权限 | `project_members`、`project_join_requests`、`project_permission_grants`、`project_permission_requests`、`project_invitations`、`project_participant_roles` |
 | 内容互动 | `project_contents`、`media_assets`、`project_comments`、`project_ratings`、`project_follows`、`project_completion_ratings` |
 | 赞助奖励 | `project_rewards`、`project_sponsorship_needs`、`project_sponsorships`、`project_agreements`、`project_reward_fulfillments` |
 | 匹配 | `project_skill_needs` |
@@ -46,7 +46,7 @@ go run . migrate up --dir <临时数据目录>        # 在空库或已有库上
 3. **状态枚举**：使用 SelectField 限制可选值；PocketBase 不提供数据库 CHECK 约束，合法状态转换仍需服务端校验。
 4. **金额**：SQLite 没有精确小数，金额改为整数最小单位（分）：`target_amount_cents`、`pledged_amount_cents`、`delivered_amount_cents`，币种保留在 `currency`。接口层必须按分换算，禁止用浮点参与金额计算。
 5. **数组**：`help_types` 为 JSON 数组；`expected_reward_types` 为多选 SelectField（money/product/title/credit/learning/none/other），与奖励类型字典一致。
-6. **JSON 字段**：`description`、`body`、`terms_snapshot`、`rules_snapshot`、`allocation_snapshot`、`reward_snapshot`、`handover_snapshot`、`payload`、`before_data`、`after_data` 为 JSONField。
+6. **JSON 字段**：`description`、`body`、`terms_snapshot`、`rules_snapshot`、`allocation_snapshot`、`reward_snapshot`、`handover_snapshot`、`payload`、`before_data`、`after_data`、`projects.board_status_order` 为 JSONField。
 7. **自引用**：`parent_content_id`、`parent_comment_id`、`supersedes_id`、`reverses_entry_id` 在集合创建后追加（PocketBase 要求被引用集合已经存在）。
 8. **可空数值**：NumberField 没有 NULL，未设置为 0。约定 0 表示“未填写/未知”；对 0 有业务含义的字段用伴随字段区分，详见下一节。
 9. **默认值**：PocketBase 字段没有默认值，布尔列固定默认 false。文档中默认为 true 的字段（如 `enabled`、`xp_enabled`、`accepts_sponsorship`、`is_active`、`receive_updates`）以及其余默认值由服务层写入，见“服务层必须补齐的规则”。
@@ -76,6 +76,7 @@ go run . migrate up --dir <临时数据目录>        # 在空库或已有库上
 | `membership_invitation_codes` | UNIQUE(code_hash)；UNIQUE(invitee_user_id) WHERE invitee_user_id != '' | 一码一人；未用码允许并存 |
 | `project_members` | UNIQUE(project_id, user_id) | 一个项目一条成员关系 |
 | `project_join_requests` | UNIQUE(project_id, user_id) WHERE status = 'pending' | 同项目同用户最多一条待处理申请 |
+| `project_invitations` | UNIQUE(project_id, invitee_user_id) WHERE status = 'pending' | 同项目同用户最多一条待接受邀请 |
 | `project_permission_grants` | UNIQUE(project_id, user_id, permission_code) | 同一权限只有一条有效/撤销记录 |
 | `project_permission_requests` | UNIQUE(project_id, user_id, permission_code) WHERE status = 'pending' | 同一权限最多一条待审批申请 |
 | `project_ratings` | UNIQUE(content_id, user_id) | 一人一内容一条评分 |
@@ -114,7 +115,7 @@ go run . migrate up --dir <临时数据目录>        # 在空库或已有库上
 - `skills`：31 条起步技能词典，用于搜索与匹配，可继续补充。
 - `career_level_thresholds`：32 个职业 × 100 级（迁移 `1760000009` 把示例曲线扩展到上限 100 级），曲线为 `xp(L) = 50 × L × (L-1)`，即 0/100/300/600/1000/1500…，100 级为 495,000。门槛保存在数据库，后续可以调整曲线或继续加 101 级以上的新迁移。
 - 职业徽章：前端每 10 级显示一个占位小徽章（Lv.10—Lv.100），具体样式待设计；当前徽章仍由职业等级派生，没有新增独立徽章表。
-- 未生成演示用户、项目、赞助和任务数据。根会员初始化（D21）和演示数据属于 M0/M6 的后续任务；现有站点账号在升级后视为根会员来源（`registration_source=seed`）。
+- 生产迁移不生成演示用户或项目。仅隔离本地测试环境由 `backend/local_test_seed.go` 注入固定 ID 的 USB 温湿度记录仪样例，重复启动会刷新样例字段并保留用户自建数据；现有站点账号在升级后视为根会员来源（`registration_source=seed`）。
 
 ## 与现有站点的关系
 
@@ -160,7 +161,9 @@ go run . migrate up --dir <临时数据目录>        # 在空库或已有库上
 - **卡片画布背景图**：`1760000043` 将会员卡片图片上限扩展为 5 张，供画布背景和前景元素共同使用；背景图片索引保存在卡片 `layout.backgroundImage` 中。
 
 - **个人生日与佩戴头衔**：`1760000044` 为用户新增可选生日和头衔选择字段；生日按年月日保存，头衔字段保存已获得头衔的记录 ID，不能自行创建头衔。
-- **个人资料修改周期**：`1760000047` 为用户记录添加上次修改个人资料的时间戳，资料与头像通过个人资料接口每 7 天最多成功保存一次。
+- **个人资料修改记录**：`1760000047` 添加的时间戳字段保留历史数据；个人资料和头像修改不再受时间间隔限制。
+- **账户权限与邀请码**：`1760000065` 扩展账户角色，并为邀请码保存注册身份；已有邀请码默认授予干员身份。旧 `user` 身份保留为只读访客，不修改已有账号数据。
+- **项目任务排期**：`1760000066` 为现有 `project_tasks` 增加可选起止日期，放宽任务说明必填约束；保留原有任务及状态。
 
 - **项目封面**：`1760000032` 为项目新增单文件字段 `cover`（JPEG/PNG/WebP/GIF，最多 2 MiB），已有项目保持无封面。
 
@@ -181,3 +184,17 @@ go run . migrate up --dir <临时数据目录>        # 在空库或已有库上
 ## 硬件数据库
 
 迁移 `1760000057` 将硬件数据库改为仅维护硬件基本信息，预置 CPU、GPU、主板、电源、SSD 等常见分类和“其他”；旧分类映射为“其他”，旧 `hardware.data` 保留但不再用于新硬件录入或展示。硬件新增自定义分类名与可选备注，新条目默认公开。评测文章通过 `hardware_articles` 独立发布，可关联多个硬件并设置公开或仅内部成员可见；旧文章仍保留。旧 `hw_fields`、`hw_tables`、`hardware.data` 不删除，便于保留历史数据。详见 [`hardware-schema.md`](../hardware-schema.md)。
+
+- **项目资源请求**：`1760000067` 新增项目资源请求集合，记录标题、说明、状态及创建者。
+- **资源请求关闭记录**：`1760000069` 为资源请求新增关闭原因、操作人和时间，保留原有请求。
+- **资源请求评论**：`1760000070` 新增按请求和时间索引的评论集合。
+- **任务依赖**：`1760000071` 新增任务完成日期及前置关系，保留现有任务日期。
+- **任务回收站**：`1760000072` 新增删除时间及索引。超过 14 天的任务不再可恢复；关联历史贡献或投票的任务保留记录以维持引用。
+- **任务清单**：`1760000073` 新增任务清单项目，任务彻底清理时一并清理清单。
+- **任务评论**：`1760000074` 新增评论与受保护的图片附件，任务彻底清理时级联清理。
+- **任务负责人和边框色**：`1760000075` 新增任务负责人关系和卡片边框色，删除任务时级联清理负责人关系。
+- **任务排序**：`1760000076` 新增看板列内顺序和甘特行顺序，并为两种顺序建立项目索引。
+- **项目参与者邀请**：`1760000077` 新增待接受邀请及项目、收件箱索引；接受邀请时事务内创建成员关系和所选权限。
+- **看板列顺序**：`1760000078` 为项目增加 JSON 字段 `board_status_order`，保存用户工作流列的顺序；缺失或异常顺序由接口补齐既有状态，不改动任务状态。
+
+- **私有项目**：`1760000068` 为现有项目添加默认公开的可见性标记，并保护原有封面文件；旧项目和文件均保留，通过受控接口访问。

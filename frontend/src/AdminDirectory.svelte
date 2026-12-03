@@ -1,8 +1,10 @@
 <script>
   import { onMount } from 'svelte';
+  import { get } from 'svelte/store';
   import { t } from './i18n.js';
   import { difficultyRank } from './tiers.js';
   import InfiniteScroll from './InfiniteScroll.svelte';
+  import Select from './Select.svelte';
 
   export let token;
   export let view = 'members';
@@ -17,14 +19,29 @@
   let departuresMore = false;
   let moreBusy = false;
   let projects = [];
-  let loading = true;
+  let projectsMore = false;
+  let loading = false;
+  let loaded = false;
   let error = '';
+  let moreErrorKind = '';
   let notice = '';
+  let noticeParams = {};
   let applicationBusy = '';
   let titleDrafts = {};
   let titleBusy = '';
 
-  const roleLabels = { admin: '管理员', member: '成员' };
+  const roleLabels = { admin: '管理', elite: '精英干员', member: '干员', visitor: '访客', user: '访客' };
+  let roleBusy = '';
+
+  async function changeRole(member, role) {
+    roleBusy = member.id;
+    error = '';
+    try {
+      await request(`/api/hpahub/manage/members/${encodeURIComponent(member.id)}/role`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role }) });
+      members = members.map((item) => item.id === member.id ? { ...item, role } : item);
+    } catch (err) { error = err.message; }
+    finally { roleBusy = ''; }
+  }
   const statusLabels = { active: '正常', suspended: '已暂停' };
   const projectStatusLabels = { not_started: '未开始', ongoing: '已启动', long_term: '长期项目', paused: '暂停中', terminated: '已中止', completed: '已完成' };
   const reviewLabels = { pending: '待审核', approved: '已通过', rejected: '已拒绝' };
@@ -44,12 +61,13 @@
     });
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
-      throw new Error(body.message || `请求失败（${response.status}）`);
+      throw new Error(body.message || get(t)('请求失败（{status}）', { status: response.status }));
     }
     return response.status === 204 ? null : response.json();
   }
 
   async function load() {
+    if (loading) return;
     loading = true;
     error = '';
     try {
@@ -67,8 +85,10 @@
       membershipApplications = membershipApplicationData.items || [];
       membershipMore = membershipApplicationData.hasMore;
       projects = projectData.items || [];
+      projectsMore = projectData.hasMore;
       departureRequests = departureData.items || [];
       departuresMore = departureData.hasMore;
+      loaded = true;
     } catch (err) {
       error = err.message || String(err);
     } finally {
@@ -80,8 +100,9 @@
     if (moreBusy) return;
     moreBusy = true;
     error = '';
+    moreErrorKind = '';
     try {
-      const current = kind === 'members' ? members : kind === 'applications' ? applications : kind === 'membership-applications' ? membershipApplications : departureRequests;
+      const current = kind === 'members' ? members : kind === 'applications' ? applications : kind === 'membership-applications' ? membershipApplications : kind === 'projects' ? projects : departureRequests;
       const data = await request(`/api/hpahub/manage/${kind}?offset=${current.length}`);
       if (kind === 'members') {
         members = [...members, ...data.items];
@@ -92,12 +113,16 @@
       } else if (kind === 'membership-applications') {
         membershipApplications = [...membershipApplications, ...data.items];
         membershipMore = data.hasMore;
+      } else if (kind === 'projects') {
+        projects = [...projects, ...data.items];
+        projectsMore = data.hasMore;
       } else {
         departureRequests = [...departureRequests, ...data.items];
         departuresMore = data.hasMore;
       }
     } catch (err) {
       error = err.message || String(err);
+      moreErrorKind = kind;
     } finally {
       moreBusy = false;
     }
@@ -132,7 +157,8 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),
       });
-      notice = status === 'approved' ? `申请已通过。请将邀请码 ${result.invitationCode} 发给申请人（24小时内有效）。` : '申请已拒绝。';
+      notice = status === 'approved' ? '申请已通过。请将邀请码 {code} 发给申请人（24小时内有效）。' : '申请已拒绝。';
+      noticeParams = status === 'approved' ? { code: result.invitationCode } : {};
       await load();
     } catch (err) {
       error = err.message || String(err);
@@ -210,12 +236,14 @@
       <h2>{$t(view === 'projects' ? '项目管理' : '成员管理')}</h2>
       {#if view === 'members'}<p>{$t('查看全部成员资料、待审批申请和项目状态。')}</p>{/if}
     </div>
-    <button type="button" class="secondary" on:click={load} disabled={loading}>{loading ? $t('正在加载…') : $t('刷新')}</button>
+    <button type="button" class="secondary" on:click={load} aria-disabled={loading}>{loading ? $t('正在加载…') : $t('刷新')}</button>
   </div>
 
   {#if error}<p class="message error" role="alert">{$t(error)}</p>{/if}
-  {#if notice}<p class="message success" role="status">{$t(notice)}</p>{/if}
+  {#if notice}<p class="message success" role="status">{$t(notice, noticeParams)}</p>{/if}
 
+  {#if loading && !loaded}<p role="status">{$t('正在加载…')}</p>{/if}
+  {#if loaded}
   {#if view !== 'projects'}
   <section class="admin-block">
     <h3>{$t('成员信息')} <span class="count">{members.length}</span></h3>
@@ -228,12 +256,12 @@
               <tr>
                 <td><strong>{member.name || '—'}</strong>{#if member.profilePublic}<span class="tag">{$t('公开')}</span>{/if}</td>
                 <td>{member.email || '—'}</td>
-                <td>{$t(roleLabels[member.role] || member.role)}</td>
+                <td><Select value={member.role === 'user' ? 'visitor' : member.role} ariaLabel={$t('权限等级')} disabled={!!roleBusy} options={['admin', 'elite', 'member', 'visitor'].map((value) => ({ value, label: $t(roleLabels[value]) }))} on:value={(event) => changeRole(member, event.detail)} /></td>
                 <td>{$t(statusLabels[member.accountStatus] || member.accountStatus || '正常')}</td>
                 <td>{$t(sourceLabels[member.registrationSource] || member.registrationSource || '—')}</td>
                 <td>{member.activityAreas?.join('、') || '—'}</td>
                 <td>{member.professions?.join('、') || '—'}</td>
-                <td><div class="title-list">{#each member.titles || [] as title}<span class="title-tag">{title.name}<button type="button" on:click={() => revokeTitle(member, title)} disabled={titleBusy === member.id} aria-label={`撤销官方头衔 ${title.name}`}>×</button></span>{/each}</div><form class="title-form" on:submit|preventDefault={() => publishTitle(member)}><input aria-label="官方头衔名称" maxlength="10" placeholder="最多10个字" bind:value={titleDrafts[member.id]} /><button type="submit" class="secondary" disabled={titleBusy === member.id || !titleDrafts[member.id]?.trim()}>{titleBusy === member.id ? $t('正在发布…') : $t('发布头衔')}</button></form></td>
+                <td><div class="title-list">{#each member.titles || [] as title}<span class="title-tag">{title.name}<button type="button" on:click={() => revokeTitle(member, title)} disabled={titleBusy === member.id} aria-label={$t('撤销官方头衔 {name}', { name: title.name })}>×</button></span>{/each}</div><form class="title-form" on:submit|preventDefault={() => publishTitle(member)}><input aria-label={$t('官方头衔名称')} maxlength="10" placeholder={$t('最多10个字')} bind:value={titleDrafts[member.id]} /><button type="submit" class="secondary" disabled={titleBusy === member.id || !titleDrafts[member.id]?.trim()}>{titleBusy === member.id ? $t('正在发布…') : $t('发布头衔')}</button></form></td>
                 <td>{formatDate(member.created)}</td>
               </tr>
             {/each}
@@ -243,7 +271,7 @@
     {:else}
       <p>{$t('暂无成员。')}</p>
     {/if}
-    {#if membersMore}<InfiniteScroll hasMore={membersMore} loading={moreBusy} error={error} on:load={() => loadMore('members')} />{/if}
+    {#if membersMore}<InfiniteScroll hasMore={membersMore} loading={moreBusy} error={moreErrorKind === 'members' ? error : ''} on:load={() => loadMore('members')} />{/if}
   </section>
 
   <section class="admin-block">
@@ -260,7 +288,7 @@
         {/each}
       </div>
     {:else}<p>{$t('暂无待审核的成员变更申请。')}</p>{/if}
-    {#if departuresMore}<InfiniteScroll hasMore={departuresMore} loading={moreBusy} error={error} on:load={() => loadMore('departure-requests')} />{/if}
+    {#if departuresMore}<InfiniteScroll hasMore={departuresMore} loading={moreBusy} error={moreErrorKind === 'departure-requests' ? error : ''} on:load={() => loadMore('departure-requests')} />{/if}
   </section>
 
   <section class="admin-block">
@@ -290,7 +318,7 @@
     {:else}
       <p>{$t('暂无待审批申请。')}</p>
     {/if}
-    {#if applicationsMore}<InfiniteScroll hasMore={applicationsMore} loading={moreBusy} error={error} on:load={() => loadMore('applications')} />{/if}
+    {#if applicationsMore}<InfiniteScroll hasMore={applicationsMore} loading={moreBusy} error={moreErrorKind === 'applications' ? error : ''} on:load={() => loadMore('applications')} />{/if}
   </section>
 
   <section class="admin-block">
@@ -307,7 +335,7 @@
         {/each}
       </div>
     {:else}<p>{$t('暂无入会申请。')}</p>{/if}
-    {#if membershipMore}<InfiniteScroll hasMore={membershipMore} loading={moreBusy} error={error} on:load={() => loadMore('membership-applications')} />{/if}
+    {#if membershipMore}<InfiniteScroll hasMore={membershipMore} loading={moreBusy} error={moreErrorKind === 'membership-applications' ? error : ''} on:load={() => loadMore('membership-applications')} />{/if}
   </section>
   {/if}
 
@@ -335,7 +363,9 @@
     {:else}
       <p>{$t('暂无项目。')}</p>
     {/if}
+    {#if projectsMore}<InfiniteScroll hasMore={projectsMore} loading={moreBusy} error={moreErrorKind === 'projects' ? error : ''} on:load={() => loadMore('projects')} />{/if}
   </section>
+  {/if}
   {/if}
 </section>
 
@@ -343,6 +373,7 @@
   .admin-directory { margin: 32px 0; }
   .admin-directory .section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
   .admin-directory .section-head .secondary { width: auto; min-height: 42px; padding: 0 16px; justify-content: center; gap: 0; white-space: nowrap; }
+  .admin-directory .section-head .secondary[aria-disabled="true"] { opacity: .55; cursor: wait; }
   .admin-directory h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--ink-primary); }
   .count { display: inline-flex; min-width: 24px; height: 22px; align-items: center; justify-content: center; padding: 0 8px; border-radius: 999px; background: var(--surface-tint); border: 1px solid var(--border-subtle); color: var(--accent-deep); font-family: var(--font-mono); font-size: 11.5px; }
   .admin-block { margin-top: 26px; padding: 22px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-sm); }

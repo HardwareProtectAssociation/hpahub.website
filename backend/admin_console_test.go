@@ -67,6 +67,13 @@ func TestAdminConsoleApplications(t *testing.T) {
 	if response := call("GET", "/api/hpahub/manage/members", applicantToken, ""); response.Code != http.StatusForbidden {
 		t.Fatalf("member directory status = %d, want 403", response.Code)
 	}
+	rolePath := "/api/hpahub/manage/members/" + applicant.Id + "/role"
+	if response := call("PATCH", rolePath, applicantToken, `{"role":"admin"}`); response.Code != http.StatusForbidden {
+		t.Fatalf("member role change status = %d", response.Code)
+	}
+	if response := call("PATCH", rolePath, adminToken, `{"role":"elite"}`); response.Code != http.StatusOK {
+		t.Fatalf("admin role change status = %d: %s", response.Code, response.Body.String())
+	}
 	response := call("GET", "/api/hpahub/manage/members", adminToken, "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("admin directory status = %d: %s", response.Code, response.Body.String())
@@ -189,4 +196,75 @@ func TestAdminConsoleApplications(t *testing.T) {
 		t.Fatalf("concurrent approvals = %d, %d; exactly one must succeed", firstStatus, secondStatus)
 	}
 
+}
+
+func TestRoleAdministration(t *testing.T) {
+	app, err := tests.NewTestApp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Cleanup()
+	if err := initInvitations(app); err != nil {
+		t.Fatal(err)
+	}
+	collection, err := app.FindCollectionByNameOrId("users")
+	if err != nil {
+		t.Fatal(err)
+	}
+	makeUser := func(email, role string) *core.Record {
+		user := core.NewRecord(collection)
+		user.SetEmail(email)
+		user.SetRandomPassword()
+		user.Set("role", role)
+		if err := saveNewIdentifiedRecord(app, user); err != nil {
+			t.Fatal(err)
+		}
+		return user
+	}
+	admin := makeUser("role-admin@example.com", "admin")
+	member := makeUser("role-member@example.com", "member")
+	router, err := apis.NewRouter(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bindAdminConsoleRoutes(&core.ServeEvent{App: app, Router: router})
+	bindInvitationRoutes(&core.ServeEvent{App: app, Router: router})
+	mux, err := router.BuildMux()
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(actor *core.Record, role string) int {
+		token, err := actor.NewAuthToken()
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("PATCH", "/api/hpahub/manage/members/"+member.Id+"/role", strings.NewReader(`{"role":"`+role+`"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, req)
+		return response.Code
+	}
+	if status := call(member, "admin"); status != http.StatusForbidden {
+		t.Fatalf("member role change status = %d", status)
+	}
+	memberToken, err := member.NewAuthToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest("POST", "/api/hpahub/invitations", strings.NewReader(`{"role":"admin"}`))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Authorization", "Bearer "+memberToken)
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("member admin invitation status = %d", response.Code)
+	}
+	if status := call(admin, "elite"); status != http.StatusOK {
+		t.Fatalf("admin role change status = %d", status)
+	}
+	updated, err := app.FindRecordById("users", member.Id)
+	if err != nil || siteRole(updated) != "elite" {
+		t.Fatalf("role was not saved: %v", err)
+	}
 }
