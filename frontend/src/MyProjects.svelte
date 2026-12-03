@@ -5,6 +5,7 @@
   import { t } from './i18n.js';
   import { difficultyRank } from './tiers.js';
   import Select from './Select.svelte';
+  import TabList from './TabList.svelte';
 
   export let token;
   let data = { initiated: [], participated: [], followed: [] };
@@ -293,11 +294,12 @@
     <p class="message error" role="alert">{$t(error)}</p>
     <button class="secondary" type="button" on:click={load}>{$t('重试')}</button>
   {:else}
-    <nav class="project-tabs" aria-label={$t('我的项目分类')}>
-      <button type="button" class:active={activeTab === 'initiated'} on:click={() => activeTab = 'initiated'}>{$t('我发起的项目')}<span>{data.initiated.length}</span></button>
-      <button type="button" class:active={activeTab === 'participated'} on:click={() => activeTab = 'participated'}>{$t('我参与的项目')}<span>{data.participated.length}</span></button>
-      <button type="button" class:active={activeTab === 'followed'} on:click={() => activeTab = 'followed'}>{$t('我关注的项目')}<span>{data.followed.length}</span></button>
-    </nav>
+    <TabList bind:value={activeTab} idPrefix="my-projects" label={$t('我的项目分类')} options={[
+      { value: 'initiated', label: `${$t('我发起的项目')} (${data.initiated.length})` },
+      { value: 'participated', label: `${$t('我参与的项目')} (${data.participated.length})` },
+      { value: 'followed', label: `${$t('我关注的项目')} (${data.followed.length})` }
+    ]} />
+    <div id={`my-projects-panel-${activeTab}`} role="tabpanel" aria-labelledby={`my-projects-tab-${activeTab}`} tabindex="0">
     <div class="status-filters" role="group" aria-label={$t('执行状态')}>
       {#each statusFilters as status}
         <button type="button" class:active={statusFilter === status} aria-pressed={statusFilter === status} on:click={() => statusFilter = statusFilter === status ? '' : status}>{$t(statusLabels[status])}</button>
@@ -322,6 +324,7 @@
     {:else}
       <p class="empty">{statusFilter ? $t('该状态下暂无项目。') : activeTab === 'initiated' ? $t('还没有发起项目。') : activeTab === 'participated' ? $t('还没有参与项目。') : $t('还没有关注项目。')}</p>
     {/if}
+    </div>
   {/if}
 </main>
 
@@ -391,11 +394,6 @@
   .my-projects { width: min(1100px, 88%); }
   .my-projects .page-heading { margin-top: 0; align-items: center; gap: 20px; }
   .my-projects .page-heading .secondary { width: auto; min-height: 44px; padding: 0 18px; justify-content: center; gap: 0; white-space: nowrap; }
-  .project-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 24px; padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle); }
-  .project-tabs button { border: 1px solid transparent; border-radius: var(--radius-sm); background: none; padding: 8px 14px; color: var(--ink-secondary); font-size: 13px; font-weight: 500; transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
-  .project-tabs button:hover { background: var(--surface-tint); color: var(--accent-deep); }
-  .project-tabs button.active { background: linear-gradient(135deg, var(--accent), var(--accent-deep)); color: #fff; box-shadow: var(--shadow-glow); }
-  .project-tabs button span { margin-left: 6px; opacity: 0.78; font-family: var(--font-mono); font-size: 11.5px; }
   .status-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: -12px 0 20px; }
   .status-filters button { padding: 5px 13px; border: 1px solid var(--border-default); border-radius: 999px; background: var(--surface-elevated); color: var(--ink-secondary); font-size: 12px; cursor: pointer; transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out); }
   .status-filters button:hover { background: var(--surface-tint); border-color: var(--border-strong); }

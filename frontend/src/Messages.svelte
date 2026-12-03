@@ -3,6 +3,7 @@
   import { t } from './i18n.js';
   import MemberPicker from './MemberPicker.svelte';
   import InfiniteScroll from './InfiniteScroll.svelte';
+  import TabList from './TabList.svelte';
 
   export let token;
 
@@ -61,7 +62,7 @@
       await request(`/api/hpahub/me/messages/${msg.id}/read`, { method: 'POST' });
       msg.read = true;
       unreadCount = Math.max(0, unreadCount - 1);
-    } catch {}
+    } catch (err) { error = err.message || String(err); }
   }
 
   async function markAllRead() {
@@ -69,7 +70,7 @@
       await request('/api/hpahub/me/messages/read-all', { method: 'POST' });
       messages = messages.map((m) => ({ ...m, read: true }));
       unreadCount = 0;
-    } catch {}
+    } catch (err) { error = err.message || String(err); }
   }
 
   function reply(msg) {
@@ -125,11 +126,9 @@
   {#if error}<p class="message error" role="alert">{$t(error)}</p>{/if}
   {#if notice}<p class="message success" role="status">{$t(notice)}</p>{/if}
 
-  <nav class="message-tabs" aria-label={$t('消息分类')}>
-    <button type="button" class:active={activeTab === 'inbox'} on:click={() => activeTab = 'inbox'}>{$t('收件箱')}{#if unreadCount > 0}<span class="badge">{unreadCount}</span>{/if}</button>
-    <button type="button" class:active={activeTab === 'compose'} on:click={() => activeTab = 'compose'}>{$t('发消息')}</button>
-  </nav>
+  <TabList bind:value={activeTab} idPrefix="messages" label={$t('消息分类')} options={[{ value: 'inbox', label: `${$t('收件箱')}${unreadCount ? ` (${unreadCount})` : ''}` }, { value: 'compose', label: $t('发消息') }]} />
 
+  <div id={`messages-panel-${activeTab}`} role="tabpanel" aria-labelledby={`messages-tab-${activeTab}`} tabindex="0">
   {#if activeTab === 'compose'}
     <form class="compose-form" on:submit|preventDefault={send}>
       <h2>{replyContext ? $t('回复消息') : $t('发送消息')}</h2>
@@ -145,8 +144,10 @@
       <button type="submit" class="primary" disabled={sending}>{sending ? $t('正在发送…') : $t('发送')}</button>
     </form>
   {:else}
-    {#if loading}
+    {#if loading && !messages.length}
       <p role="status">{$t('正在加载…')}</p>
+    {:else if error && !messages.length}
+      <button type="button" class="secondary" on:click={() => load()}>{$t('重试')}</button>
     {:else if !messages.length}
       <p class="empty">{$t('暂无消息。')}</p>
     {:else}
@@ -175,16 +176,12 @@
       {#if hasMore}<InfiniteScroll hasMore={hasMore} loading={loading} error={error} on:load={() => load(true)} />{/if}
     {/if}
   {/if}
+  </div>
 </main>
 
 <style>
   .messages-page { width: min(900px, 88%); }
   .messages-page .page-heading { margin-top: 0; }
-  .message-tabs { display: flex; gap: 6px; margin: 10px 0 22px; padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle); }
-  .message-tabs button { border: 1px solid transparent; border-radius: var(--radius-sm); background: none; padding: 8px 14px; color: var(--ink-secondary); font-size: 13px; font-weight: 500; cursor: pointer; transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
-  .message-tabs button:hover { background: var(--surface-tint); color: var(--accent-deep); }
-  .message-tabs button.active { background: linear-gradient(135deg, var(--accent), var(--accent-deep)); color: #fff; box-shadow: var(--shadow-glow); }
-  .badge { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--badge-rose); color: #fff; font-family: var(--font-mono); font-size: 11px; }
   .compose-form { display: grid; gap: 12px; padding: 22px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-sm); }
   .compose-form h2 { margin: 0; font-size: 18px; }
   .compose-form label { display: grid; gap: 5px; color: var(--ink-secondary); font-size: 13px; font-weight: 500; }
