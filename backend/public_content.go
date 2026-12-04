@@ -975,7 +975,7 @@ func bindPublicRoutes(s *core.ServeEvent) {
 			offset = parsed
 		}
 		const pageSize = 20
-		users, err := e.App.FindRecordsByFilter("users", `role = "member" || role = "elite" || role = "admin"`, "-created,-id", pageSize+1, offset)
+		users, err := e.App.FindRecordsByFilter("users", `role = "member" || role = "elite" || role = "admin"`, "-last_login_at,-created,-id", pageSize+1, offset)
 		if err != nil {
 			return e.InternalServerError("Unable to load members.", err)
 		}
@@ -996,7 +996,7 @@ func bindPublicRoutes(s *core.ServeEvent) {
 		items := make([]any, 0, len(users))
 		for _, r := range users {
 			if !r.GetBool("profilePublic") {
-				items = append(items, map[string]any{"name": "匿名成员"})
+				items = append(items, map[string]any{"name": "匿名成员", "memberNumber": r.GetInt("member_number")})
 			} else {
 				p := profileData(r, true)
 				items = append(items, map[string]any{"id": r.Id, "identityCode": r.GetString("identity_code"), "name": r.GetString("name"), "avatarUrl": p["avatarUrl"], "gender": p["gender"], "role": siteRole(r), "smallCard": cards[r.Id]})

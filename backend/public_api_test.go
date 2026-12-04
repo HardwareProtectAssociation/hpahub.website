@@ -394,3 +394,51 @@ func TestPublicProfilesCardsAndShowcase(t *testing.T) {
 	want(jsonRequest("DELETE", base+"/manage/showcase/"+projectID, adminToken, ""), http.StatusNoContent)
 	want(jsonRequest("GET", projectImage, "", ""), http.StatusNotFound)
 }
+
+func TestMemberDirectoryUsesRecentLoginWithoutExposingTimestamp(t *testing.T) {
+	app := invitationTestApp(t)
+	if _, err := app.DB().NewQuery(`UPDATE users SET role = 'visitor'`).Execute(); err != nil {
+		t.Fatal(err)
+	}
+	router, err := apis.NewRouter(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bindPublicRoutes(&core.ServeEvent{App: app, Router: router})
+	mux, err := router.BuildMux()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	older := centerTestUser(t, app, "member-older@example.com", "member")
+	older.Set("profilePublic", true)
+	older.Set("last_login_at", "2026-12-01 00:00:00.000Z")
+	centerTestSave(t, app, older)
+	newest := centerTestUser(t, app, "member-newest@example.com", "member")
+	newest.Set("profilePublic", true)
+	newest.Set("last_login_at", "2026-12-03 00:00:00.000Z")
+	centerTestSave(t, app, newest)
+	never := centerTestUser(t, app, "member-never@example.com", "member")
+
+	req := httptest.NewRequest(http.MethodGet, "/api/hpahub/members", nil)
+	res := httptest.NewRecorder()
+	mux.ServeHTTP(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("member directory status = %d: %s", res.Code, res.Body.String())
+	}
+	var result struct {
+		Items []struct {
+			ID           string `json:"id"`
+			MemberNumber int    `json:"memberNumber"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Items) != 3 || result.Items[0].ID != newest.Id || result.Items[1].ID != older.Id || result.Items[2].MemberNumber != never.GetInt("member_number") {
+		t.Fatalf("unexpected member order: %+v", result.Items)
+	}
+	if strings.Contains(res.Body.String(), "last_login_at") {
+		t.Fatalf("member API exposed login timestamps: %s", res.Body.String())
+	}
+}

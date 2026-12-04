@@ -6,7 +6,7 @@
 
 | 领域 | 主记录 | 关联记录 | 保存方式 |
 | --- | --- | --- | --- |
-| 账号与个人资料 | `users` | `user_identities`、`user_skills`、`user_titles`、`user_collaboration_preferences` | 身份、技能和头衔通过关系关联；成员共享全局 HAM 编号，注册时将其用作默认昵称 |
+| 账号与个人资料 | `users` | `user_identities`、`user_skills`、`user_titles`、`user_collaboration_preferences` | 身份、技能和头衔通过关系关联；成员共享全局 HAM 编号，注册时将其用作默认昵称；`last_login_at` 记录最近一次密码或 OAuth 登录，历史账号不回填 |
 | 个人卡片 | `member_cards` | `users` | 卡片归属用户；布局 JSON 保存位置、大小、旋转、字体和背景；历史个人简介迁移为个人简介卡片 |
 | 项目信息 | `projects` | `project_versions`、`project_stages` | 当前信息用于查询；版本快照用于追溯修改者和修改内容 |
 | 项目可见性 | `projects.is_private` | `project_members`、`project_permission_grants` | 私有项目仅拥有者及有效协作者可读，封面通过受控接口提供 |
@@ -60,6 +60,7 @@
 | `hw_fields`、`hw_tables` | `type, sort_order, id` | 按分类加载配置 |
 | `messages` | `recipient_user_id, created DESC, id DESC` | 收件箱分页；已有未读索引继续使用 |
 | `user_titles` | `user_id, revoked_at, created, id` | 按用户读取仍有效的头衔 |
+| `users` | `last_login_at DESC, created DESC, id DESC` | 成员目录按最近登录排序 |
 
 项目列表和详情的关注统计使用数据库 `COUNT/GROUP BY`，只查询所需项目。首页热门项目由数据库按有效关注人数选出前八个，不再只从最近一百个项目中挑选。所有统计都从现有关系记录得出。
 
