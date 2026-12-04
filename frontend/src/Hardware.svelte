@@ -4,6 +4,7 @@
   import { t } from './i18n.js';
   import Select from './Select.svelte';
   import InfiniteScroll from './InfiniteScroll.svelte';
+  import MarkdownContent from './MarkdownContent.svelte';
 
   export let token = '';
   export let admin = false;
@@ -74,12 +75,12 @@
       <section class="panel"><div class="panel-head"><h2>{selected ? $t('编辑硬件') : $t('添加硬件')}</h2><button on:click={() => view = selected ? 'detail' : 'browse'}>{$t('返回')}</button></div>
         <form on:submit|preventDefault={saveHardware}><div class="fields"><div class="select-field"><span>{$t('分类')}</span>{#if form.kind === 'other'}<div class="custom-kind"><input aria-label={$t('自定义分类')} bind:value={form.customKind} maxlength="80" required placeholder={$t('例如：采集卡')} /><button type="button" on:click={() => form.kind = 'cpu'}>{$t('返回')}</button></div>{:else}<Select bind:value={form.kind} ariaLabel={$t('分类')} options={categoryOptions} />{/if}</div>
           <label>{$t('品牌')}<input bind:value={form.brand} maxlength="120" /></label><label>{$t('型号')}<input bind:value={form.name} maxlength="160" required /></label><label>{$t('副标题（可选）')}<input bind:value={form.subtitle} maxlength="200" /></label>
-        </div><label>{$t('备注（可选）')}<textarea bind:value={form.remark} maxlength="2000" rows="4"></textarea></label>
+        </div><label>{$t('备注（可选）')}<textarea bind:value={form.remark} maxlength="2000" rows="4"></textarea><small>{$t('支持 Markdown：标题、列表、粗体、斜体、行内代码和链接。')}</small></label>
         <div class="actions"><button class="primary" disabled={saving}>{saving ? $t('正在保存…') : $t('保存硬件')}</button><button type="button" on:click={() => view = selected ? 'detail' : 'browse'}>{$t('取消')}</button></div></form>
       </section>
     {:else if view === 'detail' && selected}
       <section class="panel"><div class="panel-head"><div><p class="eyebrow">{$t(types.find((item) => item.key === selected.kind)?.label || selected.customKind)} · {selected.brand}</p><h2>{selected.name}</h2><p>{selected.subtitle}</p><small class="identity-code">{selected.identityCode}</small></div>{#if admin || selected.submittedBy === memberId}<button on:click={() => editHardware(selected)}>{$t('编辑硬件')}</button>{/if}</div>
-        {#if selected.remark}<section class="remark"><h3>{$t('备注')}</h3><p>{selected.remark}</p></section>{/if}
+        {#if selected.remark}<section class="remark"><h3>{$t('备注')}</h3><MarkdownContent text={selected.remark} /></section>{/if}
         <h3>{$t('关联')}</h3>{#if articles.length}<div class="related">{#each articles as article (article.id)}<a href={`/articles/${encodeURIComponent(article.id)}`}>{article.title}</a>{/each}</div>{:else if !articleHasMore}<p class="empty">{$t('暂无关联评测文章。')}</p>{/if}
         {#if articleHasMore}<InfiniteScroll hasMore={articleHasMore} loading={articleLoading} error={error} on:load={loadArticles} />{/if}<button on:click={() => view = 'browse'}>{$t('返回列表')}</button>
       </section>
