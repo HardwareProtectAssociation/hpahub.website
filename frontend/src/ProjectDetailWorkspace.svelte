@@ -7,7 +7,7 @@
   import ProjectApplications from './ProjectApplications.svelte';
   import TabList from './TabList.svelte';
   import InfiniteScroll from './InfiniteScroll.svelte';
-  import MemberAvatar from './MemberAvatar.svelte';
+  import MemberCard from './MemberCard.svelte';
   export let projectId;
   export let token = '';
   export let project = {};
@@ -54,7 +54,7 @@
       {#if followError}<p class="message error" role="alert">{$t(followError)}</p>{/if}
       <section class="workspace-participants" aria-label={$t('项目参与者')}>
         <h2>{$t('项目参与者')}</h2>
-        {#if participants.length}<div class="workspace-participant-grid">{#each participants as member (member.id)}<svelte:element this={member.id ? 'a' : 'article'} class="workspace-participant" class:workspace-participant-link={!!member.id} href={member.id ? '/community/' + encodeURIComponent(member.id) : undefined}><MemberAvatar name={member.name} avatarUrl={member.avatarUrl} size={32} /><span>{member.name}</span></svelte:element>{/each}</div>{:else if participantsLoading}<p role="status">{$t('正在加载…')}</p>{:else if !participantsError}<p class="muted">{$t('暂无协作成员。')}</p>{/if}
+        {#if participants.length}<div class="workspace-participant-grid">{#each participants as member (member.id)}<MemberCard {member} />{/each}</div>{:else if participantsLoading}<p role="status">{$t('正在加载…')}</p>{:else if !participantsError}<p class="muted">{$t('暂无协作成员。')}</p>{/if}
         {#if participantsError}<p class="message error" role="alert">{$t(participantsError)}</p>{/if}
         {#if participantsHasMore}<InfiniteScroll hasMore={participantsHasMore} loading={participantsLoading} error={participantsError} on:load={() => dispatch('loadParticipants')} />{/if}
       </section>
@@ -73,11 +73,5 @@
   .workspace-participants { padding-top: 8px; border-top: 1px solid var(--border-subtle); }
   .workspace-participants h2 { margin: 0 0 12px; font-size: 16px; }
   .workspace-participant-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-  .workspace-participant { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 8px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink-secondary); font-size: 13px; }
-  .workspace-participant-link { text-decoration: none; }
-  .workspace-participant-link:hover { border-color: var(--border-strong); color: var(--accent-deep); }
-  .workspace-participant-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .workspace-participant img, .workspace-participant-avatar { width: 32px; height: 32px; flex: 0 0 32px; border: 1px solid var(--border-subtle); border-radius: 50%; background: var(--surface-tint); object-fit: cover; }
-  .workspace-participant span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @media (max-width: 640px) { .workspace-home-head { flex-direction: column; } .workspace-participant-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>

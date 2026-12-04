@@ -10,6 +10,7 @@
   import TaskComments from './TaskComments.svelte';
   import TaskAssignees from './TaskAssignees.svelte';
   import MemberAvatar from './MemberAvatar.svelte';
+  import MemberCard from './MemberCard.svelte';
   export let projectId;
   export let token = '';
   export let view = 'board';
@@ -356,7 +357,7 @@
           <section class="task-details" aria-label={$t('任务详情')}>
             <p class="task-summary">{description || $t('未填写')}</p>
             <dl><div><dt>{$t('状态')}</dt><dd>{$t(statuses.find(([key]) => key === status)?.[1])}</dd></div><div><dt>{$t('开始日期')}</dt><dd>{start || $t('未排期')}</dd></div><div><dt>{$t('结束日期')}</dt><dd>{end || $t('未排期')}</dd></div></dl>
-            {#if editing.assignees?.length}<div class="detail-assignees"><strong>{$t('负责人')}</strong><div>{#each editing.assignees as person (person.id)}<span>{person.name}</span>{/each}</div></div>{/if}
+            {#if editing.assignees?.length}<div class="detail-assignees"><strong>{$t('负责人')}</strong><div>{#each editing.assignees as person (person.id)}<MemberCard member={person} />{/each}</div></div>{/if}
             <div class="dialog-actions">{#if canWrite}<button class="primary" type="button" on:click={beginTaskEdit}>{$t('编辑')}</button>{/if}</div>
           </section>
         {:else}
@@ -421,7 +422,7 @@
   .task-details dl { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:0; }
   .task-details dl > div { padding:12px; border:1px solid var(--border-subtle); border-radius:var(--radius-sm); background:var(--surface-soft); }
   .task-details dt { color:var(--ink-muted); font-size:12px; } .task-details dd { margin:4px 0 0; font-weight:600; overflow-wrap:anywhere; }
-  .detail-assignees { display:grid; gap:8px; } .detail-assignees > div { display:flex; flex-wrap:wrap; gap:8px; } .detail-assignees span { padding:4px 9px; border-radius:999px; background:var(--surface-tint); color:var(--ink-secondary); font-size:13px; } .dialog-actions { justify-content:flex-start; }
+  .detail-assignees { display:grid; gap:8px; } .detail-assignees > div { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; } .dialog-actions { justify-content:flex-start; }
   .task-form { display:grid; gap:14px; padding:0 0 18px; border-bottom:1px solid var(--border-subtle); }
   .task-form label, .task-form .fields > div { display:grid; gap:6px; font-size:13px; }
   .task-form input, .task-form textarea { width:100%; min-height:44px; padding:10px; border:1px solid var(--border-default); border-radius:var(--radius-sm); background:var(--surface-elevated); color:var(--ink-primary); font:inherit; }
