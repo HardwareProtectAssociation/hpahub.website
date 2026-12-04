@@ -1004,6 +1004,22 @@ func bindPublicRoutes(s *core.ServeEvent) {
 		}
 		return e.JSON(200, map[string]any{"items": items, "hasMore": hasMore, "nextOffset": offset + pageSize})
 	})
+	s.Router.GET("/api/hpahub/members/{id}/summary", func(e *core.RequestEvent) error {
+		noCache(e)
+		r, err := visibleMember(e, e.Request.PathValue("id"))
+		if err != nil {
+			return err
+		}
+		cards, err := publicMemberCards(e, []*core.Record{r})
+		if err != nil {
+			return e.InternalServerError("Unable to load member summary.", err)
+		}
+		profile := profileData(r, true)
+		return e.JSON(200, map[string]any{
+			"id": r.Id, "name": publicPersonName(r), "avatarUrl": profile["avatarUrl"],
+			"gender": profile["gender"], "role": siteRole(r), "smallCard": cards[r.Id],
+		})
+	})
 	s.Router.GET("/api/hpahub/members/{id}", func(e *core.RequestEvent) error {
 		noCache(e)
 		r, err := visibleMember(e, e.Request.PathValue("id"))

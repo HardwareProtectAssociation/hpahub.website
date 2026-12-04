@@ -7,6 +7,7 @@
   import ProjectApplications from './ProjectApplications.svelte';
   import TabList from './TabList.svelte';
   import InfiniteScroll from './InfiniteScroll.svelte';
+  import MemberAvatar from './MemberAvatar.svelte';
   export let projectId;
   export let token = '';
   export let project = {};
@@ -53,7 +54,7 @@
       {#if followError}<p class="message error" role="alert">{$t(followError)}</p>{/if}
       <section class="workspace-participants" aria-label={$t('项目参与者')}>
         <h2>{$t('项目参与者')}</h2>
-        {#if participants.length}<div class="workspace-participant-grid">{#each participants as member (member.id)}<article class="workspace-participant">{#if member.avatarUrl}<img src={member.avatarUrl} alt="" loading="lazy" />{:else}<span class="workspace-participant-avatar" aria-hidden="true"></span>{/if}<span>{member.name}</span></article>{/each}</div>{:else if participantsLoading}<p role="status">{$t('正在加载…')}</p>{:else if !participantsError}<p class="muted">{$t('暂无协作成员。')}</p>{/if}
+        {#if participants.length}<div class="workspace-participant-grid">{#each participants as member (member.id)}<article class="workspace-participant"><MemberAvatar id={member.id} name={member.name} avatarUrl={member.avatarUrl} size={32} {token} /><span>{member.name}</span></article>{/each}</div>{:else if participantsLoading}<p role="status">{$t('正在加载…')}</p>{:else if !participantsError}<p class="muted">{$t('暂无协作成员。')}</p>{/if}
         {#if participantsError}<p class="message error" role="alert">{$t(participantsError)}</p>{/if}
         {#if participantsHasMore}<InfiniteScroll hasMore={participantsHasMore} loading={participantsLoading} error={participantsError} on:load={() => dispatch('loadParticipants')} />{/if}
       </section>

@@ -17,6 +17,7 @@ type publicProject struct {
 	CompletionNumber    int                   `json:"completionNumber,omitempty"`
 	Redacted            bool                  `json:"redacted,omitempty"`
 	OwnerRedacted       bool                  `json:"ownerRedacted,omitempty"`
+	CreatorID           string                `json:"creatorId,omitempty"`
 	CreatorName         string                `json:"creatorName,omitempty"`
 	CreatorRedacted     bool                  `json:"creatorRedacted,omitempty"`
 	CreatorAvatarURL    string                `json:"creatorAvatarUrl,omitempty"`
@@ -755,7 +756,7 @@ func projectHallCard(e *core.RequestEvent, project *core.Record, users map[strin
 		return member
 	}
 	creator := display(project.GetString("creator_user_id"))
-	card.CreatorName, card.CreatorRedacted, card.CreatorAvatarURL = creator.Name, creator.Redacted, creator.AvatarURL
+	card.CreatorID, card.CreatorName, card.CreatorRedacted, card.CreatorAvatarURL = creator.ID, creator.Name, creator.Redacted, creator.AvatarURL
 	ownerID := project.GetString("owner_user_id")
 	owner := display(ownerID)
 	var activeCount int

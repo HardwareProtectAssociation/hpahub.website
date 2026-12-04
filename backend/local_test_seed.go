@@ -78,9 +78,9 @@ func ensureLocalTestSeed(app core.App) error {
 func seedLocalTestProject(tx core.App) error {
 	users := []localTestUserSeed{
 		{id: localTestUserID, email: "test@hpahub.local", name: "测试负责人", gender: "male", personality: "INTJ", currentStatus: "free", age: 29, identity: "项目策划者", avatar: 0},
-		{id: "localtestpcb001", email: "test-pcb@hpahub.local", name: "林工 · PCB", gender: "female", personality: "ISTP", currentStatus: "busy", age: 31, identity: "电子工程师", avatar: 1},
+		{id: "localtestpcb001", email: "test-pcb@hpahub.local", name: "林工 · PCB", gender: "ftm", personality: "ISTP", currentStatus: "busy", age: 31, identity: "电子工程师", avatar: 1},
 		{id: "localtestfw0001", email: "test-firmware@hpahub.local", name: "周工 · 固件", gender: "nonbinary", personality: "INTP", currentStatus: "free", age: 27, identity: "嵌入式开发者", avatar: 2},
-		{id: "localtestmfg001", email: "test-fab@hpahub.local", name: "陈工 · 打样", gender: "female", personality: "ESTJ", currentStatus: "busy", age: 34, identity: "数字制造者", avatar: 3},
+		{id: "localtestmfg001", email: "test-fab@hpahub.local", name: "陈工 · 打样", gender: "mtf", personality: "ESTJ", currentStatus: "busy", age: 34, identity: "数字制造者", avatar: 3},
 	}
 	for index, user := range users {
 		if err := ensureLocalSeedUser(tx, user); err != nil {

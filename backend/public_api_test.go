@@ -416,6 +416,7 @@ func TestMemberDirectoryUsesRecentLoginWithoutExposingTimestamp(t *testing.T) {
 	centerTestSave(t, app, older)
 	newest := centerTestUser(t, app, "member-newest@example.com", "member")
 	newest.Set("profilePublic", true)
+	newest.Set("gender", "ftm")
 	newest.Set("last_login_at", "2026-12-03 00:00:00.000Z")
 	centerTestSave(t, app, newest)
 	never := centerTestUser(t, app, "member-never@example.com", "member")
@@ -440,5 +441,31 @@ func TestMemberDirectoryUsesRecentLoginWithoutExposingTimestamp(t *testing.T) {
 	}
 	if strings.Contains(res.Body.String(), "last_login_at") {
 		t.Fatalf("member API exposed login timestamps: %s", res.Body.String())
+	}
+
+	requestSummary := func(id string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/api/hpahub/members/"+id+"/summary", nil)
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, req)
+		return response
+	}
+	summary := requestSummary(newest.Id)
+	if summary.Code != http.StatusOK {
+		t.Fatalf("member summary status = %d: %s", summary.Code, summary.Body.String())
+	}
+	var card struct {
+		ID     string `json:"id"`
+		Name   string `json:"name"`
+		Gender string `json:"gender"`
+		Role   string `json:"role"`
+	}
+	if err := json.Unmarshal(summary.Body.Bytes(), &card); err != nil {
+		t.Fatal(err)
+	}
+	if card.ID != newest.Id || card.Name != newest.GetString("display_name") || card.Gender != "ftm" || card.Role != "member" {
+		t.Fatalf("unexpected member summary: %+v", card)
+	}
+	if hidden := requestSummary(never.Id); hidden.Code != http.StatusNotFound {
+		t.Fatalf("private member summary status = %d, want 404", hidden.Code)
 	}
 }

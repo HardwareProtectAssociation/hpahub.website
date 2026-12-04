@@ -62,7 +62,7 @@
     {#if coverPreview}<img class="cover-preview" src={coverPreview} alt={$t('封面预览')} />{/if}
 
     {#if error}<p class="message error" role="alert">{$t(error)}</p>{/if}
-    <div class="actions"><button class="primary" type="submit" disabled={creating}>{$t(creating ? '正在创建…' : '创建项目')}</button>{#if createdId}<a class="secondary" href={'/showcase/' + encodeURIComponent(createdId)}>{$t('前往项目')}</a>{/if}{#if !embedded}<a class="secondary" href="/my-projects">{$t('取消')}</a>{/if}</div>
+    <div class="actions"><button class="primary" type="submit" disabled={creating}>{$t(creating ? '正在创建…' : '创建项目')}</button>{#if createdId}<a class="secondary" href={'/showcase/' + encodeURIComponent(createdId) + '/workspace'}>{$t('前往项目')}</a>{/if}{#if !embedded}<a class="secondary" href="/my-projects">{$t('取消')}</a>{/if}</div>
   </form>
 </svelte:element>
 

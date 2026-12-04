@@ -1181,7 +1181,7 @@ tbody tr:hover td {
 .status-badge.status-redacted { color: #d6e5db; background: #1b2820; border-color: #40544a; }
 .gender-badge.gender-male { color: #a8d6ff; background: #11273a; border-color: #315b7d; }
 .gender-badge.gender-female { color: #ffc1d5; background: #351b28; border-color: #764054; }
-.gender-badge.gender-nonbinary { color: #d8c1ff; background: #291d3d; border-color: #594181; }
+.gender-badge.gender-nonbinary, .gender-badge.gender-ftm, .gender-badge.gender-mtf { color: #d8c1ff; background: #291d3d; border-color: #594181; }
 .gender-badge.gender-private,
 .profile-fact { color: var(--ink-secondary); background: var(--surface-tint); border-color: var(--border-default); }
 .role-badge.role-main { color: #f4d58a; background: #2e2816; border-color: #66542b; }

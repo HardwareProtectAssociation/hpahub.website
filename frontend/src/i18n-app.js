@@ -363,6 +363,8 @@ export default {
   '男': ['男', '男性', 'Male'],
   '女': ['女', '女性', 'Female'],
   '非二元': ['非二元', 'ノンバイナリー', 'Non-binary'],
+  'FtM': ['FtM', 'FtM', 'FtM'],
+  'MtF': ['MtF', 'MtF', 'MtF'],
   '不愿透露': ['不願透露', '回答しない', 'Prefer not to say'],
   '未填写': ['未填寫', '未入力', 'Not set'],
   '年龄': ['年齡', '年齢', 'Age'],

@@ -7,6 +7,7 @@
   import Select from './Select.svelte';
   import TabList from './TabList.svelte';
   import ProjectInvitations from './ProjectInvitations.svelte';
+  import MemberAvatar from './MemberAvatar.svelte';
 
   export let token;
   let data = { initiated: [], participated: [], followed: [] };
@@ -313,9 +314,9 @@
               <span class:done={project.status === 'completed'} class="project-status">{$t(statusLabels[project.status] || project.status)}</span>
               {#if activeTab === 'initiated'}<span class="review">{$t(reviewLabels[project.reviewStatus] || project.reviewStatus)}</span><span class="version">{$t('版本')} {project.version || 1}</span>{/if}
             </div>
-            <h2><a href={'/showcase/' + encodeURIComponent(project.id)}>{project.title}</a></h2>
+            <h2><a href={'/showcase/' + encodeURIComponent(project.id) + '/workspace'}>{project.title}</a></h2>
             {#if project.projectNumber}<small class="project-number">{project.projectNumber}</small>{/if}
-            <p class="project-owner">{#if project.ownerAvatarUrl}<img class="owner-avatar" src={project.ownerAvatarUrl} alt="" loading="lazy" />{:else}<span class="owner-avatar" aria-hidden="true"></span>{/if}{$t('负责人')}：<RedactedText text={project.ownerName || '—'} hidden={!!project.ownerRedacted} />{#if project.updated} · {$t('更新于')} {new Date(project.updated).toLocaleDateString()}{/if}</p>
+            <p class="project-owner"><MemberAvatar id={project.ownerId} name={project.ownerName} avatarUrl={project.ownerAvatarUrl} size={22} {token} /> {$t('负责人')}：<RedactedText text={project.ownerName || '—'} hidden={!!project.ownerRedacted} />{#if project.updated} · {$t('更新于')} {new Date(project.updated).toLocaleDateString()}{/if}</p>
             {#if activeTab === 'initiated'}<div class="card-actions"><button type="button" class="manage-button secondary" on:click={() => openManage(project)}>{$t('管理项目')}</button></div>{/if}
           </article>
         {/each}
