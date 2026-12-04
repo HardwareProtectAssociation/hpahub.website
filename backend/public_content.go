@@ -999,7 +999,7 @@ func bindPublicRoutes(s *core.ServeEvent) {
 				items = append(items, map[string]any{"name": "匿名成员", "memberNumber": r.GetInt("member_number")})
 			} else {
 				p := profileData(r, true)
-				items = append(items, map[string]any{"id": r.Id, "identityCode": r.GetString("identity_code"), "name": r.GetString("name"), "avatarUrl": p["avatarUrl"], "gender": p["gender"], "role": siteRole(r), "smallCard": cards[r.Id]})
+				items = append(items, map[string]any{"id": r.Id, "identityCode": r.GetString("identity_code"), "name": publicPersonName(r), "avatarUrl": p["avatarUrl"], "gender": p["gender"], "role": siteRole(r), "smallCard": cards[r.Id]})
 			}
 		}
 		return e.JSON(200, map[string]any{"items": items, "hasMore": hasMore, "nextOffset": offset + pageSize})

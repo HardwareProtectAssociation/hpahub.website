@@ -538,7 +538,11 @@
             <span class="engineer-admire-count" aria-label={$t('关注') + ' ' + engineer.admireCount}>{engineer.admireCount}</span>
             {#if engineer.avatarUrl}<img class="engineer-avatar" src={engineer.avatarUrl} alt="" loading="lazy" />{:else}<span class="engineer-avatar" aria-hidden="true"></span>{/if}
             <h3>{engineer.name}</h3>
-            <p class="engineer-identities">{#each engineer.identities as identity, i}{#if i} · {/if}<RedactedText text={identity.name} hidden={!!identity.redacted} />{/each}</p>
+            <div class="engineer-identities member-card-details">
+              {#if engineer.gender}<span class="member-card-item member-card-badge">{$t('性别')} · {$t(genderLabels[engineer.gender])}</span>{/if}
+              {#if engineer.role}<span class="member-card-item member-card-badge">{$t('权限等级')} · {$t(({ octopus: '章鱼', admin: '管理', elite: '精英干员', member: '干员', visitor: '访客', user: '访客' })[engineer.role])}</span>{/if}
+              {#each engineer.identities as identity}<span class="member-card-item member-card-badge"><RedactedText text={identity.name} hidden={!!identity.redacted} /></span>{/each}
+            </div>
           </a>
         {/each}
       </div>
@@ -713,6 +717,7 @@
               <div class="member-card-details">
                 {#if member.gender}<span class="member-card-item member-card-badge">{$t('性别')} · {$t(genderLabels[member.gender])}</span>{/if}
                 {#if member.role}<span class="member-card-item member-card-badge">{$t('权限等级')} · {$t(({ octopus: '章鱼', admin: '管理', elite: '精英干员', member: '干员', visitor: '访客', user: '访客' })[member.role])}</span>{/if}
+                {#if member.smallCard?.profession}<span class="member-card-item member-card-badge">{member.smallCard.profession}</span>{/if}
                 {#each member.smallCard?.titles || [] as title}<span class="member-card-item member-card-badge">{title}</span>{/each}
               </div>
             </svelte:element>
@@ -1439,7 +1444,6 @@
   }
   .engineer-avatar { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; background: linear-gradient(135deg, #d7eee1, #b3dec6); border: 2px solid var(--surface-elevated); box-shadow: 0 0 0 2px var(--border-default); }
   .engineer-card h3 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-height: 2.7em; max-width: 100%; margin: 12px 0 0; overflow: hidden; overflow-wrap: anywhere; font-size: 15px; line-height: 1.35; color: var(--ink-primary); }
-  .engineer-identities { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; height: 2.8em; margin: 4px 0 0; overflow: hidden; overflow-wrap: anywhere; color: var(--ink-muted); font-size: 12px; line-height: 1.4; }
   .engineer-admire-count { position: absolute; top: 10px; right: 10px; min-width: 28px; padding: 3px 8px; border: 1px solid var(--border-default); border-radius: 999px; background: var(--surface-elevated); color: var(--ink-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
   .like-button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border: 1px solid var(--border-default); border-radius: 999px; background: transparent; color: var(--ink-secondary); font-size: 12px; cursor: pointer; transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
   .like-button:hover { background: var(--surface-tint); border-color: var(--border-strong); }
