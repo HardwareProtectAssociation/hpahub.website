@@ -16,6 +16,8 @@ type homeEngineer struct {
 	ID          string           `json:"id"`
 	Name        string           `json:"name"`
 	AvatarURL   string           `json:"avatarUrl"`
+	Gender      string           `json:"gender"`
+	Role        string           `json:"role"`
 	Identities  []map[string]any `json:"identities"`
 	AdmireCount int              `json:"admireCount"`
 }
@@ -83,6 +85,10 @@ func homeHotEngineers(e *core.RequestEvent) ([]homeEngineer, error) {
 		if !member.GetBool("profilePublic") {
 			continue
 		}
+		gender := member.GetString("gender")
+		if gender == "private" {
+			gender = ""
+		}
 		avatarURL := ""
 		if member.GetString("avatar") != "" && !profileSectionHidden(member, "avatar") {
 			avatarURL = contentURL("members", member.Id, "avatar")
@@ -92,6 +98,8 @@ func homeHotEngineers(e *core.RequestEvent) ([]homeEngineer, error) {
 				ID:          member.Id,
 				Name:        publicPersonName(member),
 				AvatarURL:   avatarURL,
+				Gender:      gender,
+				Role:        siteRole(member),
 				Identities:  []map[string]any{},
 				AdmireCount: admireCounts[member.Id],
 			},

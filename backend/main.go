@@ -50,6 +50,7 @@ func main() {
 	app := pocketbase.New()
 	migratecmd.MustRegister(app, app.RootCmd, migratecmd.Config{})
 	bindNativeAuthLimit(app)
+	bindLastLoginTracking(app)
 	var policyMu, backupMu sync.Mutex
 	wake := make(chan struct{}, 1)
 	stop := make(chan struct{})

@@ -1,13 +1,20 @@
 package main
 
 import (
+	"bytes"
 	"database/sql"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
 	"os"
 	"time"
 
+	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/filesystem"
 )
 
 const localTestProjectID = "localtestproj01"
@@ -28,6 +35,11 @@ type localTaskSeed struct {
 type localRequestSeed struct {
 	ID, Title, Description, Status, Reason, Comment string
 	CloseOffset                                     int
+}
+
+type localTestUserSeed struct {
+	id, email, name, gender, personality, currentStatus, identity string
+	age, avatar                                                   int
 }
 
 var localTestTasks = []localTaskSeed{
@@ -64,14 +76,17 @@ func ensureLocalTestSeed(app core.App) error {
 }
 
 func seedLocalTestProject(tx core.App) error {
-	users := []struct{ id, email, name string }{
-		{localTestUserID, "test@hpahub.local", "测试负责人"},
-		{"localtestpcb001", "test-pcb@hpahub.local", "林工 · PCB"},
-		{"localtestfw0001", "test-firmware@hpahub.local", "周工 · 固件"},
-		{"localtestmfg001", "test-fab@hpahub.local", "陈工 · 打样"},
+	users := []localTestUserSeed{
+		{id: localTestUserID, email: "test@hpahub.local", name: "测试负责人", gender: "male", personality: "INTJ", currentStatus: "free", age: 29, identity: "项目策划者", avatar: 0},
+		{id: "localtestpcb001", email: "test-pcb@hpahub.local", name: "林工 · PCB", gender: "ftm", personality: "ISTP", currentStatus: "busy", age: 31, identity: "电子工程师", avatar: 1},
+		{id: "localtestfw0001", email: "test-firmware@hpahub.local", name: "周工 · 固件", gender: "nonbinary", personality: "INTP", currentStatus: "free", age: 27, identity: "嵌入式开发者", avatar: 2},
+		{id: "localtestmfg001", email: "test-fab@hpahub.local", name: "陈工 · 打样", gender: "mtf", personality: "ESTJ", currentStatus: "busy", age: 34, identity: "数字制造者", avatar: 3},
 	}
-	for _, user := range users {
-		if err := ensureLocalSeedUser(tx, user.id, user.email, user.name); err != nil {
+	for index, user := range users {
+		if err := ensureLocalSeedUser(tx, user); err != nil {
+			return err
+		}
+		if err := seedLocalUserIdentity(tx, user, index); err != nil {
 			return err
 		}
 	}
@@ -96,7 +111,6 @@ func seedLocalTestProject(tx core.App) error {
 	project.Set("is_private", false)
 	project.Set("board_status_order", []string{"open", "in_progress", "submitted", "completed", "cancelled"})
 	project.Set("planned_start_date", localSeedDate(-24))
-	project.Set("estimated_duration_days", 40)
 	project.Set("published_at", time.Now())
 	if isNew {
 		if err := saveNewIdentifiedRecord(tx, project); err != nil {
@@ -126,16 +140,16 @@ func seedLocalTestProject(tx core.App) error {
 	return updateProjectSchedule(tx, project.Id, "localtask000001", today)
 }
 
-func ensureLocalSeedUser(tx core.App, id, email, name string) error {
-	user, isNew, err := localSeedRecord(tx, "users", id)
+func ensureLocalSeedUser(tx core.App, seed localTestUserSeed) error {
+	user, isNew, err := localSeedRecord(tx, "users", seed.id)
 	if err != nil {
 		return err
 	}
-	if !isNew && (user.Email() != email || user.GetString("registration_source") != "seed") {
-		return errors.New("local test user ID is already in use: " + id)
+	if !isNew && (user.Email() != seed.email || user.GetString("registration_source") != "seed") {
+		return errors.New("local test user ID is already in use: " + seed.id)
 	}
 	if isNew {
-		user.SetEmail(email)
+		user.SetEmail(seed.email)
 		user.Set("role", "member")
 		user.Set("account_status", "active")
 		user.Set("registration_source", "seed")
@@ -146,15 +160,101 @@ func ensureLocalSeedUser(tx core.App, id, email, name string) error {
 	user.Set("role", "member")
 	user.Set("account_status", "active")
 	user.Set("profilePublic", true)
-	user.Set("display_name", name)
+	user.Set("name", seed.name)
+	user.Set("display_name", seed.name)
+	user.Set("gender", seed.gender)
+	user.Set("personality", seed.personality)
+	user.Set("current_status", seed.currentStatus)
+	user.Set("age", seed.age)
+	if user.GetString("avatar") == "" {
+		avatar, err := localTestAvatar(seed.avatar)
+		if err != nil {
+			return err
+		}
+		file, err := filesystem.NewFileFromBytes(avatar, fmt.Sprintf("local-test-avatar-%d.png", seed.avatar+1))
+		if err != nil {
+			return err
+		}
+		user.Set("avatar", file)
+	}
 	if isNew {
 		if err := saveNewIdentifiedRecord(tx, user); err != nil {
 			return err
 		}
-		user.Set("display_name", name)
+		user.Set("name", seed.name)
+		user.Set("display_name", seed.name)
 		return tx.Save(user)
 	}
 	return tx.Save(user)
+}
+
+func seedLocalUserIdentity(tx core.App, seed localTestUserSeed, index int) error {
+	identity, err := tx.FindFirstRecordByFilter("collaboration_identities", "name = {:name} && enabled = true", dbx.Params{"name": seed.identity})
+	if err != nil {
+		return err
+	}
+	relationID := fmt.Sprintf("localident%05d", index+1)
+	relation, isNew, err := localSeedRecord(tx, "user_identities", relationID)
+	if err != nil {
+		return err
+	}
+	if !isNew && (relation.GetString("user_id") != seed.id || relation.GetString("identity_id") != identity.Id) {
+		return errors.New("local test identity ID is already in use")
+	}
+	relation.Set("user_id", seed.id)
+	relation.Set("identity_id", identity.Id)
+	relation.Set("featured", true)
+	return tx.Save(relation)
+}
+
+func localTestAvatar(index int) ([]byte, error) {
+	type palette struct {
+		background, halo, hair, skin, shirt, feature color.RGBA
+		longHair, fringe                             bool
+	}
+	colors := []palette{
+		{background: color.RGBA{R: 245, G: 235, B: 214, A: 255}, halo: color.RGBA{R: 225, G: 202, B: 162, A: 255}, hair: color.RGBA{R: 58, G: 43, B: 39, A: 255}, skin: color.RGBA{R: 231, G: 177, B: 137, A: 255}, shirt: color.RGBA{R: 54, G: 125, B: 105, A: 255}, feature: color.RGBA{R: 76, G: 48, B: 43, A: 255}, fringe: true},
+		{background: color.RGBA{R: 222, G: 237, B: 239, A: 255}, halo: color.RGBA{R: 184, G: 216, B: 221, A: 255}, hair: color.RGBA{R: 45, G: 58, B: 78, A: 255}, skin: color.RGBA{R: 244, G: 204, B: 173, A: 255}, shirt: color.RGBA{R: 202, G: 119, B: 77, A: 255}, feature: color.RGBA{R: 62, G: 47, B: 47, A: 255}, longHair: true, fringe: true},
+		{background: color.RGBA{R: 236, G: 226, B: 242, A: 255}, halo: color.RGBA{R: 208, G: 190, B: 225, A: 255}, hair: color.RGBA{R: 59, G: 72, B: 59, A: 255}, skin: color.RGBA{R: 196, G: 139, B: 111, A: 255}, shirt: color.RGBA{R: 111, G: 91, B: 157, A: 255}, feature: color.RGBA{R: 56, G: 43, B: 45, A: 255}, longHair: true},
+		{background: color.RGBA{R: 224, G: 239, B: 223, A: 255}, halo: color.RGBA{R: 191, G: 221, B: 181, A: 255}, hair: color.RGBA{R: 90, G: 57, B: 42, A: 255}, skin: color.RGBA{R: 220, G: 166, B: 128, A: 255}, shirt: color.RGBA{R: 183, G: 92, B: 105, A: 255}, feature: color.RGBA{R: 71, G: 43, B: 40, A: 255}, longHair: true, fringe: true},
+	}
+	style := colors[index%len(colors)]
+	img := image.NewRGBA(image.Rect(0, 0, 96, 96))
+	draw.Draw(img, img.Bounds(), &image.Uniform{C: style.background}, image.Point{}, draw.Src)
+	localAvatarOval(img, image.Rect(7, 7, 89, 89), style.halo)
+	localAvatarOval(img, image.Rect(11, 62, 85, 116), style.shirt)
+	draw.Draw(img, image.Rect(40, 54, 56, 76), &image.Uniform{C: style.skin}, image.Point{}, draw.Src)
+	localAvatarOval(img, image.Rect(22, 10, 74, 71), style.hair)
+	if style.longHair {
+		localAvatarOval(img, image.Rect(21, 30, 37, 78), style.hair)
+		localAvatarOval(img, image.Rect(59, 30, 75, 78), style.hair)
+	}
+	localAvatarOval(img, image.Rect(29, 22, 67, 65), style.skin)
+	if style.fringe {
+		localAvatarOval(img, image.Rect(27, 15, 69, 40), style.hair)
+	}
+	localAvatarOval(img, image.Rect(36, 42, 42, 48), style.feature)
+	localAvatarOval(img, image.Rect(54, 42, 60, 48), style.feature)
+	localAvatarOval(img, image.Rect(44, 54, 52, 58), style.feature)
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, img); err != nil {
+		return nil, err
+	}
+	return encoded.Bytes(), nil
+}
+
+func localAvatarOval(img *image.RGBA, bounds image.Rectangle, fill color.RGBA) {
+	cx, cy := float64(bounds.Min.X+bounds.Max.X)/2, float64(bounds.Min.Y+bounds.Max.Y)/2
+	rx, ry := float64(bounds.Dx())/2, float64(bounds.Dy())/2
+	visible := bounds.Intersect(img.Bounds())
+	for y := visible.Min.Y; y < visible.Max.Y; y++ {
+		for x := visible.Min.X; x < visible.Max.X; x++ {
+			dx, dy := (float64(x)+.5-cx)/rx, (float64(y)+.5-cy)/ry
+			if dx*dx+dy*dy <= 1 {
+				img.SetRGBA(x, y, fill)
+			}
+		}
+	}
 }
 
 func seedLocalProjectMembers(tx core.App, project *core.Record) error {

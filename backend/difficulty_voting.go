@@ -72,7 +72,7 @@ func bindDifficultyVotingRoutes(e *core.ServeEvent) {
 		if err != nil || project.GetString("deleted_at") != "" || !projectCanView(e.App, project, e.Auth) {
 			return e.NotFoundError("Not found.", nil)
 		}
-		if project.GetString("execution_status") == "completed" {
+		if project.GetString("execution_status") == "completed" || project.GetString("execution_status") == "terminated" {
 			return e.BadRequestError("Project is completed; difficulty is frozen.", nil)
 		}
 		voter, member, err := personalCenterOwner(e.App, e.Auth)
@@ -131,7 +131,7 @@ func bindDifficultyVotingRoutes(e *core.ServeEvent) {
 		if err != nil || project.GetString("deleted_at") != "" || !projectCanView(e.App, project, e.Auth) {
 			return e.NotFoundError("Not found.", nil)
 		}
-		if project.GetString("execution_status") == "completed" {
+		if project.GetString("execution_status") == "completed" || project.GetString("execution_status") == "terminated" {
 			return e.BadRequestError("Project is completed; difficulty is frozen.", nil)
 		}
 		owner, member, err := personalCenterOwner(e.App, e.Auth)
@@ -177,7 +177,7 @@ func bindDifficultyVotingRoutes(e *core.ServeEvent) {
 		if err != nil || project.GetString("deleted_at") != "" || !projectCanView(e.App, project, e.Auth) {
 			return e.NotFoundError("Not found.", nil)
 		}
-		if project.GetString("execution_status") == "completed" {
+		if project.GetString("execution_status") == "completed" || project.GetString("execution_status") == "terminated" {
 			return e.BadRequestError("Project is completed; difficulty is frozen.", nil)
 		}
 		owner, member, err := personalCenterOwner(e.App, e.Auth)
@@ -220,7 +220,7 @@ func difficultyStatusForProject(app core.App, projectID string, viewers ...*core
 	status := &difficultyStatus{
 		ProposedDifficulty: project.GetString("owner_proposed_difficulty"),
 		OwnerConfirmed:     project.GetBool("owner_difficulty_confirmed"),
-		Frozen:             project.GetString("execution_status") == "completed",
+		Frozen:             project.GetString("execution_status") == "completed" || project.GetString("execution_status") == "terminated",
 		ApproveCounts:      map[string]int{},
 		OpposeCounts:       map[string]int{},
 		Votes:              []difficultyVote{},

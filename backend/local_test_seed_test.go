@@ -36,6 +36,26 @@ func TestLocalTestSeedIsRepeatableAndKeepsUserTasks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	avatars := map[string]bool{}
+	for _, expected := range []struct{ id, gender string }{
+		{localTestUserID, "male"},
+		{"localtestpcb001", "ftm"},
+		{"localtestfw0001", "nonbinary"},
+		{"localtestmfg001", "mtf"},
+	} {
+		user, err := app.FindRecordById("users", expected.id)
+		if err != nil {
+			t.Fatalf("seed user %s: %v", expected.id, err)
+		}
+		if user.GetString("gender") != expected.gender {
+			t.Fatalf("seed user %s gender=%q want=%q", expected.id, user.GetString("gender"), expected.gender)
+		}
+		avatar := user.GetString("avatar")
+		if avatar == "" || avatars[avatar] {
+			t.Fatalf("seed user %s avatar=%q is missing or duplicated", expected.id, avatar)
+		}
+		avatars[avatar] = true
+	}
 	project, err := app.FindRecordById("projects", localTestProjectID)
 	if err != nil {
 		t.Fatal(err)

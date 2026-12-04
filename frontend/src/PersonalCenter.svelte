@@ -7,6 +7,7 @@
   import TabList from './TabList.svelte';
   import GuestCollaborations from './GuestCollaborations.svelte';
   import { difficultyRank, levelRank } from './tiers.js';
+  import MemberAvatar from './MemberAvatar.svelte';
 
   export let token;
   const dispatch = createEventDispatcher();
@@ -64,7 +65,7 @@
   let hwDialog;
   const hwCategories = ['CPU', 'GPU', '主板', '内存', '存储', '显示器', '键盘', '鼠标', '耳机', '其他'];
 
-  const genderLabels = { male: '男', female: '女', nonbinary: '非二元', private: '不愿透露' };
+  const genderLabels = { male: '男', female: '女', nonbinary: '非二元', ftm: 'FtM', mtf: 'MtF', private: '不愿透露' };
   const genderOptions = Object.entries(genderLabels);
   const currentStatusLabels = { busy: '忙碌', free: '空闲' };
   const contactTypes = [
@@ -121,9 +122,9 @@
   let skillsExpanded = false;
 
   const rewardLabels = { money: '资金', product: '实物', title: '头衔', credit: '署名', learning: '学习', none: '无', other: '其他' };
-  const statusLabels = { not_started: '未开始', ongoing: '已启动', long_term: '长期项目', paused: '暂停中', terminated: '已终止', completed: '已完成' };
+  const statusLabels = { ongoing: '已启动', completed: '已完成', terminated: '已终止' };
   const recognizedLabels = { 1: '有点东西', 2: '他不对劲', 3: '他真会啊', 4: '他太强了！', 5: '他是超人！' };
-  const projectStatusFilters = ['not_started', 'ongoing', 'long_term', 'paused', 'completed', 'terminated'];
+  const projectStatusFilters = ['ongoing', 'completed', 'terminated'];
   let projectTab = 'initiated';
   let projectStatusFilter = '';
   function projectItems(key) {
@@ -487,11 +488,7 @@
     <div class="breadcrumb">{$t('个人中心')} <span>/</span> {$t('个人资料')}</div>
 
     <section class="profile-heading center-profile" aria-labelledby="center-name">
-      {#if avatarSrc}
-        <img class="avatar" src={avatarSrc} alt="" />
-      {:else}
-        <span class="avatar avatar-default" aria-hidden="true"></span>
-      {/if}
+      <MemberAvatar id={data.profile.profilePublic ? data.profile.id : ''} name={data.profile.name} avatarUrl={avatarSrc} size={82} {token} />
       <div class="profile-copy">
         <h1 id="center-name">{data.profile.name || $t('未设置昵称')}</h1>
         {#if data.profile.identityCode}<small class="identity-code">{data.profile.identityCode}</small>{/if}
@@ -686,7 +683,7 @@
           {#if projectItems(projectTab).length}
             <div class="project-mini-list">
               {#each projectItems(projectTab) as project (project.id)}
-                <a class="project-mini-card" href={'/showcase/' + encodeURIComponent(project.id)}>
+                <a class="project-mini-card" href={'/showcase/' + encodeURIComponent(project.id) + '/workspace'}>
                   <span class:done={project.status === 'completed'} class="mini-status">{$t(statusLabels[project.status] || project.status)}</span>
                   <strong>{project.title}</strong>
                   {#if project.projectNumber}<small class="project-number">{project.projectNumber}</small>{/if}

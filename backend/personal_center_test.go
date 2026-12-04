@@ -275,7 +275,7 @@ func TestPersonalCenterProfileUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	response := request(memberToken, `{"name":"新昵称","profilePublic":true}`)
+	response := request(memberToken, `{"name":"新昵称","profilePublic":true,"gender":"ftm"}`)
 	if response.Code != http.StatusOK {
 		t.Fatalf("member update status = %d: %s", response.Code, response.Body.String())
 	}
@@ -283,7 +283,7 @@ func TestPersonalCenterProfileUpdate(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &updated); err != nil {
 		t.Fatal(err)
 	}
-	if updated.Profile.Name != "新昵称" || !updated.Profile.ProfilePublic {
+	if updated.Profile.Name != "新昵称" || !updated.Profile.ProfilePublic || updated.Profile.Gender != "ftm" {
 		t.Fatalf("unexpected updated profile: %+v", updated.Profile)
 	}
 	saved, err := app.FindRecordById("users", member.Id)
@@ -293,12 +293,12 @@ func TestPersonalCenterProfileUpdate(t *testing.T) {
 	if saved.GetString("name") != "新昵称" || saved.GetString("display_name") != "新昵称" {
 		t.Fatalf("name fields not updated: %q / %q", saved.GetString("name"), saved.GetString("display_name"))
 	}
-	response = request(memberToken, `{"name":"再次修改","profilePublic":true}`)
+	response = request(memberToken, `{"name":"再次修改","profilePublic":true,"gender":"mtf"}`)
 	if response.Code != http.StatusOK {
 		t.Fatalf("immediate second update status = %d: %s", response.Code, response.Body.String())
 	}
 	saved, err = app.FindRecordById("users", member.Id)
-	if err != nil || saved.GetString("name") != "再次修改" {
+	if err != nil || saved.GetString("name") != "再次修改" || saved.GetString("gender") != "mtf" {
 		t.Fatalf("immediate second update was not saved: %v", err)
 	}
 	if invalid := request(memberToken, `{"unknown":"x"}`); invalid.Code != http.StatusBadRequest {

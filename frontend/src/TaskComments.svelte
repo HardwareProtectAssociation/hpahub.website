@@ -46,7 +46,7 @@
   onMount(() => load(true));
   onDestroy(() => { controller.abort(); objectURLs.forEach((url) => URL.revokeObjectURL(url)); });
 </script>
-<section aria-label={$t('评论')}>
+<section class="task-comments" aria-label={$t('评论')}>
   <h4>{$t('评论')}</h4>
   {#if error}<p role="alert">{$t(error)}</p>{/if}
   {#if sent}<p role="status">{$t('评论已发送，请继续向下查看。')}</p>{/if}
@@ -56,5 +56,6 @@
   {#if canWrite}<div class="compose"><label>{$t('发表评论')}<textarea bind:value={body} maxlength="20000" rows="3"></textarea></label><label>{$t('添加图片（最多四张）')}<input bind:this={input} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple bind:files /></label><button class="primary" type="button" disabled={busy || loading || (!body.trim() && !files?.length)} on:click={submit}>{$t('发送')}</button></div>{/if}
 </section>
 <style>
+  .task-comments { padding-top:18px; border-top:1px solid var(--border-default); }
   h4 { margin: 0 0 8px; } ol { list-style: none; padding: 0; } li { display: block; border-top: 1px solid var(--border-subtle); padding: 10px 0; } li p { white-space: pre-wrap; overflow-wrap: anywhere; } time { color: var(--ink-muted); font-size: 12px; } .images { display: flex; flex-wrap: wrap; gap: 8px; } img { max-width: 140px; max-height: 140px; object-fit: contain; } .compose { display: grid; gap: 8px; } .compose button { justify-self: start; }
 </style>

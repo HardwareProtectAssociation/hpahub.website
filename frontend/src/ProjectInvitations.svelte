@@ -63,7 +63,7 @@
 {#if invitations.length || loading || error || notice}
   <section class="invitations project-panel" aria-labelledby="invitations-title">
     <header><div><p>{$t('项目协作')}</p><h2 id="invitations-title">{$t('项目邀请')}</h2></div></header>
-    {#if notice}<p class="message success" role="status">{$t(notice)} {#if acceptedProject}<a href={'/showcase/' + encodeURIComponent(acceptedProject.id)}>{$t('查看项目')} · {acceptedProject.title}</a>{/if}</p>{/if}
+    {#if notice}<p class="message success" role="status">{$t(notice)} {#if acceptedProject}<a href={'/showcase/' + encodeURIComponent(acceptedProject.id) + '/workspace'}>{$t('查看项目')} · {acceptedProject.title}</a>{/if}</p>{/if}
     {#if error}<p class="message error" role="alert">{$t(error)}</p>{/if}
     {#if invitations.length}
       <ul>{#each invitations as item (item.id)}

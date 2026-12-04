@@ -11,17 +11,11 @@
   import CardCanvas from './CardCanvas.svelte';
   import InfiniteScroll from './InfiniteScroll.svelte';
   import ProjectDetailWorkspace from './ProjectDetailWorkspace.svelte';
+  import MemberAvatar from './MemberAvatar.svelte';
   export let pathname;
   export let token = '';
   let data = null;
   let privateCover = '';
-  let projectVersions = [];
-  let latestProjectVersion = 1;
-  let selectedProjectVersion = '';
-  let selectedProjectVersionEditor = '';
-  let projectVersionSnapshot = null;
-  let projectVersionLoading = false;
-  let projectVersionError = '';
   let home = null;
   let error = '';
   let skillError = '';
@@ -34,25 +28,13 @@
   let applyNotice = '';
   let applying = false;
   let acceptTerms = false;
-  let management = null, managementError = '', managementBusy = false;
-  let leaveReason = '';
-  let leaveBusy = false;
-  let leaveError = '';
-  let showLeaveForm = false;
-  let removalReason = '';
-  let removalTarget = '';
   let followBusy = false;
   let followError = '';
-  let improvementMessage = '';
-  let improvementError = '';
-  let improvementNotice = '';
-  let improving = false;
-  let completionMessage = '';
-  let completionBusy = false;
-  let completionError = '';
+  let terminateBusy = false;
+  let terminateError = '';
+  let terminateNotice = '';
   let relationBusy = '';
   let relationError = '';
-  let projectContentTab = 'content';
   let activeTab = 'completed';
   let loading = true;
   let errorParams = {};
@@ -74,12 +56,7 @@
   const id = parts[1];
   const pageAction = parts[2];
   const translate = (key, params = {}) => get(t)(key, params);
-  $: projectInfo = projectVersionSnapshot || data || {};
   $: relationshipMembers = (data?.members || []).filter((member) => !data?.ownerId || member.id !== data.ownerId);
-  $: projectVersionOptions = projectVersions.map((version) => ({
-    value: String(version.version),
-    label: `${$t('版本')} ${version.version}${version.created ? ` · ${formatDate(version.created)}` : ''} · ${$t('修改者')}：${version.editorName || $t('未填写')}`,
-  }));
   onMount(async () => {
     if (pathname === '/') {
       try {
@@ -101,7 +78,7 @@
       return;
     }
     try {
-      const endpoint = section === 'community' ? `members${id ? '/' + encodeURIComponent(id) : ''}` : id && pageAction !== 'content' ? `projects/${encodeURIComponent(id)}/home` : `projects${id ? '/' + encodeURIComponent(id) : ''}`;
+      const endpoint = section === 'community' ? `members${id ? '/' + encodeURIComponent(id) : ''}` : id ? `projects/${encodeURIComponent(id)}/home` : `projects`;
       const response = await fetch(`/api/hpahub/${endpoint}`, {
         cache: 'no-store',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -113,10 +90,6 @@
           const cover = await fetch(data.coverUrl, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
           if (cover.ok) privateCover = URL.createObjectURL(await cover.blob());
         }
-        if (pageAction === 'content') {
-          await loadPublicProjectVersions();
-          if (token) await loadManagement();
-        }
         if (pageAction === 'apply' && data.canApply && token) {
           try {
             const response = await fetch('/api/hpahub/me/center', { cache: 'no-store', headers: { Authorization: `Bearer ${token}` } });
@@ -124,7 +97,7 @@
             identityOptions = (await response.json()).identityOptions || [];
           } catch { applyError = '身份列表加载失败，请刷新页面重试。'; }
         }
-        if (!pageAction) await loadProjectParticipants();
+        if (pageAction !== 'apply') await loadProjectParticipants();
       }
       if (section === 'community' && id) {
         const candidates = [
@@ -191,47 +164,6 @@
     } catch (e) { memberPageError = e.message; } finally { memberLoading = false; loading = false; }
   }
 
-  async function loadPublicProjectVersions() {
-    try {
-      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(id)}/versions`, {
-        cache: 'no-store',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!response.ok) throw new Error();
-      const result = await response.json();
-      projectVersions = result.items || [];
-      latestProjectVersion = Number(result.currentVersion || data?.version || 1);
-      selectedProjectVersion = String(latestProjectVersion);
-      selectedProjectVersionEditor = projectVersions.find((version) => Number(version.version) === latestProjectVersion)?.editorName || '';
-    } catch {
-      projectVersionError = '版本记录加载失败，请刷新页面重试。';
-    }
-  }
-
-  async function selectPublicProjectVersion(event) {
-    const version = Number(event.detail);
-    if (!Number.isInteger(version) || version < 1) return;
-    selectedProjectVersion = String(version);
-    selectedProjectVersionEditor = projectVersions.find((item) => Number(item.version) === version)?.editorName || '';
-    projectVersionSnapshot = null;
-    projectVersionError = '';
-    if (version === latestProjectVersion) return;
-    projectVersionLoading = true;
-    try {
-      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(id)}/versions/${version}`, {
-        cache: 'no-store',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!response.ok) throw new Error();
-      const result = await response.json();
-      projectVersionSnapshot = result.snapshot || {};
-      selectedProjectVersionEditor = result.editorName || selectedProjectVersionEditor;
-    } catch {
-      projectVersionError = '版本记录加载失败，请刷新页面重试。';
-    } finally {
-      projectVersionLoading = false;
-    }
-  }
   $: items = Array.isArray(data) ? data : data?.items || [];
   // shortcut: 演示卡片在 /api/hpahub/home 无数据时展示版式，真实内容稳定后删除
   const demoProjects = [
@@ -249,18 +181,15 @@
   $: shownEngineers = home?.popularEngineers?.length ? home.popularEngineers : demoEngineers;
   $: featuredSkills = (data?.skills || []).filter((skill) => skill.featured);
   $: shownSkills = featuredSkills.length ? featuredSkills : (data?.skills || []);
-  const statusLabels = { not_started: '未开始', ongoing: '已启动', long_term: '长期项目', paused: '暂停中', terminated: '已中止', completed: '已完成' };
-  const hallStatuses = ['not_started', 'ongoing', 'long_term', 'paused', 'completed', 'terminated'];
-  const natureLabels = { commercial: '商业盈利', learning: '学习交流', showcase: '技术展示', research: '科学研究' };
+  const statusLabels = { ongoing: '已启动', completed: '已完成', terminated: '已终止' };
+  const hallStatuses = ['ongoing', 'completed', 'terminated'];
   let hallQuery = '';
   let hallSort = 'latest';
   let hallStatus = '';
-  let hallNature = '';
   $: hallQueryText = hallQuery.trim().toLowerCase();
   $: hallProjects = [...items]
     .filter((project) => {
       if (hallStatus && project.status !== hallStatus) return false;
-      if (hallNature && project.projectNature !== hallNature) return false;
       if (!hallQueryText) return true;
       return [project.title, project.creatorName, project.ownerName].some((value) => String(value || '').toLowerCase().includes(hallQueryText));
     })
@@ -271,7 +200,8 @@
       return new Date(b.publishedAt || 0) - new Date(a.publishedAt || 0);
     });
   const currentStatusLabels = { busy: '忙碌', free: '空闲' };
-  const genderLabels = { male: '男', female: '女', nonbinary: '非二元' };
+  const genderLabels = { male: '男', female: '女', nonbinary: '非二元', ftm: 'FtM', mtf: 'MtF' };
+  const roleLabels = { octopus: '章鱼', admin: '管理', elite: '精英干员', member: '干员', visitor: '访客', user: '访客' };
   const relationLabels = { admire: '关注', watch: '监视', investigate: '调查' };
   const recognizedLabels = { 1: '有点东西', 2: '他不对劲', 3: '他真会啊', 4: '他太强了！', 5: '他是超人！' };
   const relationOptions = Object.entries(relationLabels);
@@ -318,95 +248,6 @@
     } catch (err) {
       skillError = err.message || '点赞失败，请重试。';
     }
-  }
-
-  async function loadManagement() {
-    try {
-      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(id)}/management`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
-      if (response.ok) management = await response.json();
-    } catch { managementError = '加载管理信息失败'; }
-  }
-  async function submitCompletionRequest() {
-    if (!completionMessage.trim() || completionBusy) return;
-    completionBusy = true; completionError = '';
-    try {
-      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(id)}/completions`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: completionMessage }) });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.message || '提交完成申请失败');
-      data = { ...data, viewerCompletionPending: true, canRequestCompletion: false };
-      completionMessage = '';
-    } catch (err) { completionError = err.message || '提交完成申请失败'; }
-    finally { completionBusy = false; }
-  }
-  async function updateManagement(path, body) {
-    managementBusy = true; managementError = '';
-    try {
-      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(id)}/${path}`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      if (!response.ok) { const result = await response.json().catch(() => ({})); throw new Error(result.message || '操作失败'); }
-      const result = await response.json().catch(() => null);
-      if (path.includes('/owner-response') && result) {
-        data = { ...data, departureRequest: result };
-        if (result.status === 'approved') { window.location.reload(); return; }
-      }
-      if (path.endsWith('/roles') && result) {
-        const memberId = decodeURIComponent(path.split('/')[1]);
-        management = { ...management, members: management.members.map((member) => member.id === memberId ? { ...member, ...result } : member) };
-        data = { ...data, members: data.members.map((member) => member.id === memberId ? { ...member, ...result } : member) };
-      }
-      await loadManagement();
-    } catch (err) { managementError = err.message || '操作失败'; }
-    finally { managementBusy = false; }
-  }
-
-  async function awardProjectTitle(member) {
-    managementBusy = true; managementError = '';
-    try {
-      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(id)}/titles`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: member.id }) });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.message || '授予头衔失败');
-      await loadManagement();
-    } catch (err) { managementError = err.message || '授予头衔失败'; }
-    finally { managementBusy = false; }
-  }
-
-  async function submitLeaveRequest() {
-    if (!leaveReason.trim() || leaveBusy) return;
-    leaveBusy = true; leaveError = '';
-    try {
-      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(id)}/leave-requests`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: leaveReason }) });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.message || '申请退出失败');
-      data = { ...data, canRequestLeave: false, departureRequest: result };
-      leaveReason = '';
-    } catch (err) { leaveError = err.message || '申请退出失败'; }
-    finally { leaveBusy = false; }
-  }
-
-  async function respondToRemoval(decision) {
-    if (!data?.removalRequest || managementBusy) return;
-    managementBusy = true; managementError = '';
-    try {
-      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(id)}/departure-requests/${encodeURIComponent(data.removalRequest.id)}/member-response`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ decision }) });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.message || '回应失败');
-      if (result.status === 'approved') { window.location.reload(); return; }
-      data = { ...data, removalRequest: result, alreadyMember: result.status !== 'approved' };
-      await loadManagement();
-    } catch (err) { managementError = err.message || '回应失败'; }
-    finally { managementBusy = false; }
-  }
-
-  async function submitRemovalRequest(member) {
-    if (!removalReason.trim() || managementBusy) return;
-    managementBusy = true; managementError = '';
-    try {
-      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(id)}/members/${encodeURIComponent(member.id)}/removal-requests`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: removalReason }) });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.message || '请离申请提交失败');
-      removalReason = ''; removalTarget = '';
-      await loadManagement();
-    } catch (err) { managementError = err.message || '请离申请提交失败'; }
-    finally { managementBusy = false; }
   }
 
   async function applyToProject() {
@@ -456,25 +297,25 @@
     }
   }
 
-  async function requestImprovement() {
-    if (!token || !data?.canRequestImprovement) return;
-    improving = true;
-    improvementError = '';
-    improvementNotice = '';
+  async function terminateProject() {
+    if (!token || !data?.canManage || data.status === 'terminated' || terminateBusy) return;
+    if (!window.confirm(translate('终止后项目内容将只读，且不能恢复。确定继续？'))) return;
+    terminateBusy = true;
+    terminateError = '';
+    terminateNotice = '';
     try {
-      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(data.id)}/improvement`, {
+      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(data.id)}/terminate`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: improvementMessage, acceptedTerms: acceptTerms ? data.confidentialityTerms : '' }),
+        headers: { Authorization: `Bearer ${token}` },
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.message || '改进申请失败，请重试。');
-      data = { ...data, canRequestImprovement: false, improvementPending: true };
-      improvementNotice = '改进申请已提交，等待管理员审批。';
+      if (!response.ok) throw new Error(result.message || translate('请求失败（{status}）', { status: response.status }));
+      data = { ...data, status: 'terminated', canManage: false, canWrite: false, canApply: false };
+      terminateNotice = '项目已终止。';
     } catch (err) {
-      improvementError = err.message || '改进申请失败，请重试。';
+      terminateError = err.message || translate('请求失败（{status}）', { status: 500 });
     } finally {
-      improving = false;
+      terminateBusy = false;
     }
   }
 
@@ -515,18 +356,18 @@
       <div class="shelf-head"><h2>{$t('热门项目')}</h2><a href="/showcase">{$t('项目大厅')} →</a></div>
       <div class="home-grid">
         {#each shownProjects as project (project.id || project.title)}
-          <a class="yt-card" href={project.id ? '/showcase/' + encodeURIComponent(project.id) : '/showcase'}>
-            <span class={`yt-thumb yt-${project.adventureStyle}`}>{#if project.difficulty}<span class="yt-badge project-grade-tag">{$t('级别：')}<span class={`rank rank-text project-grade rank-${difficultyRank(project.difficulty)}`}>{project.difficulty}</span></span>{:else}<span class="yt-badge rank-pending">{$t('级别：{level}', { level: $t('待定') })}</span>{/if}</span>
+          <article class="yt-card">
+            <a class={`yt-thumb yt-${project.adventureStyle}`} href={project.id ? '/showcase/' + encodeURIComponent(project.id) + '/workspace' : '/showcase'} aria-label={project.title}>{#if project.coverUrl}<img class="yt-cover" src={project.coverUrl} alt="" loading="lazy" />{/if}{#if project.difficulty}<span class="yt-badge project-grade-tag">{$t('级别：')}<span class={`rank rank-text project-grade rank-${difficultyRank(project.difficulty)}`}>{project.difficulty}</span></span>{:else}<span class="yt-badge rank-pending">{$t('级别：{level}', { level: $t('待定') })}</span>{/if}</a>
             <div class="yt-body">
-              {#if project.ownerAvatarUrl}<img class="yt-avatar" src={project.ownerAvatarUrl} alt="" loading="lazy" />{:else}<span class="yt-avatar" aria-hidden="true"></span>{/if}
+              <MemberAvatar id={project.ownerId} name={project.ownerName} avatarUrl={project.ownerAvatarUrl} size={34} {token} />
               <div>
-                <h3>{project.title}</h3>
+                <h3><a href={project.id ? '/showcase/' + encodeURIComponent(project.id) + '/workspace' : '/showcase'}>{project.title}</a></h3>
                 {#if project.projectNumber}<small class="project-number">{project.projectNumber}</small>{/if}
                 <p class="yt-meta"><RedactedText text={project.ownerName || '—'} hidden={!!project.ownerRedacted} /></p>
                 <p class="yt-meta">{$t('关注')} {project.followCount}{#if project.updated} · {formatDate(project.updated)}{/if}</p>
               </div>
             </div>
-          </a>
+          </article>
         {/each}
       </div>
     </section>
@@ -534,11 +375,16 @@
       <div class="shelf-head"><h2>{$t('热门工程师')}</h2><a href="/community">{$t('成员')} →</a></div>
       <div class="home-grid engineer-grid">
         {#each shownEngineers as engineer (engineer.id || engineer.name)}
-          <a class="engineer-card" href={engineer.id ? '/community/' + encodeURIComponent(engineer.id) : '/community'}>
-            {#if engineer.avatarUrl}<img class="engineer-avatar" src={engineer.avatarUrl} alt="" loading="lazy" />{:else}<span class="engineer-avatar" aria-hidden="true"></span>{/if}
-            <h3>{engineer.name}</h3>
-            <p class="yt-meta">{#if engineer.identities.length}{#each engineer.identities as identity, i}{#if i} · {/if}<RedactedText text={identity.name} hidden={!!identity.redacted} />{/each} · {/if}{$t('关注')} {engineer.admireCount}</p>
-          </a>
+          <article class="engineer-card">
+            <span class="engineer-admire-count" aria-label={$t('关注') + ' ' + engineer.admireCount}>{engineer.admireCount > 99 ? '99+' : engineer.admireCount}</span>
+            <MemberAvatar id={engineer.id} name={engineer.name} avatarUrl={engineer.avatarUrl} size={72} {token} />
+            <h3><a href={engineer.id ? '/community/' + encodeURIComponent(engineer.id) : '/community'}>{engineer.name}</a></h3>
+            <div class="engineer-identities member-card-details">
+              {#if engineer.gender}<span class="member-card-item member-card-badge">{$t(genderLabels[engineer.gender])}</span>{/if}
+              {#if engineer.role}<span class="member-card-item member-card-badge">{$t(roleLabels[engineer.role])}</span>{/if}
+              {#each engineer.identities as identity}<span class="member-card-item member-card-badge"><RedactedText text={identity.name} hidden={!!identity.redacted} /></span>{/each}
+            </div>
+          </article>
         {/each}
       </div>
     </section>
@@ -552,7 +398,7 @@
     {#if id}
       <a class="member-profile-back" href="/community">{$t('返回成员列表')}</a>
       <header class="profile-heading member-profile-heading">
-        {#if data.avatarRedacted}<span class="avatar redacted-avatar" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if data.avatarUrl}<img class="avatar" src={data.avatarUrl} alt="" />{:else}<span class="avatar avatar-default" aria-hidden="true"></span>{/if}
+        {#if data.avatarRedacted}<span class="avatar redacted-avatar" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else}<MemberAvatar id={data.id} name={data.name} avatarUrl={data.avatarUrl} size={82} {token} />{/if}
         <div class="member-profile-copy">
           {#if (data.earnedTitles || data.officialTitles || []).length}<div class="member-name-titles" aria-label={$t('头衔')}>{#each data.earnedTitles || data.officialTitles || [] as title}<span class={`member-name-title rank rank-text rank-${title.isOfficial ? 5 : 4}`}>{title.name}</span>{/each}</div>{/if}
           <h1>{data.name}</h1>
@@ -604,9 +450,9 @@
               <article class="public-card project-card">
                 {#if project.redacted}<h2><RedactedText text={project.title} hidden={true} /></h2>{:else}
                 <div class="project-meta"><span class="project-status done">{$t('已完成')}</span>{#if project.completionNumber}<span>{$t('第 {number} 次', { number: project.completionNumber })}</span>{/if}{#if project.difficulty}<span class="project-grade-tag">{$t('项目级别')}<span class={`rank rank-text project-grade rank-${difficultyRank(project.difficulty)}`}>{project.difficulty}</span></span>{:else}<span class="rank-pending">{$t('项目级别')} {$t('待定')}</span>{/if}</div>
-                <h2><a href={'/showcase/' + encodeURIComponent(project.id)}>{project.title}</a></h2>
+                <h2><a href={'/showcase/' + encodeURIComponent(project.id) + '/workspace'}>{project.title}</a></h2>
                 {#if project.projectNumber}<small class="project-number">{project.projectNumber}</small>{/if}
-                <p class="project-owner">{#if project.ownerAvatarUrl}<img class="owner-avatar" src={project.ownerAvatarUrl} alt="" loading="lazy" />{:else}<span class="owner-avatar" aria-hidden="true"></span>{/if}{$t('负责人')}：<RedactedText text={project.ownerName || '—'} hidden={!!project.ownerRedacted} />{#if project.updated} · {$t('更新于')} {formatDate(project.updated)}{/if}</p>{/if}
+                <p class="project-owner"><MemberAvatar id={project.ownerId} name={project.ownerName} avatarUrl={project.ownerAvatarUrl} size={22} {token} /> {$t('负责人')}：<RedactedText text={project.ownerName || '—'} hidden={!!project.ownerRedacted} />{#if project.updated} · {$t('更新于')} {formatDate(project.updated)}{/if}</p>{/if}
               </article>
             {/each}
           </div>
@@ -620,9 +466,9 @@
               <article class="public-card project-card">
                 {#if project.redacted}<h2><RedactedText text={project.title} hidden={true} /></h2>{:else}
                 <div class="project-meta"><span class="project-status">{$t('进行中')}</span>{#if project.difficulty}<span class="project-grade-tag">{$t('项目级别')}<span class={`rank rank-text project-grade rank-${difficultyRank(project.difficulty)}`}>{project.difficulty}</span></span>{:else}<span class="rank-pending">{$t('项目级别')} {$t('待定')}</span>{/if}</div>
-                <h2><a href={'/showcase/' + encodeURIComponent(project.id)}>{project.title}</a></h2>
+                <h2><a href={'/showcase/' + encodeURIComponent(project.id) + '/workspace'}>{project.title}</a></h2>
                 {#if project.projectNumber}<small class="project-number">{project.projectNumber}</small>{/if}
-                <p class="project-owner">{#if project.ownerAvatarUrl}<img class="owner-avatar" src={project.ownerAvatarUrl} alt="" loading="lazy" />{:else}<span class="owner-avatar" aria-hidden="true"></span>{/if}{$t('负责人')}：<RedactedText text={project.ownerName || '—'} hidden={!!project.ownerRedacted} />{#if project.updated} · {$t('更新于')} {formatDate(project.updated)}{/if}</p>{/if}
+                <p class="project-owner"><MemberAvatar id={project.ownerId} name={project.ownerName} avatarUrl={project.ownerAvatarUrl} size={22} {token} /> {$t('负责人')}：<RedactedText text={project.ownerName || '—'} hidden={!!project.ownerRedacted} />{#if project.updated} · {$t('更新于')} {formatDate(project.updated)}{/if}</p>{/if}
               </article>
             {/each}
           </div>
@@ -704,15 +550,16 @@
       {#if items.length}
         <div class="public-grid">
           {#each items as member}
-            <svelte:element this={member.id ? 'a' : 'div'} class="public-card member-card" class:member-card-link={!!member.id} href={member.id ? '/community/' + encodeURIComponent(member.id) : undefined}>
+            <svelte:element this={member.id ? 'a' : 'article'} class="public-card member-card" class:member-card-link={!!member.id} href={member.id ? '/community/' + encodeURIComponent(member.id) : undefined} aria-label={member.id ? member.name : undefined}>
               <div class="member-card-head">
-                {#if member.avatarUrl}<img class="avatar" src={member.avatarUrl} alt="" />{:else}<span class="avatar avatar-default" aria-hidden="true"></span>{/if}
-                <h2>{member.id ? member.name : $t('匿名成员')}</h2>
+                <MemberAvatar name={member.id ? member.name : $t('匿名成员')} avatarUrl={member.avatarUrl} size={58} />
+                <div class="member-card-name"><h2>{member.id ? member.name : $t('匿名成员')}</h2>{#if member.id}<span class="member-card-number" aria-hidden="true"></span>{:else}<span class="member-card-number">{member.memberNumber > 99 ? '99+' : member.memberNumber}</span>{/if}</div>
               </div>
               <div class="member-card-details">
-                {#if member.gender}<span class="member-card-item">{$t('性别')} · {$t(genderLabels[member.gender])}</span>{/if}
-                {#if member.role}<span class="member-card-item">{$t('权限等级')} · {$t(({ octopus: '章鱼', admin: '管理', elite: '精英干员', member: '干员', visitor: '访客', user: '访客' })[member.role])}</span>{/if}
-                {#if member.smallCard?.titles?.length}<div class="member-card-rating-list" aria-label={$t('头衔')}>{#each member.smallCard.titles as title}<span class="member-card-item">{title}</span>{/each}</div>{/if}
+                {#if member.gender}<span class="member-card-item member-card-badge">{$t(genderLabels[member.gender])}</span>{/if}
+                {#if member.role}<span class="member-card-item member-card-badge">{$t(roleLabels[member.role])}</span>{/if}
+                {#if member.smallCard?.profession}<span class="member-card-item member-card-badge">{member.smallCard.profession}</span>{/if}
+                {#each member.smallCard?.titles || [] as title}<span class="member-card-item member-card-badge">{title}</span>{/each}
               </div>
             </svelte:element>
           {/each}
@@ -725,7 +572,7 @@
     {#if id && pageAction === 'apply'}
       {#if data}
         <main class="dashboard project-apply-page">
-          <a href={'/showcase/' + encodeURIComponent(data.id)}>{$t('返回项目详情')}</a>
+          <a href={'/showcase/' + encodeURIComponent(data.id) + '/workspace'}>{$t('返回项目详情')}</a>
           <header class="page-heading"><div><h1>{$t('申请加入')}</h1><p>{data.title}</p></div></header>
           {#if !token}
             <section class="project-apply"><p>{$t('登录后可加入或申请加入此项目。')}</p><a class="primary" href="/sign-in">{$t('登录')}</a></section>
@@ -751,210 +598,8 @@
         </main>
       {/if}
     {:else if id}
-      {#if pageAction === 'content'}
-        <header class="project-content-heading">
-          <div><h1>{data.title}</h1>{#if data.projectNumber}<small class="project-number">{data.projectNumber}</small>{/if}</div>
-          {#if data.canFollow || data.canApply}<div class="project-detail-actions">
-            {#if data.canFollow}<div class="follow-row">
-              <button type="button" class:following={data.following} class="follow-button" on:click={toggleFollow} disabled={followBusy}>
-                <span aria-hidden="true">{data.following ? '♥' : '♡'}</span>
-                {data.following ? $t('已关注') : $t('关注项目')}
-              </button>
-              {#if followError}<span class="follow-error">{$t(followError)}</span>{/if}
-            </div>{/if}
-            {#if data.canApply}<a class="primary" href={'/showcase/' + encodeURIComponent(data.id) + '/apply'}>{$t('申请加入')}</a>{/if}
-          </div>{/if}
-        </header>
-        <TabList bind:value={projectContentTab} idPrefix="project" label={$t('项目页面分类')} options={[{ value: 'content', label: $t('项目内容') }, { value: 'people', label: $t('人员安排') }, { value: 'planning', label: $t('项目规划') }, { value: 'progress', label: $t('项目进度') }]} />
-      {:else if pageAction === 'workspace'}
-        <a class="project-back-link" href={'/showcase/' + encodeURIComponent(data.id)}>{$t('返回项目信息')}</a>
-        <header class="project-workspace-heading"><h1>{data.title}</h1></header>
-        <ProjectDetailWorkspace projectId={data.id} {token} isOwner={data.isOwner} canManage={data.canManage} canWrite={data.canWrite} canViewApplications={data.alreadyMember || data.isOwner} />
-      {:else}
       <a class="project-back-link" href="/showcase">{$t('返回项目列表')}</a>
-      <header class="project-detail-head">
-        <h1>{data.title}</h1>
-        {#if data.summary}<p class="project-description">{data.summary}</p>{/if}
-        {#if data.private ? privateCover : data.coverUrl}<img class="project-detail-cover" src={data.private ? privateCover : data.coverUrl} alt={data.title} />{/if}
-      </header>
-      <section class="project-home-participants" aria-label={$t('项目参与者')}>
-        {#each projectParticipants as member (member.id)}
-          {#if member.avatarUrl}<img src={member.avatarUrl} alt={member.name} title={member.name} loading="lazy" />{:else}<span class="relationship-avatar" title={member.name} aria-label={member.name}></span>{/if}
-        {/each}
-      </section>
-      {#if participantError}<p class="message error" role="alert">{$t(participantError)}</p>{/if}
-      {#if !projectParticipants.length && participantLoading}<p role="status">{$t('正在加载…')}</p>{:else if !projectParticipants.length && !participantError}<p class="relationship-empty">{$t('暂无协作成员。')}</p>{/if}
-      {#if participantHasMore}<InfiniteScroll hasMore={participantHasMore} loading={participantLoading} error={participantError} on:load={loadProjectParticipants} />{/if}
-      <nav class="project-home-actions" aria-label={$t('项目工作区')}>
-        <a class="primary" href={'/showcase/' + encodeURIComponent(data.id) + '/workspace'}>{$t('项目工作区')}</a>
-        {#if data.canApply}<a class="secondary" href={'/showcase/' + encodeURIComponent(data.id) + '/apply'}>{$t('申请加入')}</a>{/if}
-      </nav>
-      {/if}
-      {#if pageAction === 'content'}
-      {#if projectContentTab === 'content'}
-        <div id="project-panel-content" role="tabpanel" aria-labelledby="project-tab-content" tabindex="0">
-          <section class="project-section">{#if data.description}<MarkdownContent text={data.description} />{:else}<p>{$t('未填写')}</p>{/if}</section>
-          {#if data.confidentialityRequested && data.confidentialityTerms}<section class="project-section"><h2>{$t('保密协议')}</h2><p class="project-description">{data.confidentialityTerms}</p></section>{/if}
-        </div>
-      {/if}
-      {#if projectContentTab === 'content'}
-      {#if data.canRequestImprovement}
-        <section class="project-apply" aria-labelledby="project-improvement-title">
-          <h2 id="project-improvement-title">{$t('申请改进')}</h2>
-          <p>{$t('这个项目已经完成，你可以提出改进方向或补充方案。')}</p>
-          <textarea bind:value={improvementMessage} maxlength="500" rows="3" placeholder={$t('例如：我想改进外壳结构，降低装配难度。')}></textarea>
-          {#if data.confidentialityRequested}
-            <label class="agreement-check"><input type="checkbox" bind:checked={acceptTerms} />{$t('我同意保密协议')}</label>
-          {/if}
-          {#if improvementError}<p class="message error" role="alert">{$t(improvementError)}</p>{/if}
-          <button type="button" class="primary" on:click={requestImprovement} disabled={improving || (data.confidentialityRequested && !acceptTerms)}>{improving ? $t('正在提交…') : $t('提交改进申请')}</button>
-        </section>
-      {:else if data.improvementPending}
-        <p class="message success" role="status">{$t(improvementNotice || '改进申请已提交，等待管理员审批。')}</p>
-      {:else if data.applicationPending}
-        <p class="message success" role="status">{$t(applyNotice || '申请已提交，等待项目参与者审批。')}</p>
-      {:else if data.alreadyMember}
-        <p class="message success" role="status">{$t('你已加入此项目。')}</p>
-        {#if data.repeatable}
-          <section class="project-apply">
-            <h2>{$t('重复任务完成')} · {data.viewerCompletionCount || 0}/{data.repeatLimit}</h2>
-            {#if data.canRequestCompletion && !data.departureRequest && !data.removalRequest}
-              <p>{$t('完成一次任务后提交说明，项目管理者审核通过后会计入你的完成项目；项目会继续开放。')}</p>
-              <textarea bind:value={completionMessage} maxlength="5000" rows="4" placeholder={$t('请说明本次完成的任务或成果')}></textarea>
-              {#if completionError}<p class="message error" role="alert">{$t(completionError)}</p>{/if}
-              <button type="button" class="primary" on:click={submitCompletionRequest} disabled={completionBusy || !completionMessage.trim()}>{completionBusy ? $t('正在提交…') : $t('申请任务完成')}</button>
-            {:else if data.viewerCompletionPending}
-              <p class="message success" role="status">{$t('完成申请已提交，等待项目管理者审核。')}</p>
-            {:else if (data.viewerCompletionCount || 0) >= data.repeatLimit}
-              <p>{$t('你已达到该项目的个人完成次数上限。')}</p>
-            {/if}
-          </section>
-        {/if}
-        {#if data.departureRequest}
-          <p class="message success" role="status">{$t(data.departureRequest.status === 'pending_admin' ? '退出申请已转交管理员审核。' : '退出申请已提交，等待项目发起人在48小时内处理。')}</p>
-        {:else if data.removalRequest}
-          <section class="project-apply">
-            <h2>{$t('项目发起人申请你离开项目')}</h2><p>{$t('申请原因')}：{data.removalRequest.reason}</p>
-            {#if data.removalRequest.status === 'pending_member'}
-              <p>{$t('请在48小时内同意或拒绝；拒绝或超时将转交管理员审核。')}</p>
-              <button type="button" class="primary" on:click={() => respondToRemoval('approve')} disabled={managementBusy}>{$t('同意请离')}</button>
-              <button type="button" class="secondary" on:click={() => respondToRemoval('reject')} disabled={managementBusy}>{$t('拒绝并交管理员审核')}</button>
-            {:else}<p class="message success">{$t('请离申请已转交管理员审核。')}</p>{/if}
-          </section>
-        {:else if data.canRequestLeave}
-          <div class="project-leave-action">
-            <button type="button" class="secondary" on:click={() => showLeaveForm = true}>{$t('退出项目')}</button>
-          </div>
-          {#if showLeaveForm}
-            <section class="project-apply">
-              <h2>{$t('申请退出项目')}</h2><p>{$t('说明退出原因，项目发起人将在48小时内同意或拒绝；拒绝或超时后交管理员审核。')}</p>
-              <textarea bind:value={leaveReason} maxlength="2000" rows="3" placeholder={$t('请填写退出原因（必填）')}></textarea>
-              {#if leaveError}<p class="message error" role="alert">{$t(leaveError)}</p>{/if}
-              <button type="button" class="secondary" on:click={submitLeaveRequest} disabled={leaveBusy || !leaveReason.trim()}>{leaveBusy ? $t('正在提交…') : $t('提交退出申请')}</button>
-            </section>
-          {/if}
-        {/if}
-      {:else if !token}
-        <p class="project-apply-hint"><a href="/sign-in">{$t('登录')}</a>{$t('后可申请加入或改进。')}</p>
-      {/if}
-      {/if}
-      {#if projectContentTab === 'planning'}
-        <div id="project-panel-planning" class="project-section" role="tabpanel" aria-labelledby="project-tab-planning" tabindex="0">
-          <h2>{$t('项目规划')}</h2>
-          <dl class="project-plan-list">
-            <div><dt>{$t('计划开始日期')}</dt><dd>{data.plannedStartDate ? formatDate(data.plannedStartDate) : $t('未填写')}</dd></div>
-            <div><dt>{$t('预计周期')}</dt><dd>{#if data.longTerm}{$t('长期项目')}{:else if data.estimatedDurationDays}{data.estimatedDurationDays} {$t('天')}{:else}{$t('未填写')}{/if}</dd></div>
-            <div><dt>{$t('时间安排')}</dt><dd>{data.scheduleNote || $t('未填写')}</dd></div>
-          </dl>
-
-        </div>
-      {/if}
-      {#if projectContentTab === 'people' && management}
-        <section class="project-section">
-          <h2>{$t('项目管理')}</h2>
-          {#if managementError}<p class="message error" role="alert">{$t(managementError)}</p>{/if}
-          {#if management.members?.length}<h3>{$t('成员身份设置')}</h3>
-            <p class="muted">{$t('可同时选择多个身份。')}</p>
-            {#each management.members as member}
-              <div class="management-row member-role-row"><span>{member.name}</span><label><input type="checkbox" checked={member.coreMember} disabled={managementBusy} on:change={(event) => updateManagement('members/' + encodeURIComponent(member.id) + '/roles', { coreMember: event.currentTarget.checked, sponsorMember: member.sponsorMember })} />{$t('核心成员')}</label><label><input type="checkbox" checked={member.sponsorMember} disabled={managementBusy} on:change={(event) => updateManagement('members/' + encodeURIComponent(member.id) + '/roles', { coreMember: member.coreMember, sponsorMember: event.currentTarget.checked })} />{$t('赞助商')}</label></div>
-            {/each}
-          {/if}
-          {#if management.completionRequests?.length}<h3>{$t('任务完成申请')}</h3>
-            {#each management.completionRequests as request}
-              <div class="management-row"><span>{request.name} · {$t('第 {number} 次', { number: request.number })} · {request.message}</span><button type="button" class="primary" disabled={managementBusy} on:click={() => updateManagement('completion-requests/' + encodeURIComponent(request.id), { decision: 'approve' })}>{$t('通过并计入完成项目')}</button><button type="button" class="secondary" disabled={managementBusy} on:click={() => updateManagement('completion-requests/' + encodeURIComponent(request.id), { decision: 'reject' })}>{$t('拒绝')}</button></div>
-            {/each}
-          {/if}
-          {#if management.isOwner && management.departureRequests?.some((request) => request.type === 'leave' && request.status === 'pending_owner')}
-            <h3>{$t('退出申请')}</h3>
-            {#each management.departureRequests.filter((request) => request.type === 'leave' && request.status === 'pending_owner') as request}
-              <div class="management-row"><span>{request.memberName}：{request.reason} · {$t('截止')} {new Date(request.expiresAt).toLocaleString()}</span><button type="button" class="primary" disabled={managementBusy} on:click={() => updateManagement('departure-requests/' + encodeURIComponent(request.id) + '/owner-response', { decision: 'approve' })}>{$t('同意退出')}</button><button type="button" class="secondary" disabled={managementBusy} on:click={() => updateManagement('departure-requests/' + encodeURIComponent(request.id) + '/owner-response', { decision: 'reject' })}>{$t('拒绝并交管理员审核')}</button></div>
-            {/each}
-          {/if}
-          {#if management.isOwner && management.titleAwardAvailable && ['admin', 'octopus'].includes(role)}
-            <h3>{$t('项目头衔授予')} · {management.titleAwardName}</h3>
-            <p>{$t('项目完成后，可向已加入的参与者授予此头衔。')}</p>
-            {#each management.members as member}
-              <div class="management-row"><span>{member.name}</span>{#if member.titleAwarded}<span class="muted">{$t('已授予')}</span>{:else}<button type="button" class="primary" disabled={managementBusy} on:click={() => awardProjectTitle(member)}>{$t('授予头衔')}</button>{/if}</div>
-            {/each}
-          {/if}
-          {#if management.canAssign}<h3>{$t('项目管理权')}</h3>
-            {#each management.members as member}
-              <div class="management-row"><span>{member.name}</span><button type="button" disabled={managementBusy || member.id === management.viewerId} on:click={() => updateManagement('managers/' + encodeURIComponent(member.id), { manager: !member.manager })}>{$t(member.manager ? '撤销管理权' : '授予管理权')}</button></div>
-            {/each}
-          {/if}
-          {#if management.isOwner}<h3>{$t('请离参与者')}</h3>
-            {#each management.members.filter((member) => member.id !== management.viewerId) as member}
-              <div class="management-row"><span>{member.name}{#if member.departureRequest}<span class="muted"> · {$t(member.departureRequest.status === 'pending_admin' ? '管理员审核中' : '等待参与者回应')}</span>{/if}</span>
-                {#if !member.departureRequest}<button type="button" class="secondary" on:click={() => removalTarget = removalTarget === member.id ? '' : member.id}>{$t('申请请离')}</button>{/if}
-              </div>
-              {#if removalTarget === member.id}<div class="management-row"><textarea bind:value={removalReason} maxlength="2000" rows="2" placeholder={$t('请填写请离原因（必填）')}></textarea><button type="button" class="primary" disabled={managementBusy || !removalReason.trim()} on:click={() => submitRemovalRequest(member)}>{$t('提交请离申请')}</button></div>{/if}
-            {/each}
-          {/if}
-        </section>
-      {/if}
-      {#if projectContentTab === 'progress'}
-        <div id="project-panel-progress" role="tabpanel" aria-labelledby="project-tab-progress" tabindex="0">
-          <div class="project-meta"><span class:done={data.status === 'completed'} class="project-status">{statusLabel(data.status)}</span>{#if data.currentStage}<span class="project-stage">{$t('当前阶段')}：{data.currentStage}</span>{/if}</div>
-          {#if data.stages?.length}
-            <section class="project-section">
-              <h2>{$t('项目阶段')}</h2>
-              <ol class="project-stages">
-                {#each data.stages as stage}
-                  <li class:current={stage.current} class:completed={!!stage.completedAt}>
-                    <strong>{stage.name}</strong>
-                    {#if stage.description}<p>{stage.description}</p>{/if}
-                    <span class="project-stage-state">{stage.completedAt ? $t('已完成') : stage.current ? $t('当前阶段') : $t('未开始')}</span>
-                  </li>
-                {/each}
-              </ol>
-            </section>
-          {:else}
-            <p class="project-section">{$t('未填写')}</p>
-          {/if}
-        </div>
-      {/if}
-      {#if projectContentTab === 'people'}
-      <div id="project-panel-people" class="project-section" role="tabpanel" aria-labelledby="project-tab-people" tabindex="0">
-        <h2>{$t('人物关系图')}</h2>
-        <div class="relationship-map">
-          <article class="relationship-node relationship-root" class:connected={relationshipMembers.length > 0}>
-            {#if data.ownerRedacted}<span class="relationship-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if data.ownerAvatarUrl}<img class="relationship-avatar" src={data.ownerAvatarUrl} alt="" loading="lazy" />{:else}<span class="relationship-avatar" aria-hidden="true"></span>{/if}
-            <div class="relationship-copy"><span class="relationship-role">{$t('负责人')}</span><strong><RedactedText text={data.ownerName || '—'} hidden={!!data.ownerRedacted} /></strong></div>
-          </article>
-          {#if relationshipMembers.length}
-            <ul class="relationship-branches">
-              {#each relationshipMembers as member}
-                <li><article class="relationship-node">
-                  {#if member.redacted}<span class="relationship-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if member.avatarUrl}<img class="relationship-avatar" src={member.avatarUrl} alt="" loading="lazy" />{:else}<span class="relationship-avatar" aria-hidden="true"></span>{/if}
-                  <div class="relationship-copy"><strong><RedactedText text={member.name || '—'} hidden={!!member.redacted} />{#if member.duties}<span class="relationship-duty"> · <RedactedText text={member.duties} hidden={!!member.redacted} /></span>{/if}</strong>{#if member.coreMember || member.sponsorMember}<div class="relationship-roles">{#if member.coreMember}<span>{$t('核心成员')}</span>{/if}{#if member.sponsorMember}<span>{$t('赞助商')}</span>{/if}</div>{/if}</div>
-                </article></li>
-              {/each}
-            </ul>
-          {:else}<p class="relationship-empty">{$t('暂无协作成员。')}</p>{/if}
-        </div>
-      </div>
-      {/if}
-      {/if}
+      <ProjectDetailWorkspace projectId={data.id} {token} project={data} cover={data.private ? privateCover : data.coverUrl} participants={projectParticipants} participantsHasMore={participantHasMore} participantsLoading={participantLoading} participantsError={participantError} followBusy={followBusy} followError={followError} terminateBusy={terminateBusy} terminateError={terminateError} terminateNotice={terminateNotice} isOwner={data.isOwner} canManage={data.canManage} canWrite={data.canWrite} canViewApplications={data.alreadyMember || data.isOwner} on:loadParticipants={loadProjectParticipants} on:toggleFollow={toggleFollow} on:terminate={terminateProject} />
     {:else}
       <h1>{$t('项目大厅')}</h1>
       <p>{$t('浏览公开的共创项目。')}</p>
@@ -964,28 +609,26 @@
       </div>
       <div class="hall-filters">
         <div class="filter-row" role="group" aria-label={$t('项目状态')}><button type="button" class:active={!hallStatus} on:click={() => hallStatus = ''}>{$t('全部')}</button>{#each hallStatuses as status}<button type="button" class:active={hallStatus === status} on:click={() => hallStatus = hallStatus === status ? '' : status}>{$t(statusLabels[status])}</button>{/each}</div>
-        <div class="filter-row" role="group" aria-label={$t('项目性质')}><button type="button" class:active={!hallNature} on:click={() => hallNature = ''}>{$t('全部')}</button>{#each Object.entries(natureLabels) as [value, label]}<button type="button" class:active={hallNature === value} on:click={() => hallNature = hallNature === value ? '' : value}>{$t(label)}</button>{/each}</div>
       </div>
       <p class="hall-count">{$t('已加载 {count} 个项目', { count: items.length })}</p>
       {#if hallProjects.length}
         <div class="public-grid">
           {#each hallProjects as project}
-            <a class="public-card project-card project-card-link" href={'/showcase/' + encodeURIComponent(project.id)}>
+            <article class="public-card project-card project-card-link">
               <div class="project-card-tabs" aria-label={$t('项目信息')}>
                 <span class="project-card-tab project-id-tab">{project.projectNumber || '—'}</span>
                 <span class="project-card-tab project-level-tab">{$t('级别')}{#if project.difficulty}<span class={`rank rank-text project-grade rank-${difficultyRank(project.difficulty)}`}>{project.difficulty}</span>{:else}{$t('待定')}{/if}</span>
                 <span class="project-card-tab project-status" class:done={project.status === 'completed'}>{statusLabel(project.status)}</span>
               </div>
-              <h2>{project.title}</h2>
-              {#if project.coverUrl}<img class="project-card-cover" src={project.coverUrl} alt={project.title} loading="lazy" />{:else}<div class="project-cover-placeholder project-card-cover" aria-hidden="true"><span>HPA HUB</span></div>{/if}
+              <h2><a href={'/showcase/' + encodeURIComponent(project.id) + '/workspace'}>{project.title}</a></h2>
+              <a class="project-cover-link" href={'/showcase/' + encodeURIComponent(project.id) + '/workspace'} aria-label={project.title}>{#if project.coverUrl}<img class="project-card-cover" src={project.coverUrl} alt="" loading="lazy" />{:else}<div class="project-cover-placeholder project-card-cover" aria-hidden="true"><span>HPA HUB</span></div>{/if}</a>
               <div class="project-people">
-                <div class="project-person-row"><span class="people-label">{$t('发起人')}</span>{#if project.creatorRedacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span><span class="people-name">{$t('资料隐藏')}</span>{:else if project.creatorAvatarUrl}<img class="people-avatar" src={project.creatorAvatarUrl} alt={project.creatorName || ''} loading="lazy" /><span class="people-name">{project.creatorName || $t('待加入')}</span>{:else if project.creatorName}<span class="people-avatar" aria-hidden="true"></span><span class="people-name">{project.creatorName}</span>{:else}<span class="people-name">{$t('待加入')}</span>{/if}</div>
-                <div class="project-person-row"><span class="people-label">{$t('核心成员')}</span><span class="core-member-avatars">{#if project.coreMembers?.length}{#each project.coreMembers as member}<span class="core-member-item">{#if member.redacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if member.avatarUrl}<img class="people-avatar" src={member.avatarUrl} alt={member.name} title={member.name} loading="lazy" />{:else}<span class="people-avatar" title={member.name} aria-label={member.name}></span>{/if}</span>{/each}{#if project.coreMembersHasMore}<span class="core-member-more" title={$t('还有更多核心成员')} aria-label={$t('还有更多核心成员')}>…</span>{/if}{:else if project.creatorRedacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if project.creatorAvatarUrl}<img class="people-avatar" src={project.creatorAvatarUrl} alt={project.creatorName || ''} title={project.creatorName || ''} loading="lazy" />{:else if project.creatorName}<span class="people-avatar" title={project.creatorName} aria-label={project.creatorName}></span>{:else}<span class="people-name">{$t('待加入')}</span>{/if}</span></div>
-                <div class="project-person-row"><span class="people-label">{$t('赞助商')}</span>{#if project.sponsorMembers?.length || project.sponsor}<span class="sponsor-member-list">{#each project.sponsorMembers || [] as member}<span class="sponsor-member-item">{#if member.avatarUrl}<img class="people-avatar" src={member.avatarUrl} alt={member.name} loading="lazy" />{:else}<span class="people-avatar" aria-hidden="true"></span>{/if}<span class="people-name">{member.name}</span></span>{/each}{#if project.sponsor}<span class="people-name">{project.sponsor}</span>{/if}</span>{:else}<span class="people-name">{$t('待加入')}</span>{/if}</div>
+                <div class="project-person-row"><span class="people-label">{$t('发起人')}</span>{#if project.creatorRedacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span><span class="people-name">{$t('资料隐藏')}</span>{:else if project.creatorName}<MemberAvatar id={project.creatorId} name={project.creatorName} avatarUrl={project.creatorAvatarUrl} size={26} ring {token} /><span class="people-name">{project.creatorName}</span>{:else}<span class="people-name">{$t('待加入')}</span>{/if}</div>
+                <div class="project-person-row"><span class="people-label">{$t('项目参与者')}</span><span class="core-member-avatars">{#if project.participantPreview?.length}{#each project.participantPreview as member (member.id || member.name)}<span class="core-member-item">{#if member.redacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else}<MemberAvatar id={member.id} name={member.name} avatarUrl={member.avatarUrl} size={26} ring hoverCard {token} />{/if}</span>{/each}{#if project.participantsHasMore}<span class="core-member-more" title={$t('还有更多参与者')} aria-label={$t('还有更多参与者')}>…</span>{/if}{:else}<span class="people-name">{$t('待加入')}</span>{/if}</span></div>
               </div>
               <p class="project-owner">{$t('参与人数')}：{project.participantCount || 0} · {$t('关注度')}：{project.followCount || 0}</p>
               <p class="project-owner">{$t('创建于：{date} · {time}更新', { date: project.publishedAt ? formatDate(project.publishedAt) : '—', time: relativeUpdateTime(project.updated || project.publishedAt) })}</p>
-            </a>
+            </article>
           {/each}
         </div>
       {:else if projectPageLoading && !items.length}<p role="status">{$t('正在加载…')}</p>{:else if !projectPageError}<p>{$t(items.length ? '没有符合筛选条件的项目。' : '暂无公开项目。')}</p>{/if}
@@ -1182,42 +825,18 @@
   .project-apply .message { margin: 8px 0; }
   .project-apply-hint { color: var(--ink-muted); font-size: 13px; }
   .project-leave-action { display: flex; justify-content: flex-end; margin: 18px 0; }
-  .follow-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: -8px 0 18px; }
-  .project-title-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-  .project-title-row h1 { flex: 1; min-width: 0; }
-  .project-title-meta { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: -2px 0 12px; color: var(--ink-muted); font-size: 13px; }
-  .project-content-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 24px 0 32px; padding-bottom: 18px; border-bottom: 1px solid var(--border-subtle); }
-  .project-content-heading h1 { margin: 8px 0 0; }
-  .project-plan-list { display: grid; gap: 10px; margin: 0; }
-  .project-plan-list div { display: grid; grid-template-columns: minmax(130px, 200px) 1fr; gap: 12px; padding: 12px 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--surface); }
-  .project-plan-list dt { color: var(--ink-muted); }
-  .project-plan-list dd { margin: 0; color: var(--ink-primary); white-space: pre-wrap; }
-  .project-detail-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
-  .project-detail-actions .follow-row { margin: 0; }
-  .project-detail-actions button { white-space: nowrap; }
-  .follow-button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border: 1px solid var(--border-default); border-radius: 999px; background: var(--surface-elevated); color: var(--accent-deep); font-size: 13px; font-weight: 600; transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out), transform var(--t-fast) var(--ease-out); }
-  .follow-button:hover:not(:disabled) { background: var(--surface-tint); border-color: var(--border-strong); transform: translateY(-1px); }
-  .follow-button.following { border-color: #e3bcc4; background: #fff4f6; color: #a84358; }
-  .follow-error { color: var(--danger); font-size: 12px; }
-  .confirmed { color: var(--accent-deep); font-size: 12px; font-weight: 600; }
-  .project-stage { color: var(--ink-muted); font-size: 12px; }
   .project-owner { margin: 0 0 10px; color: var(--ink-muted); font-size: 13px; }
   .project-people { display: grid; gap: 8px; margin: 0 0 10px; }
   .project-person-row { display: flex; min-width: 0; min-height: 26px; align-items: center; gap: 7px; }
   .people-label { color: var(--ink-muted); font-size: 12px; }
-  .project-person-row > .people-label { flex: 0 0 58px; }
+  .project-person-row > .people-label { flex: 0 0 auto; white-space: nowrap; }
   .people-avatar { display: inline-block; width: 26px; height: 26px; border-radius: 50%; object-fit: cover; background: var(--surface-tint); border: 1px solid var(--border-subtle); }
   .people-avatar.hidden { background: var(--ink-primary); }
   .people-name { min-width: 0; overflow: hidden; color: var(--ink-muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
   .core-member-avatars { display: flex; flex-wrap: wrap; align-items: center; }
   .core-member-item { display: inline-flex; margin-left: -6px; }
-  .sponsor-member-list { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .sponsor-member-item { display: inline-flex; align-items: center; gap: 5px; }
   .core-member-item:first-child { margin-left: 0; }
-  .core-member-item .people-avatar { border: 2px solid var(--surface); }
   .core-member-more { margin-left: 5px; color: var(--ink-muted); font-size: 17px; line-height: 1; }
-  .people-avatar-slot { display: inline-flex; }
-  .owner-avatar { width: 22px; height: 22px; margin-right: 6px; border-radius: 50%; object-fit: cover; vertical-align: middle; background: var(--surface-tint); border: 1px solid var(--border-subtle); }
   .project-card-link { display: flex; flex-direction: column; padding: 18px; color: inherit; text-decoration: none; }
   .project-card-link::before { display: none; }
   .project-card-link h2 { margin: 0 0 12px; padding: 0; overflow-wrap: anywhere; font-size: 19px; line-height: 1.4; }
@@ -1238,7 +857,6 @@
   .filter-row button.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-deep); }
   .hall-count { color: var(--ink-subtle); font-size: 12px; margin: 0 0 16px; }
   .project-card-cover { display: block; width: 100%; height: 170px; object-fit: cover; border-radius: var(--radius-sm); margin-bottom: 14px; background: var(--surface-tint); }
-  .project-detail-cover { display: block; width: 100%; max-height: 420px; object-fit: cover; border-radius: var(--radius-md); border: 1px solid var(--border-subtle); margin: 16px 0 8px; }
   .project-cover-placeholder {
     position: relative;
     display: flex;
@@ -1264,68 +882,12 @@
   .project-cover-placeholder::after { width: 28%; border-color: rgba(190, 235, 211, 0.16); }
   .project-cover-placeholder span { z-index: 1; font-size: 12px; font-weight: 700; letter-spacing: 0.26em; }
   .project-card-cover.project-cover-placeholder { height: 170px; }
-  .project-detail-cover.project-cover-placeholder { height: auto; max-height: none; }
+  .project-cover-link { display: block; line-height: 0; }
   .project-card-link:hover h2 { color: var(--accent-deep); }
   .project-card h2 a { text-decoration: none; color: var(--ink-primary); transition: color var(--t-fast) var(--ease-out); }
   .project-card:hover h2 a { color: var(--accent-deep); }
   .project-card p { margin: 0 0 10px; color: var(--ink-muted); }
   .project-card p.project-owner { margin-bottom: 0; }
-  .project-description { margin-top: 16px; max-width: 70ch; white-space: pre-wrap; color: var(--ink-secondary); }
-  .project-detail-head { margin: 24px 0 26px; padding-bottom: 24px; border-bottom: 1px solid var(--border-subtle); }
-  .project-workspace-heading { margin: 20px 0; }
-  .project-workspace-heading h1 { margin: 0; }
-  .project-home-participants { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0; }
-  .project-home-participants img, .project-home-participants .relationship-avatar { width: 40px; height: 40px; flex: 0 0 40px; border: 1px solid var(--border-subtle); border-radius: 50%; object-fit: cover; }
-  .project-home-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 24px 0; }
-  .project-home-actions .secondary { width: auto; justify-content: center; }
-  .project-detail-head a { text-decoration: none; }
-  .project-information { margin: 20px 0; }
-  .project-information-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 10px; }
-  .project-information h2 { margin: 0; font-size: 17px; }
-  .project-version-picker { display: flex; align-items: center; gap: 8px; color: var(--ink-subtle); font-size: 12px; }
-  .project-version-picker .select { width: min(230px, 55vw); }
-  .project-version-message { margin: 0 0 8px; color: var(--ink-subtle); font-size: 12px; }
-  .project-info-table-wrap { overflow: hidden; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-elevated); }
-  .project-info-table { width: 100%; border-collapse: collapse; table-layout: fixed; color: var(--ink-secondary); font-size: 13px; }
-  .project-info-table th, .project-info-table td { padding: 11px 14px; border-bottom: 1px solid var(--border-subtle); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-  .project-info-table tr:last-child th, .project-info-table tr:last-child td { border-bottom: 0; }
-  .project-info-table th { width: 22%; color: var(--ink-muted); background: var(--surface-soft); font-weight: 600; }
-  .project-info-table td { white-space: pre-wrap; }
-  .project-info-table .info-secondary { color: var(--ink-subtle); }
-  .project-info-table .info-tags { display: flex; flex-wrap: wrap; gap: 6px 16px; }
-  .project-info-table .info-tags span { white-space: nowrap; }
-  .project-detail-head h1 { margin: 8px 0 12px; font-size: clamp(28px,4vw,40px); letter-spacing: -0.025em; }
-  .project-section { margin: 20px 0; padding: 22px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-xs); }
-  .project-section h2 { margin-bottom: 12px; }
-  .project-stages { position: relative; display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-  .project-stages::before { position: absolute; top: 17px; bottom: 17px; left: 6px; width: 1px; background: var(--border-default); content: ''; }
-  .project-stages li { position: relative; padding: 8px 0 8px 22px; }
-  .project-stages li::before { position: absolute; top: 12px; left: 1px; width: 11px; height: 11px; border: 1px solid var(--border-default); border-radius: 50%; background: var(--surface); content: ''; }
-  .project-stages li.current::before { border-color: var(--accent-bright); background: var(--accent-bright); }
-  .project-stages li.completed::before { border-color: var(--accent); background: var(--accent); }
-  .project-stages p { margin: 4px 0; color: var(--ink-muted); font-size: 13px; }
-  .project-stage-state { color: var(--ink-subtle); font-size: 12px; }
-  .management-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; }
-  .member-role-row { justify-content: space-between; }
-  .member-role-row label { display: inline-flex; align-items: center; gap: 6px; }
-  .relationship-roles { display: flex; flex-wrap: wrap; gap: 6px; color: var(--ink-muted); font-size: 11px; }
-  .relationship-roles span { padding: 2px 7px; border: 1px solid var(--border-subtle); border-radius: 999px; }
-  .relationship-map { max-width: 760px; padding: 16px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-soft); }
-  .relationship-node { position: relative; display: flex; min-width: 0; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--surface); }
-  .relationship-root { width: fit-content; max-width: 100%; border-color: var(--border-default); }
-  .relationship-root.connected::after { position: absolute; top: 100%; left: 29px; height: 24px; border-left: 1px solid var(--border-default); content: ''; }
-  .relationship-avatar { display: inline-block; flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; object-fit: cover; background: var(--surface-tint); border: 1px solid var(--border-subtle); }
-  .relationship-avatar.hidden { background: var(--bg-canvas-deep); }
-  .relationship-copy { display: grid; min-width: 0; gap: 3px; color: var(--ink-primary); overflow-wrap: anywhere; }
-  .relationship-copy strong { font-size: 14px; }
-  .relationship-role { color: var(--ink-muted); font-size: 12px; }
-  .relationship-duty { color: var(--ink-muted); font-weight: 400; }
-  .relationship-branches { position: relative; display: grid; gap: 10px; margin: 24px 0 0; padding: 0; list-style: none; }
-  .relationship-branches::before { position: absolute; top: -24px; bottom: 28px; left: 29px; border-left: 1px solid var(--border-default); content: ''; }
-  .relationship-branches li { position: relative; min-width: 0; padding-left: 48px; }
-  .relationship-branches li::before { position: absolute; top: 50%; left: 29px; width: 19px; border-top: 1px solid var(--border-default); content: ''; }
-  .relationship-empty { margin: 24px 0 0 48px; color: var(--ink-muted); font-size: 13px; }
-  @media (max-width: 520px) { .relationship-map { padding: 12px; } }
   .public-skill-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
   .public-skill { padding: 18px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-xs); transition: transform var(--t-med) var(--ease-out), border-color var(--t-med) var(--ease-out), box-shadow var(--t-med) var(--ease-out); }
   .public-skill:hover { transform: translateY(-2px); border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
@@ -1391,7 +953,6 @@
     border-color: var(--border-strong);
     box-shadow: var(--shadow-sm);
   }
-  /* shortcut: 缩略图为科技风占位图，项目封面（media_assets）上传链路落地后替换 */
   .yt-thumb {
     position: relative;
     display: block;
@@ -1401,6 +962,7 @@
     background: linear-gradient(135deg, #dff3e8 0%, #b5e1c9 100%);
     overflow: hidden;
   }
+  .yt-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .yt-thumb.yt-dungeon {
     border-color: rgba(45, 118, 152, 0.16);
     background: linear-gradient(135deg, #ddf0f4 0%, #add7e3 100%);
@@ -1416,9 +978,11 @@
   .yt-meta { margin: 4px 0 0; color: var(--ink-muted); font-size: 12px; overflow-wrap: anywhere; }
   .engineer-grid { grid-template-columns: repeat(auto-fill, minmax(186px, 1fr)); }
   .engineer-card {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
+    min-height: 228px;
     padding: 22px 14px;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
@@ -1434,8 +998,10 @@
     border-color: var(--border-strong);
     box-shadow: var(--shadow-sm);
   }
-  .engineer-avatar { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; background: linear-gradient(135deg, #d7eee1, #b3dec6); border: 2px solid var(--surface-elevated); box-shadow: 0 0 0 2px var(--border-default); }
-  .engineer-card h3 { margin: 12px 0 0; font-size: 15px; color: var(--ink-primary); }
+  .engineer-card h3 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-height: 2.7em; max-width: 100%; margin: 12px 0 0; overflow: hidden; overflow-wrap: anywhere; font-size: 15px; line-height: 1.35; color: var(--ink-primary); }
+  .engineer-card h3 a, .yt-card h3 a { color: inherit; text-decoration: none; }
+  .engineer-card:hover h3 a, .yt-card:hover h3 a { color: var(--accent-deep); }
+  .engineer-admire-count { position: absolute; top: 10px; right: 10px; min-width: 28px; padding: 3px 8px; border: 1px solid var(--border-default); border-radius: 999px; background: var(--surface-elevated); color: var(--ink-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
   .like-button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border: 1px solid var(--border-default); border-radius: 999px; background: transparent; color: var(--ink-secondary); font-size: 12px; cursor: pointer; transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
   .like-button:hover { background: var(--surface-tint); border-color: var(--border-strong); }
   .like-button.liked { color: var(--accent-deep); border-color: var(--accent); background: var(--accent-soft); }
@@ -1447,15 +1013,6 @@
   .recognized { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border: 1px solid transparent; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; }
   .recognized::before { content: '✦'; }
   @media (max-width: 600px) {
-    .project-information-heading { align-items: flex-start; flex-wrap: wrap; }
-    .project-version-picker { width: 100%; }
-    .project-version-picker .select { flex: 1; width: auto; }
-    .project-title-row { align-items: flex-start; flex-wrap: wrap; }
-    .project-detail-actions { width: 100%; justify-content: flex-start; }
-    .project-content-heading { align-items: flex-start; flex-direction: column; }
-    .project-info-table th, .project-info-table td { padding: 9px 10px; }
-    .project-info-table th { width: 32%; }
-    .project-info-table .info-tags { display: grid; gap: 5px; }
     .public-hero { padding: 30px 22px; margin-bottom: 28px; }
     .hero-orb { width: 180px; height: 180px; right: -40px; top: -40px; }
   }
@@ -1489,7 +1046,6 @@
     border-color: var(--border-default);
     background: linear-gradient(135deg, #102c1a, #0b2013 72%);
   }
-  .engineer-avatar { background: linear-gradient(135deg, #143c24, #07150d); }
   @media (max-width: 600px) {
     .public-hero { min-height: 0; padding: 32px 20px; margin-bottom: 28px; }
     .hero-orb { width: 130px; height: 130px; right: -55px; top: 22px; margin: 0; opacity: .25; }

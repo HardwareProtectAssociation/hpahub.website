@@ -242,10 +242,6 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 			AllowOthersManagement    bool              `json:"allowOthersManagement"`
 			ConfidentialityRequested bool              `json:"confidentialityRequested"`
 			ConfidentialityTerms     string            `json:"confidentialityTerms"`
-			EstimatedDurationDays    int               `json:"estimatedDurationDays"`
-			LongTerm                 bool              `json:"longTerm"`
-			Completed                bool              `json:"completed"`
-			ExecutionStatus          string            `json:"executionStatus"`
 			PlannedStartDate         string            `json:"plannedStartDate"`
 			ScheduleNote             string            `json:"scheduleNote"`
 			ProposedDifficulty       string            `json:"proposedDifficulty"`
@@ -257,7 +253,6 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 			ProviderOfferDetails     map[string]string `json:"providerOfferDetails"`
 			ProjectNeeds             []string          `json:"projectNeeds"`
 			ProviderOffers           []string          `json:"providerOffers"`
-			StatusReason             string            `json:"statusReason"`
 			Repeatable               bool              `json:"repeatable"`
 			RepeatLimit              int               `json:"repeatLimit"`
 		}
@@ -273,39 +268,15 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if (input.ConfidentialityRequested && input.ConfidentialityTerms == "") || utf8.RuneCountInString(input.ConfidentialityTerms) > 10000 {
 			return e.BadRequestError("Invalid confidentiality agreement.", nil)
 		}
-		if utf8.RuneCountInString(input.Description) > 10000 || utf8.RuneCountInString(input.ScheduleNote) > 2000 || utf8.RuneCountInString(input.Sponsor) > 500 || input.EstimatedDurationDays < 0 || input.EstimatedDurationDays > 36500 {
+		if utf8.RuneCountInString(input.Description) > 10000 || utf8.RuneCountInString(input.ScheduleNote) > 2000 || utf8.RuneCountInString(input.Sponsor) > 500 {
 			return e.BadRequestError("Invalid project details.", nil)
 		}
-		if input.ExecutionStatus == "" {
-			if input.Completed {
-				input.ExecutionStatus = "completed"
-			} else {
-				input.ExecutionStatus = "ongoing"
-			}
-		}
-		if input.ExecutionStatus != "not_started" && input.ExecutionStatus != "ongoing" && input.ExecutionStatus != "long_term" && input.ExecutionStatus != "paused" && input.ExecutionStatus != "completed" && input.ExecutionStatus != "terminated" {
-			return e.BadRequestError("Invalid project status.", nil)
-		}
-		if input.ExecutionStatus == "long_term" {
-			input.LongTerm = true
-		}
 		if input.Repeatable {
-			if input.ExecutionStatus == "completed" || input.RepeatLimit < 1 || input.RepeatLimit > 9999 {
+			if input.RepeatLimit < 1 || input.RepeatLimit > 9999 {
 				return e.BadRequestError("Repeatable projects need an active status and a completion limit from 1 to 9999.", nil)
 			}
 		} else {
 			input.RepeatLimit = 1
-		}
-		input.StatusReason = strings.TrimSpace(input.StatusReason)
-		if input.ExecutionStatus == "paused" || input.ExecutionStatus == "terminated" {
-			if input.StatusReason == "" || utf8.RuneCountInString(input.StatusReason) > 2000 {
-				return e.BadRequestError("Invalid project status reason.", nil)
-			}
-		} else {
-			input.StatusReason = ""
-		}
-		if input.LongTerm && input.EstimatedDurationDays != 0 {
-			return e.BadRequestError("Long-term projects cannot have an estimated duration.", nil)
 		}
 		if input.PlannedStartDate != "" {
 			if _, err := time.Parse("2006-01-02", input.PlannedStartDate); err != nil {
@@ -368,11 +339,9 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		project.Set("task_difficulty", input.TaskDifficulty)
 		project.Set("summary", input.Summary)
 		project.Set("review_status", "approved")
-		project.Set("execution_status", input.ExecutionStatus)
+		project.Set("execution_status", "ongoing")
 		project.Set("is_repeatable", input.Repeatable)
 		project.Set("repeat_limit", input.RepeatLimit)
-		project.Set("status_reason", input.StatusReason)
-		project.Set("is_long_term", input.LongTerm)
 		project.Set("collaboration_mode", input.CollaborationMode)
 		project.Set("join_mode", input.JoinMode)
 		project.Set("accepts_sponsorship", input.AcceptsSponsorship)
@@ -385,9 +354,6 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		project.Set("schedule_note", input.ScheduleNote)
 		if input.PlannedStartDate != "" {
 			project.Set("planned_start_date", input.PlannedStartDate)
-		}
-		if input.EstimatedDurationDays > 0 {
-			project.Set("estimated_duration_days", input.EstimatedDurationDays)
 		}
 		project.Set("adventure_style", input.AdventureStyle)
 		project.Set("project_nature", input.ProjectNature)
@@ -424,9 +390,7 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 				"allowOthersManagement":    input.AllowOthersManagement,
 				"confidentialityRequested": input.ConfidentialityRequested,
 				"confidentialityTerms":     input.ConfidentialityTerms,
-				"estimatedDurationDays":    input.EstimatedDurationDays,
-				"longTerm":                 input.LongTerm,
-				"executionStatus":          input.ExecutionStatus,
+				"executionStatus":          "ongoing",
 				"repeatable":               input.Repeatable,
 				"repeatLimit":              input.RepeatLimit,
 				"plannedStartDate":         input.PlannedStartDate,
@@ -440,7 +404,6 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 				"providerOffers":           providerOffers,
 				"projectNeedDetails":       needDetails,
 				"providerOfferDetails":     offerDetails,
-				"statusReason":             input.StatusReason,
 			})
 			return tx.Save(snapshot)
 		})
@@ -465,6 +428,9 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if err != nil || (project.GetString("owner_user_id") != member.Id && project.GetString("creator_user_id") != member.Id) {
 			return e.NotFoundError("Not found.", nil)
 		}
+		if project.GetString("execution_status") == "terminated" {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
 		if err := e.Request.ParseMultipartForm(4 << 20); err != nil {
 			return e.BadRequestError("Invalid cover.", err)
 		}
@@ -477,11 +443,22 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if err != nil {
 			return e.BadRequestError("Invalid cover.", err)
 		}
-		project.Set("cover", file)
-		if err := e.App.Save(project); err != nil {
+		coverURL := ""
+		if err := e.App.RunInTransaction(func(tx core.App) error {
+			latest, err := tx.FindRecordById("projects", project.Id)
+			if err != nil || latest.GetString("execution_status") == "terminated" {
+				return e.ForbiddenError("Insufficient permissions.", nil)
+			}
+			latest.Set("cover", file)
+			if err := tx.Save(latest); err != nil {
+				return err
+			}
+			coverURL = projectCoverURL(latest)
+			return nil
+		}); err != nil {
 			return e.BadRequestError("Unable to save cover.", err)
 		}
-		return e.JSON(200, map[string]any{"ok": true, "coverUrl": projectCoverURL(project)})
+		return e.JSON(200, map[string]any{"ok": true, "coverUrl": coverURL})
 	})
 	loadOwned := func(e *core.RequestEvent) (*core.Record, *core.Record, error) {
 		if e.Auth == nil {
@@ -506,8 +483,17 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if err != nil {
 			return err
 		}
-		project.Set("cover", "")
-		if err := e.App.Save(project); err != nil {
+		if project.GetString("execution_status") == "terminated" {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
+		if err := e.App.RunInTransaction(func(tx core.App) error {
+			latest, err := tx.FindRecordById("projects", project.Id)
+			if err != nil || latest.GetString("execution_status") == "terminated" {
+				return e.ForbiddenError("Insufficient permissions.", nil)
+			}
+			latest.Set("cover", "")
+			return tx.Save(latest)
+		}); err != nil {
 			return e.InternalServerError("Unable to remove cover.", err)
 		}
 		return e.JSON(200, map[string]any{"ok": true})
@@ -621,6 +607,9 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if err != nil {
 			return err
 		}
+		if project.GetString("execution_status") == "terminated" {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
 		superAdmin := siteRole(e.Auth) == "octopus"
 		var input struct {
 			Title                string            `json:"title"`
@@ -630,12 +619,10 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 			Summary              string            `json:"summary"`
 			Description          string            `json:"description"`
 			ProjectNature        string            `json:"projectNature"`
-			ExecutionStatus      string            `json:"executionStatus"`
 			ProjectNeedDetails   map[string]string `json:"projectNeedDetails"`
 			ProviderOfferDetails map[string]string `json:"providerOfferDetails"`
 			ProjectNeeds         []string          `json:"projectNeeds"`
 			ProviderOffers       []string          `json:"providerOffers"`
-			StatusReason         string            `json:"statusReason"`
 			Repeatable           bool              `json:"repeatable"`
 			RepeatLimit          int               `json:"repeatLimit"`
 		}
@@ -655,23 +642,12 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if input.ProjectNature != "" && input.ProjectNature != "commercial" && input.ProjectNature != "learning" && input.ProjectNature != "showcase" && input.ProjectNature != "research" {
 			return e.BadRequestError("Invalid project purpose.", nil)
 		}
-		if input.ExecutionStatus != "not_started" && input.ExecutionStatus != "ongoing" && input.ExecutionStatus != "long_term" && input.ExecutionStatus != "paused" && input.ExecutionStatus != "completed" && input.ExecutionStatus != "terminated" {
-			return e.BadRequestError("Invalid project status.", nil)
-		}
 		if input.Repeatable {
-			if input.ExecutionStatus == "completed" || input.RepeatLimit < 1 || input.RepeatLimit > 9999 {
+			if input.RepeatLimit < 1 || input.RepeatLimit > 9999 {
 				return e.BadRequestError("Repeatable projects need an active status and a completion limit from 1 to 9999.", nil)
 			}
 		} else {
 			input.RepeatLimit = 1
-		}
-		input.StatusReason = strings.TrimSpace(input.StatusReason)
-		if input.ExecutionStatus == "paused" || input.ExecutionStatus == "terminated" {
-			if input.StatusReason == "" || utf8.RuneCountInString(input.StatusReason) > 2000 {
-				return e.BadRequestError("Invalid project status reason.", nil)
-			}
-		} else {
-			input.StatusReason = ""
 		}
 		needs, ok := cleanProjectSelection(input.ProjectNeeds, validProjectNeeds)
 		if !ok {
@@ -695,15 +671,18 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if !ok {
 			return e.BadRequestError("Invalid provider offer details.", nil)
 		}
-		nextVersion := project.GetInt("version") + 1
-		if nextVersion < 2 {
-			nextVersion = 2
-		}
+		var nextVersion int
+		var savedProject *core.Record
 		now := time.Now().UTC()
 		err = e.App.RunInTransaction(func(tx core.App) error {
+			current, err := tx.FindRecordById("projects", project.Id)
+			if err != nil || current.GetString("execution_status") == "terminated" {
+				return e.ForbiddenError("Insufficient permissions.", nil)
+			}
+			nextVersion = max(current.GetInt("version")+1, 2)
 			if !superAdmin {
 				result, err := tx.DB().NewQuery(`UPDATE projects SET project_last_edit_at = {:now}
-					WHERE id = {:id} AND (COALESCE(project_last_edit_at, 0) = 0 OR project_last_edit_at <= {:cutoff})`).Bind(dbx.Params{
+					WHERE id = {:id} AND execution_status != 'terminated' AND (COALESCE(project_last_edit_at, 0) = 0 OR project_last_edit_at <= {:cutoff})`).Bind(dbx.Params{
 					"now": now.Unix(), "id": project.Id, "cutoff": now.Add(-projectEditInterval).Unix(),
 				}).Execute()
 				if err != nil {
@@ -714,44 +693,50 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 				} else if affected != 1 {
 					return errProjectEditCooldown
 				}
-				project.Set("project_last_edit_at", now.Unix())
+				current.Set("project_last_edit_at", now.Unix())
 			}
-			project.Set("title", input.Title)
-			project.Set("sponsor", input.Sponsor)
-			project.Set("danger_level", input.DangerLevel)
-			project.Set("task_difficulty", input.TaskDifficulty)
-			project.Set("summary", input.Summary)
-			project.Set("description", map[string]string{"text": input.Description})
-			project.Set("project_nature", input.ProjectNature)
-			project.Set("execution_status", input.ExecutionStatus)
-			project.Set("is_repeatable", input.Repeatable)
-			project.Set("repeat_limit", input.RepeatLimit)
-			project.Set("status_reason", input.StatusReason)
-			project.Set("project_needs", needs)
+			current.Set("title", input.Title)
+			current.Set("sponsor", input.Sponsor)
+			current.Set("danger_level", input.DangerLevel)
+			current.Set("task_difficulty", input.TaskDifficulty)
+			current.Set("summary", input.Summary)
+			current.Set("description", map[string]string{"text": input.Description})
+			current.Set("project_nature", input.ProjectNature)
+			current.Set("is_repeatable", input.Repeatable)
+			current.Set("repeat_limit", input.RepeatLimit)
+			current.Set("project_needs", needs)
 			selectedNeeds := make(map[string]bool, len(needs))
 			for _, need := range needs {
 				selectedNeeds[need] = true
 			}
 			satisfiedNeeds := make([]string, 0)
-			for _, need := range project.GetStringSlice("satisfied_project_needs") {
+			for _, need := range current.GetStringSlice("satisfied_project_needs") {
 				if selectedNeeds[need] {
 					satisfiedNeeds = append(satisfiedNeeds, need)
 				}
 			}
-			project.Set("satisfied_project_needs", satisfiedNeeds)
-			project.Set("provider_offers", offers)
-			project.Set("project_need_details", needDetails)
-			project.Set("provider_offer_details", offerDetails)
-			project.Set("version", nextVersion)
-			if err := tx.Save(project); err != nil {
+			current.Set("satisfied_project_needs", satisfiedNeeds)
+			current.Set("provider_offers", offers)
+			current.Set("project_need_details", needDetails)
+			current.Set("provider_offer_details", offerDetails)
+			current.Set("version", nextVersion)
+			if err := tx.Save(current); err != nil {
 				return err
 			}
+			if err := recalculateProjectStatus(tx, current.Id); err != nil {
+				return err
+			}
+			current, err = tx.FindRecordById("projects", current.Id)
+			if err != nil {
+				return err
+			}
+			savedProject = current
 			versions, err := tx.FindCollectionByNameOrId("project_versions")
 			if err != nil {
 				return err
 			}
 			snapshot := core.NewRecord(versions)
-			snapshot.Set("project_id", project.Id)
+			snapshot.Set("project_id", current.Id)
 			snapshot.Set("version", nextVersion)
 			snapshot.Set("editor_id", member.Id)
 			snapshot.Set("snapshot", map[string]any{
@@ -762,14 +747,13 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 				"summary":              input.Summary,
 				"description":          input.Description,
 				"projectNature":        input.ProjectNature,
-				"executionStatus":      input.ExecutionStatus,
+				"executionStatus":      current.GetString("execution_status"),
 				"repeatable":           input.Repeatable,
 				"repeatLimit":          input.RepeatLimit,
 				"projectNeeds":         needs,
 				"providerOffers":       offers,
 				"projectNeedDetails":   needDetails,
 				"providerOfferDetails": offerDetails,
-				"statusReason":         input.StatusReason,
 			})
 			return tx.Save(snapshot)
 		})
@@ -784,7 +768,7 @@ func bindMyProjectRoutes(e *core.ServeEvent) {
 		if err != nil {
 			return e.BadRequestError("Unable to save project.", err)
 		}
-		canEdit, nextEdit := projectEditAvailability(project, time.Now().UTC(), superAdmin)
+		canEdit, nextEdit := projectEditAvailability(savedProject, time.Now().UTC(), superAdmin)
 		nextEditAt := ""
 		if !nextEdit.IsZero() {
 			nextEditAt = nextEdit.UTC().Format(time.RFC3339)

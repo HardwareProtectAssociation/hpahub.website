@@ -322,7 +322,7 @@ func publicMemberProjects(e *core.RequestEvent, member *core.Record) ([]publicPr
 		switch project.GetString("execution_status") {
 		case "completed":
 			completed = append(completed, projectSummary(e, project, owners))
-		case "ongoing", "not_started", "long_term", "paused":
+		case "ongoing":
 			ongoing = append(ongoing, projectSummary(e, project, owners))
 		}
 	}
@@ -975,7 +975,7 @@ func bindPublicRoutes(s *core.ServeEvent) {
 			offset = parsed
 		}
 		const pageSize = 20
-		users, err := e.App.FindRecordsByFilter("users", `role = "member" || role = "elite" || role = "admin"`, "-created,-id", pageSize+1, offset)
+		users, err := e.App.FindRecordsByFilter("users", `role = "member" || role = "elite" || role = "admin"`, "-last_login_at,-created,-id", pageSize+1, offset)
 		if err != nil {
 			return e.InternalServerError("Unable to load members.", err)
 		}
@@ -996,13 +996,29 @@ func bindPublicRoutes(s *core.ServeEvent) {
 		items := make([]any, 0, len(users))
 		for _, r := range users {
 			if !r.GetBool("profilePublic") {
-				items = append(items, map[string]any{"name": "匿名成员"})
+				items = append(items, map[string]any{"name": "匿名成员", "memberNumber": r.GetInt("member_number")})
 			} else {
 				p := profileData(r, true)
-				items = append(items, map[string]any{"id": r.Id, "identityCode": r.GetString("identity_code"), "name": r.GetString("name"), "avatarUrl": p["avatarUrl"], "gender": p["gender"], "role": siteRole(r), "smallCard": cards[r.Id]})
+				items = append(items, map[string]any{"id": r.Id, "identityCode": r.GetString("identity_code"), "name": publicPersonName(r), "avatarUrl": p["avatarUrl"], "gender": p["gender"], "role": siteRole(r), "smallCard": cards[r.Id]})
 			}
 		}
 		return e.JSON(200, map[string]any{"items": items, "hasMore": hasMore, "nextOffset": offset + pageSize})
+	})
+	s.Router.GET("/api/hpahub/members/{id}/summary", func(e *core.RequestEvent) error {
+		noCache(e)
+		r, err := visibleMember(e, e.Request.PathValue("id"))
+		if err != nil {
+			return err
+		}
+		cards, err := publicMemberCards(e, []*core.Record{r})
+		if err != nil {
+			return e.InternalServerError("Unable to load member summary.", err)
+		}
+		profile := profileData(r, true)
+		return e.JSON(200, map[string]any{
+			"id": r.Id, "name": publicPersonName(r), "avatarUrl": profile["avatarUrl"],
+			"gender": profile["gender"], "role": siteRole(r), "smallCard": cards[r.Id],
+		})
 	})
 	s.Router.GET("/api/hpahub/members/{id}", func(e *core.RequestEvent) error {
 		noCache(e)

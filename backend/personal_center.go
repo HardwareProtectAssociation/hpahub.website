@@ -167,7 +167,7 @@ func validCenterSkillProficiency(value string) bool {
 }
 
 var centerContactTypes = []string{"email", "wechat", "qq", "discord", "phone", "other"}
-var centerGenders = []string{"male", "female", "nonbinary", "private"}
+var centerGenders = []string{"male", "female", "nonbinary", "ftm", "mtf", "private"}
 
 func validCenterGender(value string) bool {
 	if value == "" {

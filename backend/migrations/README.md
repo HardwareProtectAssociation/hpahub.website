@@ -51,7 +51,7 @@ go run . migrate up --dir <临时数据目录>        # 在空库或已有库上
 8. **可空数值**：NumberField 没有 NULL，未设置为 0。约定 0 表示“未填写/未知”；对 0 有业务含义的字段用伴随字段区分，详见下一节。
 9. **默认值**：PocketBase 字段没有默认值，布尔列固定默认 false。文档中默认为 true 的字段（如 `enabled`、`xp_enabled`、`accepts_sponsorship`、`is_active`、`receive_updates`）以及其余默认值由服务层写入，见“服务层必须补齐的规则”。
 10. **平台角色**：复用现有 `users.role`（`member`/`user` 视为普通会员，`admin` 为平台管理员），超级管理员为 PocketBase `_superusers`，即文档中的 `super_admin`。没有新增 `platform_role` 字段，避免两套角色双写。`display_name` 为昵称；新邀请码注册会自动设置为 `HAM-` 唯一身份编码。编号由全局登记表 `entity_identifiers` 分配，成员数值存于 `member_number`。HAM-000000 至 HAM-000005 仅作为超级管理员编号保留，HAM-000006 至 HAM-000020 保留不发放；编号本身不授予任何权限。现存账号资料不变。
-11. **`users` 其他映射**：`avatar` 文件字段对应 `avatar_url`，`avatar_thumb` 保存头像展示缩略图，`avatar_cropped` 保存旧头像迁移生成的裁切图，原 `avatar` 保留作为回退，`display_name` 为昵称；`gender`、`personality`、`age`、`contacts`、`activity_areas` 为个人资料扩展字段；`user_identities.featured` 标记“想要展示的职业”，服务层限制最多 3 个；`user_skills.featured` 标记“在公开主页技能展示中列出”，数量不限；`email`/`password` 由 PocketBase 认证管理；`users.createRule/updateRule/deleteRule` 仍为空（仅超级管理员），未在本次迁移放宽。
+11. **`users` 其他映射**：`avatar` 文件字段对应 `avatar_url`，`avatar_thumb` 保存头像展示缩略图，`avatar_cropped` 保存旧头像迁移生成的裁切图，原 `avatar` 保留作为回退，`display_name` 为昵称；`gender`、`personality`、`age`、`contacts`、`activity_areas` 为个人资料扩展字段，性别选项为 `male`、`female`、`nonbinary`、`ftm`、`mtf`、`private`（`1760000081` 新增 `ftm`、`mtf`）；`user_identities.featured` 标记“想要展示的职业”，服务层限制最多 3 个；`user_skills.featured` 标记“在公开主页技能展示中列出”，数量不限；`email`/`password` 由 PocketBase 认证管理；`users.createRule/updateRule/deleteRule` 仍为空（仅超级管理员），未在本次迁移放宽。
 12. **项目难度**：`projects.difficulty` 取值为 `D`、`C`、`B`、`A`、`S`，由管理员在“项目管理”页判定；`1760000013` 为已有项目回填 `C`，公开项目接口返回该等级。
 13. **管理控制台与邀请码**：管理控制台显示成员目录、待审批项目加入申请和全部项目；项目成员申请通过后写入 `project_members`。邀请码从控制台移到个人中心，普通成员只能查看和生成自己的邀请码；`hpahub_invitations` 增加 `created_by`，启动时对旧表自动补列。
 14. **健康评估（已取消）**：功能入口和后端接口已移除；`users.current_status`、`daily_health_enabled` 与 `health_checkins` 表结构保留，避免删除历史数据。
@@ -62,7 +62,7 @@ go run . migrate up --dir <临时数据目录>        # 在空库或已有库上
 19. **难度投票**：`projects` 新增 `owner_proposed_difficulty`（发起人自评）和 `owner_difficulty_confirmed`（发起人确认）；`project_difficulty_votes` 记录管理员投票（同意/反对某难度等级）。共识难度需 ≥3 票同意、0 票反对、发起人确认；项目完成后难度锁定。
 20. **站内消息**：`messages` 表支持用户间消息和系统通知（项目审核通过/拒绝）；消息带分类（user/system/project_approval）、已读状态和关联项目。
 21. **硬件评测**：`hardware_reviews` 保存成员对硬件记录的评测（标题、正文、作者）；`hardware_review_likes` 每个成员对每篇评测最多点赞一次，作者不能给自己的评测点赞；首页“热门硬件”按评测点赞总数排序，同数按 `hardware.sort_order`。
-12. **0 与未知**：`weekly_hours`、`expected_weekly_hours`、`estimated_duration_days`、`people_needed`、`quantity_limit`、`target_amount_cents`、`target_quantity`、`pledged_*`、`delivered_*`、`allocation_basis_points`、`eligible_count`、`valid_vote_count`、`final_xp` 的 0 都按“未填写”解释。`task_xp_votes.xp_value` 为 0 且有 `voted_at` 时表示投了 0 经验；`task_xp_ballots.final_xp` 为 0 且 `closed_at` 非空时表示有效结果为 0；贡献份额 0 且状态为 `confirmed` 表示确认的 0 份额。`career_level_thresholds.minimum_total_xp` 的 0 是等级 1 的合法门槛，`eligible_count` 为 0 表示合法但无人具备资格的边界；两者因 NumberField 不能表达 NULL 而保持可选。这样不额外增加可空标记字段。
+12. **0 与未知**：`weekly_hours`、`expected_weekly_hours`、`people_needed`、`quantity_limit`、`target_amount_cents`、`target_quantity`、`pledged_*`、`delivered_*`、`allocation_basis_points`、`eligible_count`、`valid_vote_count`、`final_xp` 的 0 都按“未填写”解释。`task_xp_votes.xp_value` 为 0 且有 `voted_at` 时表示投了 0 经验；`task_xp_ballots.final_xp` 为 0 且 `closed_at` 非空时表示有效结果为 0；贡献份额 0 且状态为 `confirmed` 表示确认的 0 份额。`career_level_thresholds.minimum_total_xp` 的 0 是等级 1 的合法门槛，`eligible_count` 为 0 表示合法但无人具备资格的边界；两者因 NumberField 不能表达 NULL 而保持可选。这样不额外增加可空标记字段。
 
 ## 唯一约束与部分唯一索引
 
@@ -165,6 +165,8 @@ go run . migrate up --dir <临时数据目录>        # 在空库或已有库上
 - **账户权限与邀请码**：`1760000065` 扩展账户角色，并为邀请码保存注册身份；已有邀请码默认授予干员身份。旧 `user` 身份保留为只读访客，不修改已有账号数据。
 - **项目任务排期**：`1760000066` 为现有 `project_tasks` 增加可选起止日期，放宽任务说明必填约束；保留原有任务及状态。
 
+- **项目状态与终止**：`1760000080` 将历史 `not_started`、`paused`、`long_term` 状态归一为 `ongoing`；其他未终止项目按未删除任务重算状态，可重复项目归一为 `ongoing`。状态选项改为 `ongoing`、`completed`、`terminated`；移除项目周期字段并清理版本快照中的周期值。迁移同时删除所有涉及已终止项目任务的前置关系，避免终止项目遗留可恢复的依赖编辑。
+
 - **项目封面**：`1760000032` 为项目新增单文件字段 `cover`（JPEG/PNG/WebP/GIF，最多 2 MiB），已有项目保持无封面。
 
 - **项目版本**：`1760000033` 新增 `project_versions`（项目、版本号、编辑者、快照 JSON）；每次编辑项目写入一个新版本，`projects.version` 同步递增。
@@ -196,5 +198,6 @@ go run . migrate up --dir <临时数据目录>        # 在空库或已有库上
 - **任务排序**：`1760000076` 新增看板列内顺序和甘特行顺序，并为两种顺序建立项目索引。
 - **项目参与者邀请**：`1760000077` 新增待接受邀请及项目、收件箱索引；接受邀请时事务内创建成员关系和所选权限。
 - **看板列顺序**：`1760000078` 为项目增加 JSON 字段 `board_status_order`，保存用户工作流列的顺序；缺失或异常顺序由接口补齐既有状态，不改动任务状态。
+- **成员最近登录时间**：`1760000079` 为 `users` 增加隐藏字段 `last_login_at` 及成员目录排序索引；仅成功的密码或 OAuth 登录会更新，旧账号不回填，接口不返回登录时间。
 
 - **私有项目**：`1760000068` 为现有项目添加默认公开的可见性标记，并保护原有封面文件；旧项目和文件均保留，通过受控接口访问。
