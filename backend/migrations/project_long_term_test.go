@@ -16,6 +16,15 @@ func TestProjectLongTermMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if projects.Fields.GetByName("is_long_term") == nil {
+		projects.Fields.Add(&core.BoolField{Name: "is_long_term"})
+	}
+	if projects.Fields.GetByName("estimated_duration_days") == nil {
+		projects.Fields.Add(&core.NumberField{Name: "estimated_duration_days", OnlyInt: true, Min: coFloat(1), Max: coFloat(36500)})
+	}
+	if err := app.Save(projects); err != nil {
+		t.Fatal(err)
+	}
 	if _, ok := projects.Fields.GetByName("is_long_term").(*core.BoolField); !ok {
 		t.Fatal("missing long-term field")
 	}

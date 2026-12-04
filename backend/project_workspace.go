@@ -67,6 +67,9 @@ func projectCanView(app core.App, project, auth *core.Record) bool {
 }
 
 func projectWriter(app core.App, project *core.Record, auth *core.Record) bool {
+	if project.GetString("execution_status") == "terminated" {
+		return false
+	}
 	if auth == nil {
 		return false
 	}
@@ -95,6 +98,32 @@ func projectWriter(app core.App, project *core.Record, auth *core.Record) bool {
 	return err == nil
 }
 
+func recalculateProjectStatus(tx core.App, projectID string) error {
+	project, err := tx.FindRecordById("projects", projectID)
+	if err != nil {
+		return err
+	}
+	if project.GetString("execution_status") == "terminated" {
+		return nil
+	}
+	status := "ongoing"
+	if !project.GetBool("is_repeatable") {
+		var allDone int
+		if err := tx.DB().NewQuery(`SELECT CASE WHEN COUNT(*) > 0 AND SUM(CASE WHEN status NOT IN ('completed', 'cancelled') THEN 1 ELSE 0 END) = 0 THEN 1 ELSE 0 END
+			FROM project_tasks WHERE project_id = {:project} AND deleted_at = ""`).Bind(dbx.Params{"project": projectID}).Row(&allDone); err != nil {
+			return err
+		}
+		if allDone == 1 {
+			status = "completed"
+		}
+	}
+	if project.GetString("execution_status") == status {
+		return nil
+	}
+	project.Set("execution_status", status)
+	return tx.Save(project)
+}
+
 func projectParticipant(app core.App, project, auth *core.Record) bool {
 	if auth == nil {
 		return false
@@ -111,7 +140,7 @@ func projectParticipant(app core.App, project, auth *core.Record) bool {
 }
 
 func projectCanComment(app core.App, project, auth *core.Record) bool {
-	if auth == nil {
+	if auth == nil || project.GetString("execution_status") == "terminated" {
 		return false
 	}
 	if auth.Collection().Name == "users" {
@@ -479,18 +508,20 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 			if err := reorderProjectTask(tx, latest, task, input.View, input.TargetID, input.Placement, input.Status); err != nil {
 				return err
 			}
-			if !statusChanged {
-				return nil
+			if statusChanged {
+				location, err := time.LoadLocation("Asia/Shanghai")
+				if err != nil {
+					return err
+				}
+				today, err := time.Parse("2006-01-02", time.Now().In(location).Format("2006-01-02"))
+				if err != nil {
+					return err
+				}
+				if err := updateProjectSchedule(tx, project.Id, task.Id, today); err != nil {
+					return err
+				}
 			}
-			location, err := time.LoadLocation("Asia/Shanghai")
-			if err != nil {
-				return err
-			}
-			today, err := time.Parse("2006-01-02", time.Now().In(location).Format("2006-01-02"))
-			if err != nil {
-				return err
-			}
-			return updateProjectSchedule(tx, project.Id, task.Id, today)
+			return recalculateProjectStatus(tx, project.Id)
 		})
 		if err != nil {
 			return e.BadRequestError("Unable to move task.", err)
@@ -554,7 +585,10 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 			if err != nil {
 				return err
 			}
-			return updateProjectSchedule(tx, project.Id, task.Id, today)
+			if err := updateProjectSchedule(tx, project.Id, task.Id, today); err != nil {
+				return err
+			}
+			return recalculateProjectStatus(tx, project.Id)
 		})
 		if err != nil {
 			return err
@@ -773,7 +807,7 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 			if err != nil {
 				return err
 			}
-			return nil
+			return recalculateProjectStatus(tx, project.Id)
 		})
 		if err != nil {
 			return err
@@ -865,7 +899,10 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 			}
 			task.Set("deleted_at", time.Now())
 			task.Set("revision", task.GetInt("revision")+1)
-			return tx.Save(task)
+			if err := tx.Save(task); err != nil {
+				return err
+			}
+			return recalculateProjectStatus(tx, project.Id)
 		})
 		if err != nil {
 			return err
@@ -896,7 +933,10 @@ func bindProjectWorkspaceRoutes(e *core.ServeEvent) {
 			}
 			task.Set("deleted_at", "")
 			task.Set("revision", task.GetInt("revision")+1)
-			return tx.Save(task)
+			if err := tx.Save(task); err != nil {
+				return err
+			}
+			return recalculateProjectStatus(tx, project.Id)
 		})
 		if err != nil {
 			return err

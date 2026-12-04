@@ -214,6 +214,9 @@ func bindProjectInvitationRoutes(e *core.ServeEvent) {
 				return e.NotFoundError("Not found.", nil)
 			}
 			if input.Status == "accepted" {
+				if project.GetString("execution_status") == "terminated" {
+					return e.BadRequestError("Terminated projects do not accept invitations.", nil)
+				}
 				if invitation.GetString("permission") == "write" && !internalRole(viewer) {
 					return e.BadRequestError("Write permission is not available to this account.", nil)
 				}

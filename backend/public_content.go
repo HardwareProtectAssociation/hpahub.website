@@ -322,7 +322,7 @@ func publicMemberProjects(e *core.RequestEvent, member *core.Record) ([]publicPr
 		switch project.GetString("execution_status") {
 		case "completed":
 			completed = append(completed, projectSummary(e, project, owners))
-		case "ongoing", "not_started", "long_term", "paused":
+		case "ongoing":
 			ongoing = append(ongoing, projectSummary(e, project, owners))
 		}
 	}

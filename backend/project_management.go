@@ -44,6 +44,9 @@ func saveConfidentialityAgreement(app core.App, project, member *core.Record, ac
 }
 
 func canManageProject(app core.App, project *core.Record, userID string) bool {
+	if project.GetString("execution_status") == "terminated" {
+		return false
+	}
 	if project.GetString("owner_user_id") == userID {
 		return true
 	}
@@ -59,6 +62,33 @@ func canManageProject(app core.App, project *core.Record, userID string) bool {
 
 func bindProjectManagementRoutes(e *core.ServeEvent) {
 	bindMemberDepartureRoutes(e)
+	e.Router.POST("/api/hpahub/projects/{id}/terminate", func(e *core.RequestEvent) error {
+		noCache(e)
+		if e.Auth == nil {
+			return e.UnauthorizedError("Authentication required.", nil)
+		}
+		viewer, ok, err := personalCenterOwner(e.App, e.Auth)
+		if err != nil || !ok {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
+		err = e.App.RunInTransaction(func(tx core.App) error {
+			project, err := findRecordByIdentityCode(tx, "projects", e.Request.PathValue("id"))
+			if err != nil || project.GetString("deleted_at") != "" || !canManageProject(tx, project, viewer.Id) {
+				return e.ForbiddenError("Insufficient permissions.", nil)
+			}
+			if _, err := tx.DB().NewQuery(`DELETE FROM project_task_dependencies
+				WHERE task_id IN (SELECT id FROM project_tasks WHERE project_id = {:project})
+				OR predecessor_id IN (SELECT id FROM project_tasks WHERE project_id = {:project})`).Bind(dbx.Params{"project": project.Id}).Execute(); err != nil {
+				return err
+			}
+			project.Set("execution_status", "terminated")
+			return tx.Save(project)
+		})
+		if err != nil {
+			return err
+		}
+		return e.JSON(200, map[string]any{"ok": true})
+	})
 	e.Router.GET("/api/hpahub/projects/{id}/management", func(e *core.RequestEvent) error {
 		noCache(e)
 		if e.Auth == nil {
@@ -379,7 +409,7 @@ func bindProjectManagementRoutes(e *core.ServeEvent) {
 			if err != nil || project.GetString("deleted_at") != "" {
 				return e.NotFoundError("Not found.", nil)
 			}
-			if !project.GetBool("allow_others_management") || project.GetString("owner_user_id") != viewer.Id {
+			if project.GetString("execution_status") == "terminated" || !project.GetBool("allow_others_management") || project.GetString("owner_user_id") != viewer.Id {
 				return e.ForbiddenError("Insufficient permissions.", nil)
 			}
 			target := e.Request.PathValue("user")

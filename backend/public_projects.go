@@ -13,36 +13,34 @@ import (
 )
 
 type publicProject struct {
-	Private            bool                  `json:"private"`
-	CompletionNumber   int                   `json:"completionNumber,omitempty"`
-	Redacted           bool                  `json:"redacted,omitempty"`
-	OwnerRedacted      bool                  `json:"ownerRedacted,omitempty"`
-	CreatorName        string                `json:"creatorName,omitempty"`
-	CreatorRedacted    bool                  `json:"creatorRedacted,omitempty"`
-	CreatorAvatarURL   string                `json:"creatorAvatarUrl,omitempty"`
-	Managers           []publicProjectMember `json:"managers,omitempty"`
-	CoreMembers        []publicProjectMember `json:"coreMembers,omitempty"`
-	CoreMembersHasMore bool                  `json:"coreMembersHasMore,omitempty"`
-	SponsorMembers     []publicProjectMember `json:"sponsorMembers,omitempty"`
-	ParticipantCount   int                   `json:"participantCount,omitempty"`
-	FollowCount        int                   `json:"followCount"`
-	ID                 string                `json:"id"`
-	ProjectNumber      string                `json:"projectNumber"`
-	Title              string                `json:"title"`
-	Sponsor            string                `json:"sponsor"`
-	Summary            string                `json:"summary"`
-	Status             string                `json:"status"`
-	ProjectNature      string                `json:"projectNature,omitempty"`
-	Difficulty         string                `json:"difficulty"`
-	DangerLevel        string                `json:"dangerLevel"`
-	TaskDifficulty     string                `json:"taskDifficulty"`
-	AdventureStyle     string                `json:"adventureStyle"`
-	OwnerID            string                `json:"ownerId"`
-	OwnerName          string                `json:"ownerName"`
-	OwnerAvatarURL     string                `json:"ownerAvatarUrl"`
-	PublishedAt        string                `json:"publishedAt"`
-	CoverURL           string                `json:"coverUrl,omitempty"`
-	Updated            string                `json:"updated"`
+	Private             bool                  `json:"private"`
+	CompletionNumber    int                   `json:"completionNumber,omitempty"`
+	Redacted            bool                  `json:"redacted,omitempty"`
+	OwnerRedacted       bool                  `json:"ownerRedacted,omitempty"`
+	CreatorName         string                `json:"creatorName,omitempty"`
+	CreatorRedacted     bool                  `json:"creatorRedacted,omitempty"`
+	CreatorAvatarURL    string                `json:"creatorAvatarUrl,omitempty"`
+	ParticipantPreview  []publicProjectMember `json:"participantPreview"`
+	ParticipantsHasMore bool                  `json:"participantsHasMore"`
+	ParticipantCount    int                   `json:"participantCount,omitempty"`
+	FollowCount         int                   `json:"followCount"`
+	ID                  string                `json:"id"`
+	ProjectNumber       string                `json:"projectNumber"`
+	Title               string                `json:"title"`
+	Sponsor             string                `json:"sponsor"`
+	Summary             string                `json:"summary"`
+	Status              string                `json:"status"`
+	ProjectNature       string                `json:"projectNature,omitempty"`
+	Difficulty          string                `json:"difficulty"`
+	DangerLevel         string                `json:"dangerLevel"`
+	TaskDifficulty      string                `json:"taskDifficulty"`
+	AdventureStyle      string                `json:"adventureStyle"`
+	OwnerID             string                `json:"ownerId"`
+	OwnerName           string                `json:"ownerName"`
+	OwnerAvatarURL      string                `json:"ownerAvatarUrl"`
+	PublishedAt         string                `json:"publishedAt"`
+	CoverURL            string                `json:"coverUrl,omitempty"`
+	Updated             string                `json:"updated"`
 }
 
 type publicProjectStage struct {
@@ -89,8 +87,6 @@ type publicProjectDetail struct {
 	ConfidentialityRequested bool                  `json:"confidentialityRequested"`
 	ConfidentialityTerms     string                `json:"confidentialityTerms"`
 	PlannedStartDate         string                `json:"plannedStartDate"`
-	EstimatedDurationDays    int                   `json:"estimatedDurationDays"`
-	LongTerm                 bool                  `json:"longTerm"`
 	CurrentStage             string                `json:"currentStage"`
 	Stages                   []publicProjectStage  `json:"stages"`
 	Members                  []publicProjectMember `json:"members"`
@@ -118,10 +114,13 @@ type publicProjectHome struct {
 	ID                       string `json:"id"`
 	Title                    string `json:"title"`
 	Summary                  string `json:"summary"`
+	Status                   string `json:"status"`
 	CoverURL                 string `json:"coverUrl,omitempty"`
 	Private                  bool   `json:"private"`
 	ConfidentialityRequested bool   `json:"confidentialityRequested"`
 	CanApply                 bool   `json:"canApply"`
+	CanFollow                bool   `json:"canFollow"`
+	Following                bool   `json:"following"`
 	ApplicationPending       bool   `json:"applicationPending"`
 	AlreadyMember            bool   `json:"alreadyMember"`
 	IsOwner                  bool   `json:"isOwner"`
@@ -151,8 +150,8 @@ func publicProjectInfoSnapshot(project *core.Record) map[string]any {
 	return map[string]any{
 		"title": project.GetString("title"), "summary": project.GetString("summary"), "sponsor": project.GetString("sponsor"), "collaborationMode": project.GetString("collaboration_mode"), "joinMode": project.GetString("join_mode"),
 		"acceptsSponsorship": project.GetBool("accepts_sponsorship"), "allowOthersManagement": project.GetBool("allow_others_management"),
-		"confidentialityRequested": project.GetBool("confidentiality_requested"), "estimatedDurationDays": project.GetInt("estimated_duration_days"),
-		"longTerm": project.GetBool("is_long_term"), "executionStatus": project.GetString("execution_status"), "plannedStartDate": project.GetString("planned_start_date"),
+		"confidentialityRequested": project.GetBool("confidentiality_requested"),
+		"executionStatus":          project.GetString("execution_status"), "plannedStartDate": project.GetString("planned_start_date"),
 		"scheduleNote": project.GetString("schedule_note"), "proposedDifficulty": project.GetString("owner_proposed_difficulty"),
 		"dangerLevel": project.GetString("danger_level"), "taskDifficulty": project.GetString("task_difficulty"),
 		"projectNature": project.GetString("project_nature"), "projectNeeds": project.GetStringSlice("project_needs"), "providerOffers": project.GetStringSlice("provider_offers"),
@@ -173,6 +172,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 		}
 		home := publicProjectHome{
 			ID: project.Id, Title: project.GetString("title"), Summary: project.GetString("summary"),
+			Status:   project.GetString("execution_status"),
 			CoverURL: projectCoverURL(project), Private: project.GetBool("is_private"),
 			ConfidentialityRequested: project.GetBool("confidentiality_requested"),
 			AlreadyMember:            projectParticipant(e.App, project, e.Auth),
@@ -187,6 +187,10 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 				home.IsOwner = true
 			}
 			if linked && !home.IsOwner {
+				home.CanFollow = true
+				if follow, err := e.App.FindFirstRecordByFilter("project_follows", "project_id = {:project} && user_id = {:user}", dbx.Params{"project": project.Id, "user": viewer.Id}); err == nil {
+					home.Following = follow.GetBool("is_active")
+				}
 				hasPending := false
 				pending, err := e.App.FindFirstRecordByFilter("project_join_requests", `project_id = {:project} && user_id = {:user} && status = "pending"`, dbx.Params{"project": project.Id, "user": viewer.Id})
 				if err == nil {
@@ -195,7 +199,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 				} else if !errors.Is(err, sql.ErrNoRows) {
 					return e.InternalServerError("Unable to load project application.", err)
 				}
-				home.CanApply = !home.AlreadyMember && !hasPending && internalRole(viewer) && project.GetString("execution_status") != "completed" && project.GetString("collaboration_mode") != "independent"
+				home.CanApply = !home.AlreadyMember && !hasPending && internalRole(viewer) && project.GetString("execution_status") != "completed" && project.GetString("execution_status") != "terminated" && project.GetString("collaboration_mode") != "independent"
 			}
 		}
 		return e.JSON(200, home)
@@ -361,8 +365,6 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 			ConfidentialityRequested: project.GetBool("confidentiality_requested"),
 			ConfidentialityTerms:     project.GetString("confidentiality_terms"),
 			PlannedStartDate:         project.GetString("planned_start_date"),
-			EstimatedDurationDays:    project.GetInt("estimated_duration_days"),
-			LongTerm:                 project.GetBool("is_long_term"),
 			Stages:                   []publicProjectStage{},
 			Members:                  []publicProjectMember{},
 			ProposedDifficulty:       project.GetString("owner_proposed_difficulty"),
@@ -483,7 +485,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 				if !activeMember && !hasPending && internalRole(viewer) {
 					if project.GetString("execution_status") == "completed" {
 						detail.CanRequestImprovement = true
-					} else if project.GetString("collaboration_mode") != "independent" {
+					} else if project.GetString("execution_status") != "terminated" && project.GetString("collaboration_mode") != "independent" {
 						detail.CanApply = true
 					}
 				}
@@ -513,6 +515,9 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 		if project.GetString("owner_user_id") == viewer.Id {
 			return e.BadRequestError("You already own this project.", nil)
 		}
+		if project.GetString("execution_status") == "terminated" {
+			return e.ForbiddenError("Insufficient permissions.", nil)
+		}
 		if project.GetString("execution_status") == "completed" {
 			return e.BadRequestError("Completed projects accept improvement requests instead.", nil)
 		}
@@ -534,15 +539,22 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 			return e.BadRequestError("Invalid application.", nil)
 		}
 		err = e.App.RunInTransaction(func(tx core.App) error {
-			if err := saveConfidentialityAgreement(tx, project, viewer, input.AcceptedTerms); err != nil {
+			latest, err := tx.FindRecordById("projects", project.Id)
+			if err != nil || latest.GetString("execution_status") == "terminated" {
+				return e.ForbiddenError("Insufficient permissions.", nil)
+			}
+			if latest.GetString("execution_status") == "completed" {
+				return e.BadRequestError("Completed projects accept improvement requests instead.", nil)
+			}
+			if err := saveConfidentialityAgreement(tx, latest, viewer, input.AcceptedTerms); err != nil {
 				return e.BadRequestError("Confidentiality agreement must be accepted.", err)
 			}
-			if _, err := tx.FindFirstRecordByFilter("project_members", `project_id = {:project} && user_id = {:user} && status = "active"`, dbx.Params{"project": project.Id, "user": viewer.Id}); err == nil {
+			if _, err := tx.FindFirstRecordByFilter("project_members", `project_id = {:project} && user_id = {:user} && status = "active"`, dbx.Params{"project": latest.Id, "user": viewer.Id}); err == nil {
 				return e.BadRequestError("You are already a project member.", nil)
 			} else if !errors.Is(err, sql.ErrNoRows) {
 				return e.InternalServerError("Unable to load membership.", err)
 			}
-			if _, err := tx.FindFirstRecordByFilter("project_join_requests", `project_id = {:project} && user_id = {:user} && status = "pending"`, dbx.Params{"project": project.Id, "user": viewer.Id}); err == nil {
+			if _, err := tx.FindFirstRecordByFilter("project_join_requests", `project_id = {:project} && user_id = {:user} && status = "pending"`, dbx.Params{"project": latest.Id, "user": viewer.Id}); err == nil {
 				return e.BadRequestError("You already have a pending application.", nil)
 			} else if !errors.Is(err, sql.ErrNoRows) {
 				return e.InternalServerError("Unable to load application.", err)
@@ -552,7 +564,7 @@ func bindPublicProjectRoutes(e *core.ServeEvent) {
 				return e.InternalServerError("Unable to submit application.", err)
 			}
 			request := core.NewRecord(collection)
-			request.Set("project_id", project.Id)
+			request.Set("project_id", latest.Id)
 			request.Set("user_id", viewer.Id)
 			request.Set("source", "application")
 			request.Set("message", strings.TrimSpace(input.Message))
@@ -734,6 +746,7 @@ func projectHallCard(e *core.RequestEvent, project *core.Record, users map[strin
 		}
 		member := publicProjectMember{Name: name, Redacted: hidden}
 		if !hidden {
+			member.ID = user.Id
 			member.IdentityCode = user.GetString("identity_code")
 		}
 		if !hidden && user.GetBool("profilePublic") && !profileSectionHidden(user, "avatar") && user.GetString("avatar") != "" {
@@ -745,43 +758,37 @@ func projectHallCard(e *core.RequestEvent, project *core.Record, users map[strin
 	card.CreatorName, card.CreatorRedacted, card.CreatorAvatarURL = creator.Name, creator.Redacted, creator.AvatarURL
 	ownerID := project.GetString("owner_user_id")
 	owner := display(ownerID)
-	card.Managers = []publicProjectMember{owner}
-	card.CoreMembers = []publicProjectMember{}
-	card.SponsorMembers = []publicProjectMember{}
-	members, err := e.App.FindRecordsByFilter("project_members", `project_id = {:project} && status = "active"`, "joined_at", 0, 0, dbx.Params{"project": project.Id})
-	if err != nil {
+	var activeCount int
+	if err := e.App.DB().NewQuery(`SELECT COUNT(*) FROM project_members WHERE project_id = {:project} AND status = 'active'`).Bind(dbx.Params{"project": project.Id}).Row(&activeCount); err != nil {
 		return card, err
 	}
-	memberIDs := map[string]bool{ownerID: true}
-	for _, member := range members {
-		id := member.GetString("user_id")
-		memberIDs[id] = true
-		person := display(id)
-		if person.Redacted {
-			continue
-		}
-		person.CoreMember = member.GetBool("is_core_member")
-		person.SponsorMember = member.GetBool("is_sponsor")
-		if person.CoreMember {
-			card.CoreMembers = append(card.CoreMembers, person)
-		}
-		if person.SponsorMember {
-			card.SponsorMembers = append(card.SponsorMembers, person)
-		}
+	ownerIsMember := false
+	if _, err := e.App.FindFirstRecordByFilter("project_members", `project_id = {:project} && user_id = {:user} && status = "active"`, dbx.Params{"project": project.Id, "user": ownerID}); err == nil {
+		ownerIsMember = true
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return card, err
 	}
-	card.ParticipantCount = len(memberIDs)
-	if project.GetBool("allow_others_management") {
-		grants, err := e.App.FindRecordsByFilter("project_permission_grants", `project_id = {:project} && permission_code = "manage" && revoked_at = ""`, "", 0, 0, dbx.Params{"project": project.Id})
+	card.ParticipantCount = activeCount
+	card.ParticipantPreview = make([]publicProjectMember, 0, 5)
+	if !ownerIsMember {
+		card.ParticipantCount++
+	}
+	if owner.Name != "" {
+		card.ParticipantPreview = append(card.ParticipantPreview, owner)
+	}
+	limit := 5 - len(card.ParticipantPreview)
+	if limit > 0 {
+		members, err := e.App.FindRecordsByFilter("project_members", `project_id = {:project} && status = "active" && user_id != {:owner}`, "joined_at,id", limit, 0, dbx.Params{"project": project.Id, "owner": ownerID})
 		if err != nil {
 			return card, err
 		}
-		for _, grant := range grants {
-			id := grant.GetString("user_id")
-			if id != ownerID && memberIDs[id] {
-				card.Managers = append(card.Managers, display(id))
+		for _, member := range members {
+			if person := display(member.GetString("user_id")); person.Name != "" {
+				card.ParticipantPreview = append(card.ParticipantPreview, person)
 			}
 		}
 	}
+	card.ParticipantsHasMore = card.ParticipantCount > len(card.ParticipantPreview)
 	return card, nil
 }
 

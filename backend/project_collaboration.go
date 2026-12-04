@@ -61,7 +61,7 @@ func bindProjectCollaborationRoutes(e *core.ServeEvent) {
 	}
 	e.Router.PATCH("/api/hpahub/projects/{id}/privacy", func(e *core.RequestEvent) error {
 		noCache(e)
-		project, _, err := managedProject(e)
+		project, viewer, err := managedProject(e)
 		if err != nil {
 			return err
 		}
@@ -71,8 +71,14 @@ func bindProjectCollaborationRoutes(e *core.ServeEvent) {
 		if err := e.BindBody(&input); err != nil || input.Private == nil {
 			return e.BadRequestError("Invalid project privacy.", nil)
 		}
-		project.Set("is_private", *input.Private)
-		if err := e.App.Save(project); err != nil {
+		if err := e.App.RunInTransaction(func(tx core.App) error {
+			latest, err := tx.FindRecordById("projects", project.Id)
+			if err != nil || !canManageProject(tx, latest, viewer.Id) {
+				return e.ForbiddenError("Insufficient permissions.", nil)
+			}
+			latest.Set("is_private", *input.Private)
+			return tx.Save(latest)
+		}); err != nil {
 			return e.BadRequestError("Unable to update project privacy.", err)
 		}
 		return e.JSON(200, map[string]any{"private": *input.Private})
@@ -126,6 +132,10 @@ func bindProjectCollaborationRoutes(e *core.ServeEvent) {
 			return e.BadRequestError("Invalid collaborator.", nil)
 		}
 		err = e.App.RunInTransaction(func(tx core.App) error {
+			latest, err := tx.FindRecordById("projects", project.Id)
+			if err != nil || !canManageProject(tx, latest, viewer.Id) {
+				return e.ForbiddenError("Insufficient permissions.", nil)
+			}
 			user, err := findRecordByIdentityCode(tx, "users", input.UserID)
 			if err != nil || user.Id == viewer.Id {
 				return e.BadRequestError("Invalid collaborator.", nil)
@@ -193,11 +203,15 @@ func bindProjectCollaborationRoutes(e *core.ServeEvent) {
 	})
 	e.Router.DELETE("/api/hpahub/projects/{id}/collaborators/{user}", func(e *core.RequestEvent) error {
 		noCache(e)
-		project, _, err := managedProject(e)
+		project, viewer, err := managedProject(e)
 		if err != nil {
 			return err
 		}
 		err = e.App.RunInTransaction(func(tx core.App) error {
+			latest, err := tx.FindRecordById("projects", project.Id)
+			if err != nil || !canManageProject(tx, latest, viewer.Id) {
+				return e.ForbiddenError("Insufficient permissions.", nil)
+			}
 			user, err := findRecordByIdentityCode(tx, "users", e.Request.PathValue("user"))
 			if err != nil || user.Id == project.GetString("owner_user_id") {
 				return e.NotFoundError("Not found.", nil)

@@ -96,7 +96,6 @@ func seedLocalTestProject(tx core.App) error {
 	project.Set("is_private", false)
 	project.Set("board_status_order", []string{"open", "in_progress", "submitted", "completed", "cancelled"})
 	project.Set("planned_start_date", localSeedDate(-24))
-	project.Set("estimated_duration_days", 40)
 	project.Set("published_at", time.Now())
 	if isNew {
 		if err := saveNewIdentifiedRecord(tx, project); err != nil {

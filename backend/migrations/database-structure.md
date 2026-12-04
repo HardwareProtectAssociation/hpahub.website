@@ -8,12 +8,12 @@
 | --- | --- | --- | --- |
 | 账号与个人资料 | `users` | `user_identities`、`user_skills`、`user_titles`、`user_collaboration_preferences` | 身份、技能和头衔通过关系关联；成员共享全局 HAM 编号，注册时将其用作默认昵称 |
 | 个人卡片 | `member_cards` | `users` | 卡片归属用户；布局 JSON 保存位置、大小、旋转、字体和背景；历史个人简介迁移为个人简介卡片 |
-| 项目信息 | `projects` | `project_versions`、`project_stages` | 当前信息用于查询；版本快照用于追溯修改者和修改内容 |
+| 项目信息 | `projects` | `project_versions`、`project_stages`、`project_tasks` | 执行状态由未删除任务推导；空任务项目保持进行中。终止后项目内容只读，终止与任务依赖清理在同一事务完成 |
 | 项目可见性 | `projects.is_private` | `project_members`、`project_permission_grants` | 私有项目仅拥有者及有效协作者可读，封面通过受控接口提供 |
 | 项目参与和权限 | `project_members` | `project_join_requests`、`project_permission_grants`、`project_member_departure_requests` | 成员关系记录核心成员/赞助商展示身份；申请、权限、退出/请离流程分开保存 |
 | 项目邀请 | `project_invitations` | `projects`、`users`、`project_members`、`project_permission_grants` | 待接受邀请单独保存；接受时事务内建立成员和权限，入会申请获批或管理者直接加入时撤销重复邀请 |
 | 账户权限与邀请 | `users.role` | `hpahub_invitations.role` | 邀请码保存注册身份，旧 `user` 身份按只读访客处理 |
-| 项目任务排期 | `project_tasks` | `projects` | 看板与甘特图共用任务状态和起止日期 |
+| 项目任务排期 | `project_tasks` | `projects` | 看板与甘特图共用任务状态和起止日期；新增、编辑、删除或恢复任务后在同一事务重算项目状态 |
 | 资源请求 | `project_resource_requests` | `projects`、`users` | 项目写入者发布并关闭或重新开启请求，关闭时记录原因、操作人和时间 |
 | 资源请求评论 | `project_request_comments` | `project_resource_requests`、`users` | 按请求与时间分页展示评论 |
 | 任务依赖 | `project_task_dependencies` | `project_tasks` | 前置关系唯一，按前置任务索引以更新后续排期 |
@@ -39,6 +39,7 @@
 
 - `projects.difficulty`、`owner_proposed_difficulty` 沿用现有字段名，表示项目级别及发起人自评级别，取值为 D—S。
 - `projects.danger_level` 表示危险性，取值为空、`low`、`medium`、`high`、`extreme`。
+- `projects.execution_status` 仅有 `ongoing`、`completed`、`terminated`。至少有一个未删除任务且所有任务为已完成或已取消时标记完成；无任务或仍有未完成任务时进行中；可重复项目始终进行中。终止状态不可由普通编辑修改，终止后不能写入项目内容或恢复任务。
 - `projects.task_difficulty` 表示执行难度，取值为空、`easy`、`normal`、`hard`、`extreme`。两项在 `1760000055` 中由文本转为单选，接口仍使用相同的字符串值。
 - `hw_fields(type, key)` 和 `hw_tables(type, key)` 分别唯一。不同分类可以复用参数名，同一分类的不同分组不能重复使用同一个字段 key。
 - 硬件的动态参数保留 JSON，避免新增分辨率、刷新率等测试项时修改产品表结构；固定用于筛选、排序、权限的数据继续保留为独立字段。
@@ -65,7 +66,7 @@
 
 ## 升级、失败和恢复
 
-1. 三个迁移可重复执行。硬件 key 有重复或项目分级存在未知值时，迁移报错并回滚当前迁移；保留原记录，不能通过自动删除、随意改名或清空字段消除冲突。
+1. 三个迁移可重复执行。硬件 key 有重复或项目分级存在未知值时，迁移报错并回滚当前迁移；保留原记录，不能通过自动删除、随意改名或清空字段消除冲突。`1760000080` 将旧项目状态转为 `ongoing`，移除周期字段及版本快照中的周期值，并清理终止项目的任务依赖；按 GOAL 删除的周期字段数据不可由新版本恢复。
 2. PocketBase 不支持直接把文本字段改为单选。`1760000055` 在事务中暂存原列、创建单选列、原样复制已验证的值，再删除临时副本；接口字段名和现有值不变。任何一步失败均回滚。
 3. 升级前按仓库根目录的备份说明保留完整数据目录和所用源码版本。若需回到旧版本，停止服务后在获授权的隔离环境恢复对应版本的备份，再使用该版本启动；不能修改生产迁移记录或对已运行的新库强行执行旧迁移。
 4. 自动测试使用临时数据库，覆盖空库初始化、旧结构有数据升级、幂等、冲突回滚、并发重复写入、旧数据目录恢复后启动迁移、分页完整性和查询计划。恢复测试使用合成数据目录，不代表所有历史生产备份都已验证。
