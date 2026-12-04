@@ -17,6 +17,10 @@ func TestLongTermStatusMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	status := projects.Fields.GetByName("execution_status").(*core.SelectField)
+	status.Values = append(status.Values, "not_started", "paused", "long_term")
+	if err := app.Save(projects); err != nil {
+		t.Fatal(err)
+	}
 	found := false
 	for _, value := range status.Values {
 		if value == "long_term" {

@@ -50,6 +50,9 @@
   let completionMessage = '';
   let completionBusy = false;
   let completionError = '';
+  let terminateBusy = false;
+  let terminateError = '';
+  let terminateNotice = '';
   let relationBusy = '';
   let relationError = '';
   let projectContentTab = 'content';
@@ -124,7 +127,7 @@
             identityOptions = (await response.json()).identityOptions || [];
           } catch { applyError = '身份列表加载失败，请刷新页面重试。'; }
         }
-        if (!pageAction) await loadProjectParticipants();
+        if (!pageAction || pageAction === 'workspace') await loadProjectParticipants();
       }
       if (section === 'community' && id) {
         const candidates = [
@@ -249,18 +252,15 @@
   $: shownEngineers = home?.popularEngineers?.length ? home.popularEngineers : demoEngineers;
   $: featuredSkills = (data?.skills || []).filter((skill) => skill.featured);
   $: shownSkills = featuredSkills.length ? featuredSkills : (data?.skills || []);
-  const statusLabels = { not_started: '未开始', ongoing: '已启动', long_term: '长期项目', paused: '暂停中', terminated: '已中止', completed: '已完成' };
-  const hallStatuses = ['not_started', 'ongoing', 'long_term', 'paused', 'completed', 'terminated'];
-  const natureLabels = { commercial: '商业盈利', learning: '学习交流', showcase: '技术展示', research: '科学研究' };
+  const statusLabels = { ongoing: '已启动', completed: '已完成', terminated: '已终止' };
+  const hallStatuses = ['ongoing', 'completed', 'terminated'];
   let hallQuery = '';
   let hallSort = 'latest';
   let hallStatus = '';
-  let hallNature = '';
   $: hallQueryText = hallQuery.trim().toLowerCase();
   $: hallProjects = [...items]
     .filter((project) => {
       if (hallStatus && project.status !== hallStatus) return false;
-      if (hallNature && project.projectNature !== hallNature) return false;
       if (!hallQueryText) return true;
       return [project.title, project.creatorName, project.ownerName].some((value) => String(value || '').toLowerCase().includes(hallQueryText));
     })
@@ -453,6 +453,28 @@
       followError = err.message || '关注失败，请重试。';
     } finally {
       followBusy = false;
+    }
+  }
+
+  async function terminateProject() {
+    if (!token || !data?.canManage || data.status === 'terminated' || terminateBusy) return;
+    if (!window.confirm(translate('终止后项目内容将只读，且不能恢复。确定继续？'))) return;
+    terminateBusy = true;
+    terminateError = '';
+    terminateNotice = '';
+    try {
+      const response = await fetch(`/api/hpahub/projects/${encodeURIComponent(data.id)}/terminate`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.message || translate('请求失败（{status}）', { status: response.status }));
+      data = { ...data, status: 'terminated', canManage: false, canWrite: false, canApply: false };
+      terminateNotice = '项目已终止。';
+    } catch (err) {
+      terminateError = err.message || translate('请求失败（{status}）', { status: 500 });
+    } finally {
+      terminateBusy = false;
     }
   }
 
@@ -769,8 +791,7 @@
         <TabList bind:value={projectContentTab} idPrefix="project" label={$t('项目页面分类')} options={[{ value: 'content', label: $t('项目内容') }, { value: 'people', label: $t('人员安排') }, { value: 'planning', label: $t('项目规划') }, { value: 'progress', label: $t('项目进度') }]} />
       {:else if pageAction === 'workspace'}
         <a class="project-back-link" href={'/showcase/' + encodeURIComponent(data.id)}>{$t('返回项目信息')}</a>
-        <header class="project-workspace-heading"><h1>{data.title}</h1></header>
-        <ProjectDetailWorkspace projectId={data.id} {token} isOwner={data.isOwner} canManage={data.canManage} canWrite={data.canWrite} canViewApplications={data.alreadyMember || data.isOwner} />
+        <ProjectDetailWorkspace projectId={data.id} {token} project={data} cover={data.private ? privateCover : data.coverUrl} participants={projectParticipants} participantsHasMore={participantHasMore} participantsLoading={participantLoading} participantsError={participantError} followBusy={followBusy} followError={followError} terminateBusy={terminateBusy} terminateError={terminateError} terminateNotice={terminateNotice} isOwner={data.isOwner} canManage={data.canManage} canWrite={data.canWrite} canViewApplications={data.alreadyMember || data.isOwner} on:loadParticipants={loadProjectParticipants} on:toggleFollow={toggleFollow} on:terminate={terminateProject} />
       {:else}
       <a class="project-back-link" href="/showcase">{$t('返回项目列表')}</a>
       <header class="project-detail-head">
@@ -864,7 +885,6 @@
           <h2>{$t('项目规划')}</h2>
           <dl class="project-plan-list">
             <div><dt>{$t('计划开始日期')}</dt><dd>{data.plannedStartDate ? formatDate(data.plannedStartDate) : $t('未填写')}</dd></div>
-            <div><dt>{$t('预计周期')}</dt><dd>{#if data.longTerm}{$t('长期项目')}{:else if data.estimatedDurationDays}{data.estimatedDurationDays} {$t('天')}{:else}{$t('未填写')}{/if}</dd></div>
             <div><dt>{$t('时间安排')}</dt><dd>{data.scheduleNote || $t('未填写')}</dd></div>
           </dl>
 
@@ -965,13 +985,12 @@
       </div>
       <div class="hall-filters">
         <div class="filter-row" role="group" aria-label={$t('项目状态')}><button type="button" class:active={!hallStatus} on:click={() => hallStatus = ''}>{$t('全部')}</button>{#each hallStatuses as status}<button type="button" class:active={hallStatus === status} on:click={() => hallStatus = hallStatus === status ? '' : status}>{$t(statusLabels[status])}</button>{/each}</div>
-        <div class="filter-row" role="group" aria-label={$t('项目性质')}><button type="button" class:active={!hallNature} on:click={() => hallNature = ''}>{$t('全部')}</button>{#each Object.entries(natureLabels) as [value, label]}<button type="button" class:active={hallNature === value} on:click={() => hallNature = hallNature === value ? '' : value}>{$t(label)}</button>{/each}</div>
       </div>
       <p class="hall-count">{$t('已加载 {count} 个项目', { count: items.length })}</p>
       {#if hallProjects.length}
         <div class="public-grid">
           {#each hallProjects as project}
-            <a class="public-card project-card project-card-link" href={'/showcase/' + encodeURIComponent(project.id)}>
+            <a class="public-card project-card project-card-link" href={'/showcase/' + encodeURIComponent(project.id) + '/workspace'}>
               <div class="project-card-tabs" aria-label={$t('项目信息')}>
                 <span class="project-card-tab project-id-tab">{project.projectNumber || '—'}</span>
                 <span class="project-card-tab project-level-tab">{$t('级别')}{#if project.difficulty}<span class={`rank rank-text project-grade rank-${difficultyRank(project.difficulty)}`}>{project.difficulty}</span>{:else}{$t('待定')}{/if}</span>
@@ -981,8 +1000,7 @@
               {#if project.coverUrl}<img class="project-card-cover" src={project.coverUrl} alt={project.title} loading="lazy" />{:else}<div class="project-cover-placeholder project-card-cover" aria-hidden="true"><span>HPA HUB</span></div>{/if}
               <div class="project-people">
                 <div class="project-person-row"><span class="people-label">{$t('发起人')}</span>{#if project.creatorRedacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span><span class="people-name">{$t('资料隐藏')}</span>{:else if project.creatorAvatarUrl}<img class="people-avatar" src={project.creatorAvatarUrl} alt={project.creatorName || ''} loading="lazy" /><span class="people-name">{project.creatorName || $t('待加入')}</span>{:else if project.creatorName}<span class="people-avatar" aria-hidden="true"></span><span class="people-name">{project.creatorName}</span>{:else}<span class="people-name">{$t('待加入')}</span>{/if}</div>
-                <div class="project-person-row"><span class="people-label">{$t('核心成员')}</span><span class="core-member-avatars">{#if project.coreMembers?.length}{#each project.coreMembers as member}<span class="core-member-item">{#if member.redacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if member.avatarUrl}<img class="people-avatar" src={member.avatarUrl} alt={member.name} title={member.name} loading="lazy" />{:else}<span class="people-avatar" title={member.name} aria-label={member.name}></span>{/if}</span>{/each}{#if project.coreMembersHasMore}<span class="core-member-more" title={$t('还有更多核心成员')} aria-label={$t('还有更多核心成员')}>…</span>{/if}{:else if project.creatorRedacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if project.creatorAvatarUrl}<img class="people-avatar" src={project.creatorAvatarUrl} alt={project.creatorName || ''} title={project.creatorName || ''} loading="lazy" />{:else if project.creatorName}<span class="people-avatar" title={project.creatorName} aria-label={project.creatorName}></span>{:else}<span class="people-name">{$t('待加入')}</span>{/if}</span></div>
-                <div class="project-person-row"><span class="people-label">{$t('赞助商')}</span>{#if project.sponsorMembers?.length || project.sponsor}<span class="sponsor-member-list">{#each project.sponsorMembers || [] as member}<span class="sponsor-member-item">{#if member.avatarUrl}<img class="people-avatar" src={member.avatarUrl} alt={member.name} loading="lazy" />{:else}<span class="people-avatar" aria-hidden="true"></span>{/if}<span class="people-name">{member.name}</span></span>{/each}{#if project.sponsor}<span class="people-name">{project.sponsor}</span>{/if}</span>{:else}<span class="people-name">{$t('待加入')}</span>{/if}</div>
+                <div class="project-person-row"><span class="people-label">{$t('项目参与者')}</span><span class="core-member-avatars">{#if project.participantPreview?.length}{#each project.participantPreview as member (member.id || member.name)}<span class="core-member-item">{#if member.redacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else if member.avatarUrl}<img class="people-avatar" src={member.avatarUrl} alt={member.name} title={member.name} loading="lazy" />{:else}<span class="people-avatar" title={member.name} aria-label={member.name}></span>{/if}</span>{/each}{#if project.participantsHasMore}<span class="core-member-more" title={$t('还有更多参与者')} aria-label={$t('还有更多参与者')}>…</span>{/if}{:else}<span class="people-name">{$t('待加入')}</span>{/if}</span></div>
               </div>
               <p class="project-owner">{$t('参与人数')}：{project.participantCount || 0} · {$t('关注度')}：{project.followCount || 0}</p>
               <p class="project-owner">{$t('创建于：{date} · {time}更新', { date: project.publishedAt ? formatDate(project.publishedAt) : '—', time: relativeUpdateTime(project.updated || project.publishedAt) })}</p>

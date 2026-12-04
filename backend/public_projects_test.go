@@ -86,7 +86,7 @@ func TestPublicProjectRoutes(t *testing.T) {
 	if len(listed.Items) != 1 || listed.Items[0].ID != approved.Id {
 		t.Fatalf("unexpected public projects: %+v", listed.Items)
 	}
-	if listed.Items[0].CreatorName != "项目负责人" || listed.Items[0].ParticipantCount != 2 || len(listed.Items[0].Managers) != 1 || listed.Items[0].Managers[0].Name != "项目负责人" {
+	if listed.Items[0].CreatorName != "项目负责人" || listed.Items[0].ParticipantCount != 2 || len(listed.Items[0].ParticipantPreview) != 2 || listed.Items[0].ParticipantPreview[0].Name != "项目负责人" || listed.Items[0].ParticipantPreview[1].Name != "协作成员" {
 		t.Fatalf("unexpected project card: %+v", listed.Items[0])
 	}
 	if listed.Items[0].FollowCount != 1 {
@@ -143,8 +143,8 @@ func TestPublicProjectRoutes(t *testing.T) {
 	if err := json.Unmarshal(list.Body.Bytes(), &listed); err != nil {
 		t.Fatal(err)
 	}
-	if len(listed.Items[0].Managers) != 2 || listed.Items[0].Managers[1].Name != "协作成员" || listed.Items[0].ParticipantCount != 2 {
-		t.Fatalf("missing project manager: %+v", listed.Items[0])
+	if len(listed.Items[0].ParticipantPreview) != 2 || listed.Items[0].ParticipantPreview[1].Name != "协作成员" || listed.Items[0].ParticipantCount != 2 || strings.Contains(list.Body.String(), `"managers"`) {
+		t.Fatalf("unexpected participant preview: %+v", listed.Items[0])
 	}
 	member.Set("hidden_profile_sections", []string{"projects"})
 	publicProjectTestSave(t, app, member)
@@ -152,8 +152,8 @@ func TestPublicProjectRoutes(t *testing.T) {
 	if err := json.Unmarshal(list.Body.Bytes(), &listed); err != nil {
 		t.Fatal(err)
 	}
-	if !listed.Items[0].Managers[1].Redacted || strings.Contains(list.Body.String(), "协作成员") {
-		t.Fatalf("hidden manager exposed: %s", list.Body.String())
+	if !listed.Items[0].ParticipantPreview[1].Redacted || strings.Contains(list.Body.String(), "协作成员") {
+		t.Fatalf("hidden participant exposed: %s", list.Body.String())
 	}
 	grant.Set("revoked_at", time.Now())
 	publicProjectTestSave(t, app, grant)
@@ -161,8 +161,8 @@ func TestPublicProjectRoutes(t *testing.T) {
 	if err := json.Unmarshal(list.Body.Bytes(), &listed); err != nil {
 		t.Fatal(err)
 	}
-	if len(listed.Items[0].Managers) != 1 {
-		t.Fatalf("revoked manager still listed: %+v", listed.Items[0])
+	if len(listed.Items[0].ParticipantPreview) != 2 || listed.Items[0].ParticipantCount != 2 {
+		t.Fatalf("participant preview changed with manager permission: %+v", listed.Items[0])
 	}
 
 	for _, id := range []string{pending.Id, deleted.Id, "missing"} {

@@ -62,7 +62,7 @@ go run . migrate up --dir <临时数据目录>        # 在空库或已有库上
 19. **难度投票**：`projects` 新增 `owner_proposed_difficulty`（发起人自评）和 `owner_difficulty_confirmed`（发起人确认）；`project_difficulty_votes` 记录管理员投票（同意/反对某难度等级）。共识难度需 ≥3 票同意、0 票反对、发起人确认；项目完成后难度锁定。
 20. **站内消息**：`messages` 表支持用户间消息和系统通知（项目审核通过/拒绝）；消息带分类（user/system/project_approval）、已读状态和关联项目。
 21. **硬件评测**：`hardware_reviews` 保存成员对硬件记录的评测（标题、正文、作者）；`hardware_review_likes` 每个成员对每篇评测最多点赞一次，作者不能给自己的评测点赞；首页“热门硬件”按评测点赞总数排序，同数按 `hardware.sort_order`。
-12. **0 与未知**：`weekly_hours`、`expected_weekly_hours`、`estimated_duration_days`、`people_needed`、`quantity_limit`、`target_amount_cents`、`target_quantity`、`pledged_*`、`delivered_*`、`allocation_basis_points`、`eligible_count`、`valid_vote_count`、`final_xp` 的 0 都按“未填写”解释。`task_xp_votes.xp_value` 为 0 且有 `voted_at` 时表示投了 0 经验；`task_xp_ballots.final_xp` 为 0 且 `closed_at` 非空时表示有效结果为 0；贡献份额 0 且状态为 `confirmed` 表示确认的 0 份额。`career_level_thresholds.minimum_total_xp` 的 0 是等级 1 的合法门槛，`eligible_count` 为 0 表示合法但无人具备资格的边界；两者因 NumberField 不能表达 NULL 而保持可选。这样不额外增加可空标记字段。
+12. **0 与未知**：`weekly_hours`、`expected_weekly_hours`、`people_needed`、`quantity_limit`、`target_amount_cents`、`target_quantity`、`pledged_*`、`delivered_*`、`allocation_basis_points`、`eligible_count`、`valid_vote_count`、`final_xp` 的 0 都按“未填写”解释。`task_xp_votes.xp_value` 为 0 且有 `voted_at` 时表示投了 0 经验；`task_xp_ballots.final_xp` 为 0 且 `closed_at` 非空时表示有效结果为 0；贡献份额 0 且状态为 `confirmed` 表示确认的 0 份额。`career_level_thresholds.minimum_total_xp` 的 0 是等级 1 的合法门槛，`eligible_count` 为 0 表示合法但无人具备资格的边界；两者因 NumberField 不能表达 NULL 而保持可选。这样不额外增加可空标记字段。
 
 ## 唯一约束与部分唯一索引
 
@@ -164,6 +164,8 @@ go run . migrate up --dir <临时数据目录>        # 在空库或已有库上
 - **个人资料修改记录**：`1760000047` 添加的时间戳字段保留历史数据；个人资料和头像修改不再受时间间隔限制。
 - **账户权限与邀请码**：`1760000065` 扩展账户角色，并为邀请码保存注册身份；已有邀请码默认授予干员身份。旧 `user` 身份保留为只读访客，不修改已有账号数据。
 - **项目任务排期**：`1760000066` 为现有 `project_tasks` 增加可选起止日期，放宽任务说明必填约束；保留原有任务及状态。
+
+- **项目状态与终止**：`1760000080` 将历史 `not_started`、`paused`、`long_term` 状态归一为 `ongoing`；其他未终止项目按未删除任务重算状态，可重复项目归一为 `ongoing`。状态选项改为 `ongoing`、`completed`、`terminated`；移除项目周期字段并清理版本快照中的周期值。迁移同时删除所有涉及已终止项目任务的前置关系，避免终止项目遗留可恢复的依赖编辑。
 
 - **项目封面**：`1760000032` 为项目新增单文件字段 `cover`（JPEG/PNG/WebP/GIF，最多 2 MiB），已有项目保持无封面。
 

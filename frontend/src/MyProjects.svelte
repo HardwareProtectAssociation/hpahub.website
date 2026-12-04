@@ -14,8 +14,8 @@
   let statusFilter = '';
   let loading = true;
   let error = '';
-  const statusLabels = { not_started: '未开始', ongoing: '已启动', long_term: '长期项目', paused: '暂停中', terminated: '已终止', completed: '已完成' };
-  const statusFilters = ['not_started', 'ongoing', 'long_term', 'paused', 'completed', 'terminated'];
+  const statusLabels = { ongoing: '已启动', completed: '已完成', terminated: '已终止' };
+  const statusFilters = ['ongoing', 'completed', 'terminated'];
   const reviewLabels = { pending: '待审核', approved: '已通过', rejected: '已拒绝' };
   const natureLabels = { commercial: '商业盈利', learning: '学习交流', showcase: '技术展示', research: '科学研究' };
   const needOptions = [['funding', '资金支持'], ['technical', '技术支持'], ['equipment', '设备支持'], ['venue', '场地支持'], ['manpower', '人手支持'], ['promotion', '宣传支持'], ['emotional', '自定义需求']];
@@ -42,8 +42,7 @@
   const versionFieldLabels = {
     title: '项目名称', summary: '项目简介', collaborationMode: '协作方式',
     joinMode: '加入方式', acceptsSponsorship: '接受赞助', allowOthersManagement: '允许他人管理',
-    confidentialityRequested: '需要保密', confidentialityTerms: '保密协议内容', estimatedDurationDays: '预计周期（天）',
-    longTerm: '长期项目', executionStatus: '项目状态', plannedStartDate: '计划开始日期', scheduleNote: '时间安排',
+    confidentialityRequested: '需要保密', confidentialityTerms: '保密协议内容', executionStatus: '项目状态', plannedStartDate: '计划开始日期', scheduleNote: '时间安排',
     repeatable: '重复项目', repeatLimit: '每位参与者最多完成次数', sponsor: '赞助者',
     proposedDifficulty: '项目级别', dangerLevel: '危险性', taskDifficulty: '难度', adventureStyle: '冒险风格', projectNature: '项目性质', projectNeeds: '项目需要',
     providerOffers: '发起人可提供', projectNeedDetails: '需求说明', providerOfferDetails: '提供说明', statusReason: '状态原因',
@@ -106,10 +105,8 @@
         summary: detail.summary || '',
         description: detail.description || '',
         projectNature: detail.projectNature || '',
-        executionStatus: detail.executionStatus || 'ongoing',
         repeatable: detail.repeatable || false,
         repeatLimit: detail.repeatLimit || 1,
-        statusReason: detail.statusReason || '',
         projectNeeds: detail.projectNeeds || [],
         savedProjectNeeds: detail.projectNeeds || [],
         satisfiedProjectNeeds: detail.satisfiedProjectNeeds || [],
@@ -355,13 +352,11 @@
           </div>
         </div>
         <div class="manage-grid">
-          <div class="select-field"><span>{$t('项目状态')}</span><Select bind:value={editForm.executionStatus} ariaLabel={$t('项目状态')} options={Object.entries(statusLabels).filter(([value]) => !editForm.repeatable || value !== 'completed').map(([value, label]) => ({ value, label: $t(label) }))} /></div>
           <div class="select-field"><span>{$t('项目性质')}</span><Select bind:value={editForm.projectNature} ariaLabel={$t('项目性质')} options={[{ value: '', label: $t('未填写') }, ...Object.entries(natureLabels).map(([value, label]) => ({ value, label: $t(label) }))]} /></div>
           <div class="select-field"><span>{$t('危险性')}</span><Select bind:value={editForm.dangerLevel} ariaLabel={$t('危险性')} options={[{ value: '', label: $t('未填写') }, ...[['low', '低'], ['medium', '中'], ['high', '高'], ['extreme', '极高']].map(([value, label]) => ({ value, label: $t(label) }))]} /></div>
           <div class="select-field"><span>{$t('难度')}</span><Select bind:value={editForm.taskDifficulty} ariaLabel={$t('难度')} options={[{ value: '', label: $t('未填写') }, ...[['easy', '简单'], ['normal', '一般'], ['hard', '困难'], ['extreme', '极难']].map(([value, label]) => ({ value, label: $t(label) }))]} /></div>
         </div>
-        <fieldset class="manage-options"><legend>{$t('重复项目')}</legend><label><input type="checkbox" bind:checked={editForm.repeatable} on:change={() => { if (editForm.repeatable && editForm.executionStatus === 'completed') editForm.executionStatus = 'ongoing'; }} />{$t('允许每位参与者重复完成任务')}</label>{#if editForm.repeatable}<label>{$t('每位参与者最多完成次数')}<input type="number" min="1" max="9999" step="1" bind:value={editForm.repeatLimit} required /></label><p class="muted">{$t('每次完成都需提交申请，经项目管理者通过后计入个人完成项目。项目本身保持进行中。')}</p>{/if}</fieldset>
-        {#if ['paused', 'terminated'].includes(editForm.executionStatus)}<label>{$t('暂停或中止原因')}<textarea bind:value={editForm.statusReason} maxlength="2000" rows="3" required></textarea></label>{/if}
+        <fieldset class="manage-options"><legend>{$t('重复项目')}</legend><label><input type="checkbox" bind:checked={editForm.repeatable} />{$t('允许每位参与者重复完成任务')}</label>{#if editForm.repeatable}<label>{$t('每位参与者最多完成次数')}<input type="number" min="1" max="9999" step="1" bind:value={editForm.repeatLimit} required /></label><p class="muted">{$t('每次完成都需提交申请，经项目管理者通过后计入个人完成项目。项目本身保持进行中。')}</p>{/if}</fieldset>
         <fieldset class="manage-options"><legend>{$t('项目需要')}</legend>{#each needOptions as [value, label]}<div class="manage-option"><label><input type="checkbox" bind:group={editForm.projectNeeds} value={value} />{$t(label)}</label>{#if editForm.projectNeeds.includes(value)}{#if editForm.savedProjectNeeds.includes(value)}<label class="satisfied-need-option"><input type="checkbox" checked={editForm.satisfiedProjectNeeds.includes(value)} disabled={satisfiedNeedBusy === value} on:change={(event) => toggleSatisfiedNeed(value, event.currentTarget.checked)} />{$t('已满足')}</label>{/if}<label class="detail-input">{$t(label)} · {$t('具体补充（可选）')}<textarea rows="2" maxlength="500" bind:value={editForm.projectNeedDetails[value]}></textarea></label>{/if}</div>{/each}</fieldset>
         <fieldset class="manage-options"><legend>{$t('发起人可提供')}</legend>{#each offerOptions as [value, label]}<div class="manage-option"><label><input type="checkbox" bind:group={editForm.providerOffers} value={value} />{$t(label)}</label>{#if editForm.providerOffers.includes(value)}<label class="detail-input">{#if value === 'title'}{$t('头衔名称')}<input bind:value={editForm.providerOfferDetails[value]} maxlength="10" required placeholder={$t('最多10个字')} />{:else}{$t(label)} · {$t('具体补充（可选）')}<textarea rows="2" maxlength="500" bind:value={editForm.providerOfferDetails[value]}></textarea>{/if}</label>{/if}</div>{/each}</fieldset>
         <div class="manage-actions"><button class="primary" type="submit" disabled={manageBusy || !canEditProject}>{manageBusy ? $t('正在保存…') : $t('保存修改')}</button><button type="button" class="secondary" on:click={closeManage}>{$t('取消')}</button></div>
