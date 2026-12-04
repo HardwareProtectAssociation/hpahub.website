@@ -8,6 +8,7 @@
   export let size = 32;
   export let token = '';
   export let ring = false;
+  export let hoverCard = false;
 
   let trigger;
   let details;
@@ -58,7 +59,7 @@
   onDestroy(() => clearTimeout(closeTimer));
 </script>
 
-<svelte:window on:scroll|capture={positionCard} on:resize={positionCard} />
+<svelte:window on:scroll|capture={hoverCard ? positionCard : undefined} on:resize={hoverCard ? positionCard : undefined} />
 <svelte:element
   this={id ? 'a' : 'span'}
   bind:this={trigger}
@@ -67,16 +68,16 @@
   style={`--avatar-size:${size}px`}
   href={id ? `/community/${encodeURIComponent(id)}` : undefined}
   aria-label={name || undefined}
-  aria-describedby={open && id ? tooltipId : undefined}
-  on:mouseenter={showCard}
-  on:mouseleave={hideSoon}
-  on:focusin={showCard}
-  on:focusout={hideSoon}
+  aria-describedby={hoverCard && open && id ? tooltipId : undefined}
+  on:mouseenter={hoverCard ? showCard : undefined}
+  on:mouseleave={hoverCard ? hideSoon : undefined}
+  on:focusin={hoverCard ? showCard : undefined}
+  on:focusout={hoverCard ? hideSoon : undefined}
 >
   {#if avatarUrl}<img src={avatarUrl} alt="" loading="lazy" />{:else}<span class="avatar-placeholder" aria-hidden="true"></span>{/if}
 </svelte:element>
 
-{#if open && id}
+{#if hoverCard && open && id}
   <aside
     use:portal
     id={tooltipId}

@@ -550,10 +550,10 @@
       {#if items.length}
         <div class="public-grid">
           {#each items as member}
-            <article class="public-card member-card">
+            <svelte:element this={member.id ? 'a' : 'article'} class="public-card member-card" class:member-card-link={!!member.id} href={member.id ? '/community/' + encodeURIComponent(member.id) : undefined} aria-label={member.id ? member.name : undefined}>
               <div class="member-card-head">
-                <MemberAvatar id={member.id} name={member.id ? member.name : $t('匿名成员')} avatarUrl={member.avatarUrl} size={58} {token} />
-                <div class="member-card-name"><h2>{#if member.id}<a href={'/community/' + encodeURIComponent(member.id)}>{member.name}</a>{:else}{$t('匿名成员')}{/if}</h2>{#if member.id}<span class="member-card-number" aria-hidden="true"></span>{:else}<span class="member-card-number">{member.memberNumber > 99 ? '99+' : member.memberNumber}</span>{/if}</div>
+                <MemberAvatar name={member.id ? member.name : $t('匿名成员')} avatarUrl={member.avatarUrl} size={58} />
+                <div class="member-card-name"><h2>{member.id ? member.name : $t('匿名成员')}</h2>{#if member.id}<span class="member-card-number" aria-hidden="true"></span>{:else}<span class="member-card-number">{member.memberNumber > 99 ? '99+' : member.memberNumber}</span>{/if}</div>
               </div>
               <div class="member-card-details">
                 {#if member.gender}<span class="member-card-item member-card-badge">{$t(genderLabels[member.gender])}</span>{/if}
@@ -561,7 +561,7 @@
                 {#if member.smallCard?.profession}<span class="member-card-item member-card-badge">{member.smallCard.profession}</span>{/if}
                 {#each member.smallCard?.titles || [] as title}<span class="member-card-item member-card-badge">{title}</span>{/each}
               </div>
-            </article>
+            </svelte:element>
           {/each}
         </div>
       {:else if memberLoading}<p role="status">{$t('正在加载…')}</p>{:else if !memberPageError}<p>{$t('暂无成员。')}</p>{/if}
@@ -624,7 +624,7 @@
               <a class="project-cover-link" href={'/showcase/' + encodeURIComponent(project.id) + '/workspace'} aria-label={project.title}>{#if project.coverUrl}<img class="project-card-cover" src={project.coverUrl} alt="" loading="lazy" />{:else}<div class="project-cover-placeholder project-card-cover" aria-hidden="true"><span>HPA HUB</span></div>{/if}</a>
               <div class="project-people">
                 <div class="project-person-row"><span class="people-label">{$t('发起人')}</span>{#if project.creatorRedacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span><span class="people-name">{$t('资料隐藏')}</span>{:else if project.creatorName}<MemberAvatar id={project.creatorId} name={project.creatorName} avatarUrl={project.creatorAvatarUrl} size={26} ring {token} /><span class="people-name">{project.creatorName}</span>{:else}<span class="people-name">{$t('待加入')}</span>{/if}</div>
-                <div class="project-person-row"><span class="people-label">{$t('项目参与者')}</span><span class="core-member-avatars">{#if project.participantPreview?.length}{#each project.participantPreview as member (member.id || member.name)}<span class="core-member-item">{#if member.redacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else}<MemberAvatar id={member.id} name={member.name} avatarUrl={member.avatarUrl} size={26} ring {token} />{/if}</span>{/each}{#if project.participantsHasMore}<span class="core-member-more" title={$t('还有更多参与者')} aria-label={$t('还有更多参与者')}>…</span>{/if}{:else}<span class="people-name">{$t('待加入')}</span>{/if}</span></div>
+                <div class="project-person-row"><span class="people-label">{$t('项目参与者')}</span><span class="core-member-avatars">{#if project.participantPreview?.length}{#each project.participantPreview as member (member.id || member.name)}<span class="core-member-item">{#if member.redacted}<span class="people-avatar hidden" title={$t('资料隐藏')} aria-label={$t('资料隐藏')}></span>{:else}<MemberAvatar id={member.id} name={member.name} avatarUrl={member.avatarUrl} size={26} ring hoverCard {token} />{/if}</span>{/each}{#if project.participantsHasMore}<span class="core-member-more" title={$t('还有更多参与者')} aria-label={$t('还有更多参与者')}>…</span>{/if}{:else}<span class="people-name">{$t('待加入')}</span>{/if}</span></div>
               </div>
               <p class="project-owner">{$t('参与人数')}：{project.participantCount || 0} · {$t('关注度')}：{project.followCount || 0}</p>
               <p class="project-owner">{$t('创建于：{date} · {time}更新', { date: project.publishedAt ? formatDate(project.publishedAt) : '—', time: relativeUpdateTime(project.updated || project.publishedAt) })}</p>
